@@ -374,6 +374,7 @@ export const ar: Record<string, string> = {
   'Offer sent back': 'تم إرجاع العرض',
   'Waiting for offer approval': 'في انتظار الموافقة على العرض',
   'Offer approved. The poster is being made.': 'تمت الموافقة على العرض. جارٍ عمل البوستر.',
+  'Offer approved. The design is in Review now.': 'تمت الموافقة على العرض. التصميم الآن في المراجعة.',
   'Sent for approval again': 'أُرسل للموافقة مرة أخرى',
   'Approve offer': 'الموافقة على العرض',
   'Send again': 'إرسال مرة أخرى',
