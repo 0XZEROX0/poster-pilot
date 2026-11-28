@@ -60,12 +60,33 @@ describe('competitor prices on the price list', () => {
       e: { name: 'Asked', mktAsk: 50, mkt: { at: 10, name: 'Asked' } },
       g: { name: 'Fresh', online: 100, mkt: { at: Date.now(), name: 'Fresh' } },
     }
-    const run = (fromApp: boolean) => new Function('$', '$input', code)(
-      (n: string) => (n === 'Settings' ? { first: () => ({ json: { limit: 0 } }) } : { isExecuted: fromApp }),
+    const run = (fromApp: boolean, shopDoc: unknown = { error: 'not found' }) => new Function('$', '$input', code)(
+      (n: string) => (n === 'Settings' ? { first: () => ({ json: { limit: 0 } }) } : n === 'Read shop list' ? { first: () => ({ json: shopDoc }) } : { isExecuted: fromApp }),
       { first: () => ({ json: { documents: [{ name: 'x/prices/cpu', fields: { order: f(1), items: f(items) } }, { name: 'x/prices/_meta', fields: {} }] } }) },
-    ) as { json: { pid: string; ours: number | null } }[]
+    ) as { json: { pid: string; ours: number | null; test?: boolean; shop?: string; samples?: string[] } }[]
     expect(run(false).map((r) => [r.json.pid, r.json.ours])).toEqual([['e', null], ['a', 7999], ['b', 8800]])
     expect(run(true).map((r) => r.json.pid)).toEqual(['e'])
+    // A shop added or tested in the app comes first, with products to look up there.
+    const shops = { name: 'x/catalog/shops', fields: { shops: f({ twob: { name: '2B', url: 'https://2b.com.eg', testAsk: 20 }, sigma: { name: 'Sigma', testAsk: 5, test: { at: 9 } } }) } }
+    const withTest = run(true, shops)
+    expect(withTest.map((r) => r.json.shop ?? r.json.pid)).toEqual(['twob', 'e'])
+    expect(withTest[0].json.samples).toEqual(['Sale'])
+  })
+})
+
+describe('competitor matching rules (n8n/pricecheck/match.js)', () => {
+  const src = readFileSync(new URL('../n8n/pricecheck/match.js', import.meta.url), 'utf8')
+  const judge = new Function('sd', src + '\nreturn judge')({}) as (ours: string, title: string) => { ok: boolean; similar?: boolean; why: string }
+  const same = (ours: string, title: string) => { const j = judge(ours, title); return j.ok && !j.similar }
+  it('never matches a Wi-Fi board with the same board without Wi-Fi', () => {
+    expect(same('GIGABYTE B760M AORUS ELITE WIFI6E GEN5', 'GIGABYTE B760M AORUS ELITE GEN5 DDR5 Motherboard')).toBe(false)
+    expect(same('GIGABYTE B850 EAGLE WIFI7 ICE', 'Gigabyte B850 EAGLE ICE AM5 Motherboard')).toBe(false)
+    expect(same('GIGABYTE B650M DS3H', 'GIGABYTE B650M DS3H AX AM5 Motherboard')).toBe(false)
+    expect(same('GIGABYTE B760M AORUS ELITE GEN5', 'GIGABYTE B760M AORUS ELITE WIFI6E GEN5')).toBe(false)
+  })
+  it('still matches the same Wi-Fi board', () => {
+    expect(same('GIGABYTE B760M AORUS ELITE WIFI6E GEN5', 'Gigabyte B760M AORUS ELITE WIFI 6E GEN5 DDR5 LGA 1700')).toBe(true)
+    expect(same('GIGABYTE B850 EAGLE WIFI7 ICE', 'GIGABYTE AMD B850 EAGLE WIFI7 ICE AM5 Motherboard')).toBe(true)
   })
 })
 

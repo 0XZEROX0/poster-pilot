@@ -1,7 +1,9 @@
 // ---------- shop readers and matching ----------
-// A copy of the matching part of "Check competitor prices" in Static OS - Competitor Prices (cBTEsBYTVhNS8p7q),
-// MATCH_VERSION 16, so a price list product is matched exactly the way an offer item is. When the rules there
-// change, copy them here too (from `const norm` down to `checkItem`) and raise matchVersion in Settings.
+// The matching rules and the readers of the 8 first shops. Used by BOTH competitor checks: the offers check
+// (Static OS - Competitor Prices, cBTEsBYTVhNS8p7q: offers-head.js + match.js + shops.js + offers-tail.js) and the
+// price list check (check-head.js + match.js + shops.js + check-tail.js). `node build.cjs --code offers|check` prints
+// a node's code. When a rule changes, raise the rules version in both checks
+// (price list: Settings.matchVersion; offers: MATCH_VERSION in offers-head.js). Rules version now 16.
 // Needs `sd` (workflow static data) and `this.helpers` (n8n Code node).
 const SIGMA_CACHE = 12 * 3600 * 1000;
 const norm = s => ' '+String(s||'').toLowerCase().replace(/\buitra\b/g,'ultra').replace(/\bwi[\s-]*fi(?=\b|\d)/g,'wifi').replace(/\bwifi(\d)/g,'wifi $1').replace(/[^a-z0-9]+/g,' ').trim()+' ';
@@ -107,9 +109,13 @@ function richQuery(name){
   for (const t of w.slice(i+1)) { if (more.length === 2 || !/^[a-z]{2,}$/.test(t) || SKIP.has(t) || /^(motherboard|desktop|processor|wifi|graphics|card|monitor)$/.test(t)) break; more.push(t); }
   return [q].concat(more).join(' ');
 }
-const UA = {'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36','Accept-Language':'en'};
+// A normal browser's request headers. Some shops answer bots with an empty page or 403; with these they answer like for a customer.
+const UA = {'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36','Accept':'text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.7','Accept-Language':'en-US,en;q=0.9,ar;q=0.8'};
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const get = async (url) => { try { const r = await this.helpers.httpRequest({ url, headers: UA, returnFullResponse: true, ignoreHttpStatusErrors: true, encoding: 'text', timeout: 25000 }); return { status: r.statusCode, body: typeof r.body==='string'? r.body : JSON.stringify(r.body) }; } catch(e) { return { status: 'ERR', body: String(e.message) }; } };
+// "Too many requests" or "busy" gets one more try after a pause, like a person pressing reload.
+const get = async (url, retry = true) => { try { const r = await this.helpers.httpRequest({ url, headers: UA, returnFullResponse: true, ignoreHttpStatusErrors: true, encoding: 'text', timeout: 25000 }); const out = { status: r.statusCode, body: typeof r.body==='string'? r.body : JSON.stringify(r.body) }; if (retry && (out.status === 429 || out.status === 503) && !isChallenge(out)) { await sleep(4000); return get(url, false); } return out; } catch(e) { return { status: 'ERR', body: String(e.message) }; } };
+// A bot check page (Cloudflare "Just a moment", a captcha, DDoS-Guard, Sucuri...). These are never solved or got around: the shop is then read from its sitemap and product pages, or shown as blocked.
+const isChallenge = r => { const b = String(r.body).slice(0, 30000); return /<title>\s*(just a moment|attention required|access denied|ddos-guard)|_cf_chl_opt|cf-chl-|sucuri_cloudproxy|_incapsula_resource|px-captcha/i.test(b) || ((r.status === 403 || r.status === 429 || r.status === 503) && /captcha|cloudflare|challenge/i.test(b)); };
 const num = s => { const m = String(s||'').replace(/,/g,'').match(/\d+(\.\d+)?/); return m ? Math.round(Number(m[0])) : null; };
 const dec = s => String(s||'').replace(/&quot;/g,'"').replace(/&amp;/g,'&').replace(/&#39;/g,"'").replace(/<[^>]+>/g,'').trim();
 
@@ -218,16 +224,7 @@ async function sigma(q, ours){
   }
   return { items };
 }
-const SHOPS = [
-  ['Compumarts', (q, ours) => shopify('https://www.compumarts.com', q, ours)],
-  ['Elnekhely', q => opencart('https://www.elnekhelytechnology.com', q)],
-  ['Elbadr', q => opencart('https://elbadrgroupeg.store', q)],
-  ['Sigma', sigma],
-  ['Quantum', (q, ours) => shopify('https://quantumtechnologyeg.com', q, ours)],
-  ['Recovery', q => woo('https://recoverytrading.org', q)],
-  ['Puzzle', puzzle],
-  ['Elyamama', (q, ours) => shopify('https://elyamamastore.com', q, ours)],
-];
+// The shop list (SHOPS) and the readers for shops added in the app are in shops.js, which comes right after this file.
 
 // One item at every shop: the cheapest same product per shop (in stock first; out of stock is still shown, marked).
 // The shops are asked at the same time (each shop still gets its requests one after another, with pauses).
@@ -235,7 +232,7 @@ async function checkShop(shop, fn, name, q, rq){
   // The fuller name first (Z890 AORUS ELITE), so the right product is in the shop's first results; the short code if that finds nothing.
   let res = await fn(rq, name); await sleep(600);
   if (!res.err && !res.items.length && rq !== q) { res = await fn(q, name); await sleep(600); }
-  if (!res.err && !res.items.length && shop !== 'Sigma') { res = await fn(words(name)[0]+' '+q, name); await sleep(600); }
+  if (!res.err && !res.items.length && !NO_BRAND_RETRY.has(shop)) { res = await fn(words(name)[0]+' '+q, name); await sleep(600); }
   if (res.err) return null;
   const judged = res.items.filter(x => x.price && x.price > 50).map(it => ({ it, j: judge(name, it.title) }));
   const pick = list => { const ok = list.filter(x => x.it.inStock !== false).sort((a,b)=>a.it.price-b.it.price); return ok[0] || list.sort((a,b)=>a.it.price-b.it.price)[0]; };

@@ -2,7 +2,11 @@
 // ---------- this batch ----------
 const ev = v => { if (v === null || v === undefined) return { nullValue: null }; if (typeof v === 'string') return { stringValue: v }; if (typeof v === 'boolean') return { booleanValue: v }; if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }; if (Array.isArray(v)) return { arrayValue: { values: v.map(ev) } }; const fields = {}; for (const k of Object.keys(v)) if (v[k] !== undefined) fields[k] = ev(v[k]); return { mapValue: { fields } }; };
 const seg = s => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(s) ? s : '`' + String(s).replace(/[`\\]/g, '\\$&') + '`');
-const list = $input.all().map(i => i.json);
+const ALL_SHOPS = shopsFrom($('Read shop list').first().json);
+pickShops(ALL_SHOPS);
+const input = $input.all().map(i => i.json);
+const list = input.filter(j => !j.test);
+const tests = input.filter(j => j.test);
 const results = [];
 for (let i = 0; i < list.length; i += AT_ONCE) {
   const part = list.slice(i, i + AT_ONCE);
@@ -21,5 +25,17 @@ for (const { p, r } of results) {
   const cheaper = hits.filter(h => h.inStock !== false && p.ours && h.price < p.ours);
   report.push(p.name + ' (' + (p.ours || '-') + '): ' + (hits.length ? hits.map(h => h.price + ' ' + h.shop + (h.inStock === false ? ' oos' : '')).join(', ') : 'not found') + (cheaper.length ? '  <- CHEAPER' : ''));
 }
-const writes = Object.entries(byDoc).map(([name, b]) => ({ update: { name, fields: { items: ev(b.fields) } }, updateMask: { fieldPaths: b.paths }, currentDocument: { exists: true } }));
+// Shops tested from the app: how the website is read and what was found, on the shop (catalog/shops.<id>.test).
+// All tests go in one write: the database takes each document only once per batch.
+const tested = {}, testPaths = [];
+let shopDocName = '';
+for (const tj of tests) {
+  const s = ALL_SHOPS.find(x => x.id === tj.shop);
+  if (!s) continue;
+  const test = await testShop(s, tj.samples || []);
+  tested[s.id] = { test }; testPaths.push('shops.' + seg(s.id) + '.test'); shopDocName = tj.doc;
+  report.push('TEST ' + s.name + ': ' + test.kind + ', found ' + test.found + '/' + test.tried + (test.note ? ' - ' + test.note : ''));
+}
+const shopWrites = testPaths.length ? [{ update: { name: shopDocName, fields: { shops: ev(tested) } }, updateMask: { fieldPaths: testPaths }, currentDocument: { exists: true } }] : [];
+const writes = shopWrites.concat(Object.entries(byDoc).map(([name, b]) => ({ update: { name, fields: { items: ev(b.fields) } }, updateMask: { fieldPaths: b.paths }, currentDocument: { exists: true } })));
 return [{ json: { writes, report } }];
