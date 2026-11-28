@@ -3,7 +3,7 @@
 // - Asked in the app (Check again): products whose mktAsk is newer than their last check (mkt.at).
 // - The daily run (12:00 Cairo) and Run Now: every shown product that has a website price and was not checked in
 //   the last 6 hours, plus anything asked.
-// Settings.limit > 0 checks only that many (for tests).
+// Settings.limit > 0 checks only that many (for tests). Settings.matchVersion: raise it when the matching rules change.
 const S = $('Settings').first().json;
 let fromApp = false;
 try { fromApp = $('When app asks').isExecuted; } catch (e) {}
@@ -28,7 +28,8 @@ docs.forEach((d, ci) => {
     const m = it.mkt || {};
     const at = Number(m.at) || 0, ask = Number(it.mktAsk) || 0;
     const asked = ask > at;
-    const daily = !fromApp && !it.hidden && webPrice(it) && (NOW - at > FRESH || m.name !== it.name);
+    // A product checked with older matching rules (Settings.matchVersion) is checked again at the next run.
+    const daily = !fromApp && !it.hidden && webPrice(it) && (NOW - at > FRESH || m.name !== it.name || (Number(m.v) || 0) !== (Number(S.matchVersion) || 0));
     if (!asked && !daily) continue;
     out.push({ json: { doc: d.name, cat: d.name.split('/').pop(), pid, name: String(it.name).trim(), ours: webPrice(it), ask: asked ? ask : 0, order, n: typeof it.n === 'number' ? it.n : 9999 } });
   }
