@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { nameOf, useProfiles } from '../data/profiles'
 import { firestore } from '../data/firebase'
 import type { Session } from '../data/store'
-import { accept, BUILT_IN, decline, deleteRole, loadTeam, newRoleId, PAGE_LABEL, PAGES, PERM_LABEL, PERMS, removeMember, resetCode, saveRole, setRole, type Member, type Page, type Perm, type RoleDef, type Team } from '../data/team'
+import { accept, BUILT_IN, decline, deleteRole, loadTeam, newRoleId, PAGE_LABEL, PAGES, PERM_GROUPS, PERM_LABEL, PERMS, removeMember, resetCode, saveRole, setRole, type Member, type Page, type Perm, type RoleDef, type Team } from '../data/team'
 import { t, tn } from '../i18n'
 import { Avatar, Chip, Icon, showToast } from './ui'
 
@@ -105,15 +105,6 @@ export function PeoplePanel({ session, state }: { session: Session; state: TeamS
   )
 }
 
-/** Permissions and pages grouped by the part of the app they belong to. */
-/** permPages: pages that are switched on by a permission alone; they show among the page pills and tick that permission. */
-const GROUPS: { title: string; hint: string; pages: Page[]; perms: Perm[]; permPages?: { perm: Perm; label: string }[] }[] = [
-  { title: 'Shop', hint: 'Prices, the PC builder, website orders and maintenance tickets.', pages: ['prices', 'builder'], perms: ['prices.edit', 'prices.web', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'tickets', 'tickets.edit'], permPages: [{ perm: 'orders', label: 'Orders' }, { perm: 'tickets', label: 'Maintenance' }] },
-  { title: 'Posters', hint: 'Offers, posters, the schedule and Facebook.', pages: ['offers', 'review', 'fix', 'calendar', 'posted', 'database'], perms: ['offers.view', 'offers.create', 'offers.approve', 'offers.manage', 'designs.approve', 'fix', 'schedule', 'brainstorm', 'delete', 'templates.edit'], permPages: [{ perm: 'brainstorm', label: 'Brainstorm' }] },
-  { title: 'People', hint: 'Who is in the system, what everyone did, and how the system is doing.', pages: [], perms: ['people', 'activity.view', 'health.view'] },
-  { title: 'HR', hint: 'Clocking in at the shop, shifts, late minutes and penalties.', pages: [], perms: ['hr.clock', 'hr.fix', 'hr'], permPages: [{ perm: 'hr.clock', label: 'HR' }] },
-]
-
 /** The roles the owner makes: what each may do and which pages it sees. Owner only. */
 export function RolesPanel({ state }: { state: TeamState }) {
   const { team, error, run } = state
@@ -166,7 +157,7 @@ export function RolesPanel({ state }: { state: TeamState }) {
             {isOpen && (
               <div className="role-body">
                 <label><span>{t('Role name')}</span><input dir="auto" maxLength={60} value={r.name} onChange={(e) => editRole(r.id, { name: e.target.value })} /></label>
-                {GROUPS.map((g) => (
+                {PERM_GROUPS.map((g) => (
                   <div key={g.title} className="perm-group">
                     <div className="perm-group-head"><b>{t(g.title)}</b><span className="muted small">{t(g.hint)}</span></div>
                     {g.pages.length > 0 && (
