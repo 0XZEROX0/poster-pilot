@@ -65,7 +65,7 @@ let SHOPS = [];
 const NO_BRAND_RETRY = new Set();
 // A short key of the shops in use, so saved results from another shop list are not reused.
 let SHOPS_KEY = '';
-function useShops(list) {
+function pickShops(list) {
   const on = list.filter(s => s.on !== false);
   SHOPS = on.map(s => [s.name, readerOf(s), s.id]);
   NO_BRAND_RETRY.clear();

@@ -1,6 +1,6 @@
 
 // ---------- which shops ----------
-useShops(shopsFrom($('Read shop list').first().json));
+pickShops(shopsFrom($('Read shop list').first().json));
 // Offers checked before the shop list existed were checked at the 8 first shops.
 const FIRST_KEY = DEFAULT_SHOPS.map(s => s.id + '=' + s.builtin).join('|');
 

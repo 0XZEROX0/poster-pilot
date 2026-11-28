@@ -2,7 +2,7 @@
 const fs = require('fs');
 const assert = require('assert');
 const code = fs.readFileSync(__dirname + '/match.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/shops.js', 'utf8') +
-  '\nreturn { moneyOf, siteOf, shopsFrom, useShops, pageItems, magentoItems, ldItems, cardItems, dataItems, isChallenge, judge, SHOPS: () => SHOPS, key: () => SHOPS_KEY };';
+  '\nreturn { moneyOf, siteOf, shopsFrom, pickShops, pageItems, magentoItems, ldItems, cardItems, dataItems, isChallenge, judge, SHOPS: () => SHOPS, key: () => SHOPS_KEY };';
 const f = new Function('sd', code).call({ helpers: {} }, {});
 const S = 'https://shop.com';
 
@@ -25,7 +25,7 @@ const doc = { fields: { shops: { mapValue: { fields: {
 } } } } };
 const list = f.shopsFrom(doc);
 assert.deepStrictEqual(list.map(s => s.id), ['sigma', 'twob', 'off']);
-f.useShops(list);
+f.pickShops(list);
 assert.deepStrictEqual(f.SHOPS().map(s => s[0]), ['Sigma', '2B']);
 assert.strictEqual(f.key(), 'sigma=sigma|twob=https://2b.com.eg');
 

@@ -3,7 +3,7 @@
 const ev = v => { if (v === null || v === undefined) return { nullValue: null }; if (typeof v === 'string') return { stringValue: v }; if (typeof v === 'boolean') return { booleanValue: v }; if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }; if (Array.isArray(v)) return { arrayValue: { values: v.map(ev) } }; const fields = {}; for (const k of Object.keys(v)) if (v[k] !== undefined) fields[k] = ev(v[k]); return { mapValue: { fields } }; };
 const seg = s => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(s) ? s : '`' + String(s).replace(/[`\\]/g, '\\$&') + '`');
 const ALL_SHOPS = shopsFrom($('Read shop list').first().json);
-useShops(ALL_SHOPS);
+pickShops(ALL_SHOPS);
 const input = $input.all().map(i => i.json);
 const list = input.filter(j => !j.test);
 const tests = input.filter(j => j.test);
