@@ -2,7 +2,7 @@ import { BulkBar, BulkToggle, Pick, useBulk, type BulkAction } from './Bulk'
 import { nameOf, useProfiles } from '../data/profiles'
 import { CardSize } from './CardSize'
 import { useState } from 'react'
-import { formatPrice, hasOffer, marketOf, matchesOffer, offerOf, priceIssues, priceOf, priceQuery, stageOf, titleOf, toNumber } from '../data/logic'
+import { formatPrice, hasOffer, isBusy, isRedo, marketOf, matchesOffer, offerOf, priceIssues, priceOf, priceQuery, stageOf, titleOf, toNumber } from '../data/logic'
 import { allowed, backend, isOwner, myId, myName, ownOffer } from '../data/store'
 import type { Data, MarketHit, Post } from '../data/types'
 import { t } from '../i18n'
@@ -15,6 +15,11 @@ const egp = (n: number) => `${n.toLocaleString('en-US')} EGP`
 const stockOf = (h: MarketHit) => (h.inStock === false ? t('out of stock') : h.inStock === null ? t('stock unknown') : '')
 /** On the Facebook schedule (or already on Facebook): the engine will not delete it until its schedule is cancelled. */
 const onSchedule = (p: Post) => /^scheduled/i.test(p.fbStatus) || p.fbPostId !== ''
+/** Who may ask for a waiting offer's design to be made again: the same people who may edit the offer. */
+const mayEditOffer = () => allowed('offers.create') || allowed('fix') || allowed('designs.approve') || allowed('offers.manage')
+/** A waiting offer whose design is made (or failed) and is not being made right now: it can be made again. */
+const mayRedo = (p: Post) => stageOf(p) === 'offer' && offerOf(p) === 'waiting' && (Boolean(p.posterUrl) || Boolean(p.photoStatus.trim())) && !isBusy(p) && !isRedo(p)
+const askRedo = (id: string) => backend.updatePost(id, { feedback: 'Redo' })
 /** Management, or anyone who may delete posts, can delete an offer from its card. */
 const mayDelete = () => allowed('delete') || allowed('offers.manage')
 const ago = (ms: number) => new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
@@ -74,7 +79,8 @@ function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: str
   const approved = stageOf(p) !== 'offer'
   const rejected = offerOf(p) === 'rejected'
   const mayDecide = !approved && allowed('offers.approve') && !mine
-  const mayEdit = allowed('offers.create') || allowed('fix') || allowed('designs.approve') || allowed('offers.manage')
+  const mayEdit = mayEditOffer()
+  const redo = () => askRedo(p.id).then(() => showToast(t('Making the design again')))
   const remove = () => backend.removePost(p.id).then(() => showToast(t('Deleted')))
   // The design is made as soon as the offer is added, so it is often ready before anyone decides.
   const ready = Boolean(p.posterUrl) && p.photoStatus.trim() === 'OK'
@@ -116,6 +122,7 @@ function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: str
             {!rejected && mayDecide && <button className="btn btn-primary" onClick={approve}><Icon name="check" size={18} />{t('Approve offer')}</button>}
             {!rejected && mayDecide && <button className="btn" onClick={() => setNote('')}>{t('Send back')}</button>}
             {rejected && (p.createdBy === myId() || isOwner()) && <button className="btn btn-primary" onClick={again}><Icon name="redo" size={18} />{t('Send again')}</button>}
+            {mayEdit && mayRedo(p) && <button className="btn btn-ghost" onClick={redo}><Icon name="redo" size={18} />{t('Redo design')}</button>}
             <button className="btn btn-ghost" onClick={() => onOpen(p.id)}><Icon name={mayEdit ? 'edit' : 'expand'} size={18} />{t(mayEdit ? 'Edit' : 'View')}</button>
             {mayDelete() && !onSchedule(p) && <button className="btn btn-ghost link-danger" onClick={() => setDeleting(true)}><Icon name="trash" size={18} />{t('Delete')}</button>}
           </div>
@@ -195,6 +202,8 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
       { label: 'Approve offer', icon: 'check', tone: 'primary' as const, run: (id: string) => (open(id) ? backend.updatePost(id, { offer: 'Approved', offerBy: myName(), offerNote: '' }) : false) },
       { label: 'Send back', run: (id: string) => (open(id) ? backend.updatePost(id, { offer: 'Rejected', offerBy: myName(), offerNote: '' }) : false) },
     ] : []),
+    // Makes the design of each selected waiting offer again (one that is being made already is skipped).
+    ...(mayEditOffer() ? [{ label: 'Redo design', icon: 'redo', run: (id: string) => { const p = post(id); return p && mayRedo(p) ? askRedo(id) : false } }] : []),
     // Asks the engine for fresh competitor prices, like Check again on each card. Sent-back offers have no prices.
     { label: 'Check prices again', icon: 'redo', run: (id: string) => { const p = post(id); return p && stageOf(p) === 'offer' && offerOf(p) === 'waiting' ? backend.updatePost(id, { marketAsk: Date.now() }) : false } },
     // A post on the Facebook schedule is skipped: the engine would refuse to delete it until its schedule is cancelled.
