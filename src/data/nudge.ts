@@ -30,8 +30,9 @@ const RETRY_MS = [3000, 10000, 30000]
  * - orders: send order status changes to the website and read new orders
  * - takedown: delete published posts from Facebook and Instagram (posts with takeDown 'asked')
  * - offerweb: add offers to the website, or hide them again (posts with webAdd 'asked' or 'remove')
+ * - pricecheck: competitor prices of price list products someone asked to check again (mktAsk)
  */
-export type EngineJob = 'app' | 'lists' | 'poster' | 'queue' | 'changes' | 'captions' | 'status' | 'instagram' | 'move' | 'market' | 'photos' | 'website' | 'pull' | 'takedown' | 'orders' | 'offerweb'
+export type EngineJob = 'app' | 'lists' | 'poster' | 'queue' | 'changes' | 'captions' | 'status' | 'instagram' | 'move' | 'market' | 'photos' | 'website' | 'pull' | 'takedown' | 'orders' | 'offerweb' | 'pricecheck'
 
 /**
  * How the last knock went:

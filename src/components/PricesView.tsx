@@ -4,6 +4,8 @@ import { bulkPatches, casePsu, fieldLabel, loadWebProducts, matches, money, newP
 import { costKey, costs, lowestPrice, profitOf, profitText, setCostShown, useCosts, useCostShown, type CostMap } from '../data/costs'
 import { allowed } from '../data/store'
 import { locale, t, tn } from '../i18n'
+import { MarketLine, MarketPanel, MarketSheet, type PriceCellFn } from './PriceMarket'
+import { isCheaperElsewhere, mktOf } from '../data/priceMarket'
 import { Sheet } from './Sheet'
 import { Chip, Empty, Icon, SearchBox, showToast } from './ui'
 
@@ -30,6 +32,8 @@ const WEB_FIELDS = ['online', 'onlineSale']
 export function PricesView() {
   const { loaded, cats, error } = usePrices()
   const canEdit = allowed('prices.edit')
+  // Competitor prices are compared with the website price, so they show to people who may edit prices and see website prices.
+  const canMkt = canEdit && seeWeb()
   // What each product costs: only for roles with 'See and edit cost' (the database refuses everyone else), and
   // only on screen after the eye is pressed.
   const { costs: costMap } = useCosts()
@@ -39,7 +43,8 @@ export function PricesView() {
   const [search, setSearch] = useState('')
   const [hidden, setHidden] = useState(false)
   const [stock, setStock] = useState<'' | 'in' | 'out'>('')
-  const [webF, setWebF] = useState<'' | 'check' | 'names' | 'linked' | 'none'>('')
+  const [webF, setWebF] = useState<WebFilter>('')
+  const [mkt, setMkt] = useState<{ cat: string; id: string } | null>(null)
   const [view, setView] = useState<ViewMode>(savedView)
   // "Show all" counts for the list it was pressed on; another category or search starts short again.
   const [allFor, setAllFor] = useState<string | null>(null)
@@ -54,6 +59,7 @@ export function PricesView() {
     return out
   }, [cats, current, search, hidden, stock, webF])
   const toCheck = useMemo(() => cats.reduce((n, c) => n + c.items.filter((i) => i.web && (!i.web.ok || webNeedsOption(i))).length, 0), [cats])
+  const cheaperCount = useMemo(() => (canMkt ? cats.reduce((n, c) => n + c.items.filter((i) => !i.hidden && isCheaperElsewhere(i)).length, 0) : 0), [cats, canMkt])
   const nameDiffs = useMemo(() => cats.reduce((n, c) => n + c.items.filter((i) => i.web?.ok && webNameDiff(i)).length, 0), [cats])
 
   if (!loaded) return <div className="splash">{t('Loading…')}</div>
@@ -105,6 +111,7 @@ export function PricesView() {
               <option value="names">{t('Name differs on the website')}{nameDiffs ? ` (${nameDiffs})` : ''}</option>
               <option value="linked">{t('On the website')}</option>
               <option value="none">{t('Not on the website')}</option>
+              {canMkt && <option value="cheaper">{t('Cheaper at a competitor')}{cheaperCount ? ` (${cheaperCount})` : ''}</option>}
             </select>
             <div className="seg" role="group" aria-label={t('View')}>
               <button className={view === 'list' ? 'on' : ''} aria-pressed={view === 'list'} title={t('List')} onClick={() => pickView('list')}><Icon name="rows" size={18} /></button>
@@ -135,28 +142,34 @@ export function PricesView() {
                 {showCost && <span role="columnheader" className="ptable-num ptable-cost">{t('Cost')}</span>}
               </div>
               {shown.map(({ cat: c, item }, i) => (
-                <ListRow key={`${c.id}/${item.id}`} cat={c} item={item} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={() => setOpen({ cat: c.id, item })} />
+                <ListRow key={`${c.id}/${item.id}`} cat={c} item={item} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={() => setOpen({ cat: c.id, item })} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
               ))}
             </div>
           ) : (
             <div className="pgrid">
               {shown.map(({ cat: c, item }, i) => (
-                <PriceCard key={`${c.id}/${item.id}`} cat={c} item={item} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={() => setOpen({ cat: c.id, item })} />
+                <PriceCard key={`${c.id}/${item.id}`} cat={c} item={item} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={() => setOpen({ cat: c.id, item })} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
               ))}
             </div>
           )}
           {!all && rows.length > PAGE && <button className="btn" onClick={() => setAllFor(`${cat}|${search}`)}>{t('Show all')} ({rows.length})</button>}
         </div>
       </div>
-      {open && <ProductSheet cats={cats} cat={open.cat} item={open.item} canEdit={canEdit} canCost={canCost} costMap={canCost ? costMap : null} onClose={() => setOpen(null)} />}
+      {open && <ProductSheet cats={cats} cat={open.cat} item={open.item} canEdit={canEdit} canCost={canCost} canMkt={canMkt} costMap={canCost ? costMap : null} onClose={() => setOpen(null)} />}
+      {mkt && (() => {
+        // Opened from the red line. It follows the live list, so a new price or a new check shows at once.
+        const c = cats.find((x) => x.id === mkt.cat)
+        const item = c?.items.find((i) => i.id === mkt.id)
+        return c && item ? <MarketSheet cat={c} item={item} cell={priceCell} onClose={() => setMkt(null)} /> : null
+      })()}
       {changes && <ChangesSheet cats={cats} withCost={canCost} onClose={() => setChanges(false)} />}
       {bulk && current && <BulkSheet cat={current} onClose={() => setBulk(false)} />}
     </div>
   )
 }
 
-/** cost: the costs when they are on screen, else null. */
-type RowProps = { cat: PriceCategory; item: PriceItem; canEdit: boolean; cost: CostMap | null; catHead: string; groupHead: string; onOpen: () => void }
+/** cost: the costs when they are on screen, else null. onMkt: opens the competitor prices (only for those who may see them). */
+type RowProps = { cat: PriceCategory; item: PriceItem; canEdit: boolean; cost: CostMap | null; catHead: string; groupHead: string; onOpen: () => void; onMkt?: () => void }
 
 /** The eye that shows or hides what products cost, on the Prices page and in the Builder. Hidden each time the app opens. */
 export function CostEye({ compact }: { compact?: boolean }) {
@@ -190,8 +203,9 @@ function CostCell({ cat, item, cost, withProfit }: { cat: PriceCategory; item: P
 
 const specsOf = (item: PriceItem) => specChips(item)
 
-const webOk = (item: PriceItem, f: '' | 'check' | 'names' | 'linked' | 'none') =>
-  !f || (f === 'check' ? Boolean(item.web && (!item.web.ok || webNeedsOption(item))) : f === 'names' ? Boolean(item.web?.ok && webNameDiff(item)) : f === 'linked' ? Boolean(item.web?.ok) : !item.web?.ok)
+type WebFilter = '' | 'check' | 'names' | 'linked' | 'none' | 'cheaper'
+const webOk = (item: PriceItem, f: WebFilter) =>
+  !f || (f === 'cheaper' ? isCheaperElsewhere(item) : f === 'check' ? Boolean(item.web && (!item.web.ok || webNeedsOption(item))) : f === 'names' ? Boolean(item.web?.ok && webNameDiff(item)) : f === 'linked' ? Boolean(item.web?.ok) : !item.web?.ok)
 
 /** Where the product stands with the website, as a small chip next to its name. */
 function WebChip({ item }: { item: PriceItem }) {
@@ -207,13 +221,14 @@ function WebChip({ item }: { item: PriceItem }) {
 const saver = (cat: PriceCategory, item: PriceItem) => (field: 'in' | 'alone' | 'online' | 'onlineSale', value: number | null) => prices.save(cat.id, item.id, { [field]: value }, item).catch(fail)
 
 /** One line of the table: name and company, specs, then the two prices you can type into. */
-function ListRow({ cat, item, canEdit, cost, catHead, groupHead, onOpen }: RowProps) {
+function ListRow({ cat, item, canEdit, cost, catHead, groupHead, onOpen, onMkt }: RowProps) {
   const save = saver(cat, item)
+  const red = Boolean(onMkt) && isCheaperElsewhere(item)
   return (
     <>
       {catHead && <div className="ptable-cat" role="row"><span role="cell">{catHead}</span></div>}
       {groupHead && <div className="ptable-group" role="row"><span role="cell">{groupHead}</span></div>}
-      <div className={`ptable-row${item.hidden ? ' price-hidden' : ''}`} role="row">
+      <div className={`ptable-row${item.hidden ? ' price-hidden' : ''}${red ? ' ptable-cheaper' : ''}`} role="row">
         <button className="ptable-name" role="cell" onClick={onOpen}>
           <span className="row-title" dir="auto">{item.name || t('(no name)')}</span>
           <span className="ptable-meta">
@@ -235,18 +250,20 @@ function ListRow({ cat, item, canEdit, cost, catHead, groupHead, onOpen }: RowPr
         )}
         {cost && <CostCell cat={cat} item={item} cost={cost} withProfit />}
       </div>
+      {onMkt && <MarketRow item={item} onOpen={onMkt} />}
     </>
   )
 }
 
 /** The same product as a card: tap the top to open it, type into either price at the bottom. */
-function PriceCard({ cat, item, canEdit, cost, catHead, groupHead, onOpen }: RowProps) {
+function PriceCard({ cat, item, canEdit, cost, catHead, groupHead, onOpen, onMkt }: RowProps) {
   const save = saver(cat, item)
+  const red = Boolean(onMkt) && isCheaperElsewhere(item)
   return (
     <>
       {catHead && <h3 className="pgrid-head">{catHead}</h3>}
       {groupHead && <h4 className="pgrid-group">{groupHead}</h4>}
-      <article className={`pcard${item.hidden ? ' price-hidden' : ''}${item.out ? ' pcard-out' : ''}`}>
+      <article className={`pcard${item.hidden ? ' price-hidden' : ''}${item.out ? ' pcard-out' : ''}${red ? ' pcard-cheaper' : ''}`}>
         <span className="pcard-stock"><StockToggle cat={cat} item={item} canEdit={canEdit} /></span>
         <button className="pcard-top" onClick={onOpen}>
           <span className="pcard-company" dir="auto">{item.company || cat.name}</span>
@@ -258,6 +275,7 @@ function PriceCard({ cat, item, canEdit, cost, catHead, groupHead, onOpen }: Row
             <WebChip item={item} />
           </span>
         </button>
+        {onMkt && <MarketLine item={item} onOpen={onMkt} />}
         <div className="pcard-prices">
           <label><span>{t('In build')}</span><PriceCell value={item.in} label={t('In build')} canEdit={canEdit} onSave={(v) => save('in', v)} /></label>
           <label><span>{t('Alone')}</span><PriceCell value={item.alone} label={t('Alone')} canEdit={canEdit} onSave={(v) => save('alone', v)} /></label>
@@ -273,6 +291,15 @@ function PriceCard({ cat, item, canEdit, cost, catHead, groupHead, onOpen }: Row
     </>
   )
 }
+
+/** The competitor line under a table row, only when there is something to say (a cheaper shop, or checking). */
+function MarketRow({ item, onOpen }: { item: PriceItem; onOpen: () => void }) {
+  if (!isCheaperElsewhere(item) && mktOf(item).state !== 'checking') return null
+  return <div className="ptable-mkt" role="row"><span role="cell"><MarketLine item={item} onOpen={onOpen} /></span></div>
+}
+
+/** A website price edit box inside the competitor prices panel. */
+const priceCell: PriceCellFn = (value, label, onSave) => <PriceCell value={value} label={label} canEdit onSave={onSave} />
 
 /** In stock or out of stock: one click switches it, and it is saved and logged like a price. */
 function StockToggle({ cat, item, canEdit }: { cat: PriceCategory; item: PriceItem; canEdit: boolean }) {
@@ -322,7 +349,7 @@ function PriceCell({ value, label, canEdit, onSave }: { value: number | null; la
 }
 
 /** One product: every field, its history, hide or delete. Also used to add a product. */
-function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, costMap, onClose }: { cats: PriceCategory[]; cat: string; item: PriceItem | null; canEdit: boolean; canCost: boolean; costMap: CostMap | null; onClose: () => void }) {
+function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, costMap, onClose }: { cats: PriceCategory[]; cat: string; item: PriceItem | null; canEdit: boolean; canCost: boolean; canMkt: boolean; costMap: CostMap | null; onClose: () => void }) {
   const [cat, setCat] = useState(startCat)
   const [name, setName] = useState(item?.name ?? '')
   const [company, setCompany] = useState(item?.company ?? '')
@@ -482,6 +509,7 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, costMap, on
         {sure && <p className="hint bad">{t('Deleting removes the product from the price list. Builds and posts that already use it keep their copy.')}</p>}
       </div>
       {item && <WebSection cat={startCat} item={live(cats, startCat, item)} canEdit={canEdit} onName={setName} />}
+      {item && canMkt && cats.find((c) => c.id === startCat) && <MarketPanel cat={cats.find((c) => c.id === startCat)!} item={live(cats, startCat, item)} />}
       {item && (
         <section className="price-history">
           <h3>{t('History')}</h3>
