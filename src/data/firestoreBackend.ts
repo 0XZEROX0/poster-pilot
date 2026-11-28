@@ -11,7 +11,7 @@ import { emptyData, type CaptionTemplate, type Data, type Health, type LogEntry,
 // Firestore layout (the engine, n8n, reads and writes the same documents with a service account):
 //   posts/{id}          one post; see Post in types.ts
 //   catalog/products    { items: Product[] }
-//   catalog/styles      { names: string[] }
+//   catalog/styles      { names: string[], files: {id,name}[] }  (engine, every 5 min from the Drive Backgrounds folder)
 //   catalog/templates   { items: CaptionTemplate[] }
 //   status/engine       { lastSync: number, note: string }
 //   status/results      { at, need, posts: { [postId]: { fb, ig, igLink, at } } }  Facebook/Instagram numbers, twice a day
