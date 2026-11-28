@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
-import { buildCaption, cairoNow, formatPrice, itemName, listPriceOf, maxItems, nextFreeSlot, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
+import { buildCaption, cairoNow, formatPrice, itemName, listPriceOf, maxItems, nextFreeSlot, isBusy, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
 import { allowed, backend, isOwner, myId, myName, ownOffer } from '../data/store'
 import type { Data, ItemLayer, Post, PostItem, PostPlaces, Product } from '../data/types'
 import { t } from '../i18n'
@@ -91,8 +91,10 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
       const missing = customProblem(custom, draft.caption, draft.media ?? [])
       if (missing) return showToast(t(missing))
     }
-    // A new price or style means a new poster, as in the sheet.
-    if (!extra.feedback && !posted && stage !== 'offer' && ('priceBefore' in patch || 'priceAfter' in patch || 'style' in patch || 'items' in patch || 'title' in patch)) patch.feedback = 'Redo'
+    // A new price or style means a new poster, as in the sheet. A waiting offer gets its design made again too, once
+    // it has one (or one is being made); before that, the first design is made with the new details anyway.
+    const hasDesign = stage !== 'offer' || Boolean(post.posterUrl) || isBusy(post)
+    if (!extra.feedback && !posted && hasDesign && ('priceBefore' in patch || 'priceAfter' in patch || 'style' in patch || 'items' in patch || 'title' in patch)) patch.feedback = 'Redo'
     if (Object.keys(patch).length) await backend.updatePost(post.id, patch)
     showToast(t(message))
     onClose()

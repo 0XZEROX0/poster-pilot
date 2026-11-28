@@ -42,7 +42,7 @@ function queuesOf(f) {
   const fbPub = /^(published|posted)/i.test(clean(f.fbStatus)), igPub = /^(published|posted)/i.test(clean(f.igStatus));
   const poster = /\/d\//.test(str(f.posterUrl));
   const q = [];
-  if (clean(f.offer) === 'Approved' && items.length && fb !== 'done' && fb !== 'ignore') q.push('poster');
+  if (clean(f.offer) !== 'Rejected' && items.length && fb !== 'done' && fb !== 'ignore') q.push('poster');
   if (fb === 'done' && poster && !clean(f.scheduledFor)) q.push('queue');
   if (clean(f.scheduledFor) && clean(ex.fbPhotoId) && !clean(f.igStatus)) q.push('ig');
   if ((clean(f.fbPostId) && !/^published/i.test(clean(f.fbStatus))) || /^Posted/.test(clean(f.igStatus))) q.push('status');

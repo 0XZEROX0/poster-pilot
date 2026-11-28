@@ -7,6 +7,7 @@ import { allowed, backend, isOwner, myId, myName, ownOffer } from '../data/store
 import type { Data, MarketHit, Post } from '../data/types'
 import { t } from '../i18n'
 import { MissingPrices } from './PriceCheck'
+import { Poster } from './Poster'
 import { StageChip } from './PostRow'
 import { Chip, Empty, Icon, SearchBox, showToast } from './ui'
 
@@ -63,7 +64,7 @@ function MarketBox({ post: p }: { post: Post }) {
   )
 }
 
-/** One offer before any poster exists: what is in it, who made it, and the decision buttons. */
+/** One offer waiting for a decision: its design (made automatically), what is in it, who made it, and the decision buttons. */
 function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: string) => void; noBefore: boolean }) {
   useProfiles()
   const [note, setNote] = useState<string | null>(null)
@@ -75,11 +76,15 @@ function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: str
   const mayDecide = !approved && allowed('offers.approve') && !mine
   const mayEdit = allowed('offers.create') || allowed('fix') || allowed('designs.approve') || allowed('offers.manage')
   const remove = () => backend.removePost(p.id).then(() => showToast(t('Deleted')))
-  const approve = () => backend.updatePost(p.id, { offer: 'Approved', offerBy: myName(), offerNote: '' }).then(() => showToast(t('Offer approved. The poster is being made.')))
+  // The design is made as soon as the offer is added, so it is often ready before anyone decides.
+  const ready = Boolean(p.posterUrl) && p.photoStatus.trim() === 'OK'
+  const approve = () => backend.updatePost(p.id, { offer: 'Approved', offerBy: myName(), offerNote: '' }).then(() => showToast(t(ready ? 'Offer approved. The design is in Review now.' : 'Offer approved. The poster is being made.')))
   const sendBack = () => backend.updatePost(p.id, { offer: 'Rejected', offerBy: myName(), offerNote: (note ?? '').trim() }).then(() => showToast(t('Offer sent back')))
   const again = () => backend.updatePost(p.id, { offer: '' }).then(() => showToast(t('Sent for approval again')))
   return (
     <article className={`card offer${rejected ? ' card-problem' : ''}`}>
+      {/* The design, made automatically when the offer was added. A sent-back offer only shows one it already has. */}
+      {!approved && (!rejected || p.posterUrl) && <div className="card-poster"><Poster post={p} zoom /></div>}
       <div className="card-body">
         <h3 dir="auto">{titleOf(p)}</h3>
         {p.items.length > 1 && <ul className="offer-items">{p.items.map((it, i) => <li key={i} dir="auto">{it.name}</li>)}</ul>}
