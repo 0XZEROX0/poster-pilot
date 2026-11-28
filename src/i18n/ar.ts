@@ -207,6 +207,8 @@ export const ar: Record<string, string> = {
   Saved: 'تم الحفظ',
   Approved: 'تمت الموافقة',
   'Sent for redo': 'أُرسل للإعادة',
+  'Redo design': 'إعادة التصميم',
+  'Making the design again': 'جارٍ عمل التصميم من جديد',
   Skipped: 'تم التخطي',
   Deleted: 'تم الحذف',
   'Post created': 'تم إنشاء البوست',
