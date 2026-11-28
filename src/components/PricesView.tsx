@@ -5,6 +5,7 @@ import { costKey, costs, lowestPrice, profitOf, profitText, setCostShown, useCos
 import { allowed } from '../data/store'
 import { locale, t, tn } from '../i18n'
 import { MarketLine, MarketPanel, MarketSheet, type PriceCellFn } from './PriceMarket'
+import { CompetitorShopsSheet } from './CompetitorShops'
 import { isCheaperElsewhere, mktOf } from '../data/priceMarket'
 import { Sheet } from './Sheet'
 import { Chip, Empty, Icon, SearchBox, showToast } from './ui'
@@ -52,6 +53,7 @@ export function PricesView() {
   const [open, setOpen] = useState<{ cat: string; item: PriceItem | null } | null>(null)
   const [changes, setChanges] = useState(false)
   const [bulk, setBulk] = useState(false)
+  const [shopsOpen, setShopsOpen] = useState(false)
   const current = cats.find((c) => c.id === cat)
   const rows = useMemo(() => {
     const out: { cat: PriceCategory; item: PriceItem }[] = []
@@ -119,6 +121,7 @@ export function PricesView() {
             </div>
             {canCost && <CostEye />}
             <button className="link" onClick={() => setChanges(true)}><Icon name="clock" size={16} />{t('Changes')}</button>
+            {canEdit && <button className="link" onClick={() => setShopsOpen(true)} title={t('Which shops prices are compared with')}><Icon name="globe" size={16} />{t('Competitor shops')}</button>}
             {canEdit && current && <button className="link" onClick={() => setBulk(true)}><Icon name="edit" size={16} />{t('Change all by %')}</button>}
             {canEdit && <button className="btn btn-primary" onClick={() => setOpen({ cat: current?.id ?? cats[0].id, item: null })}><Icon name="plus" size={18} />{t('Product')}</button>}
           </div>
@@ -164,6 +167,7 @@ export function PricesView() {
       })()}
       {changes && <ChangesSheet cats={cats} withCost={canCost} onClose={() => setChanges(false)} />}
       {bulk && current && <BulkSheet cat={current} onClose={() => setBulk(false)} />}
+      {shopsOpen && <CompetitorShopsSheet onClose={() => setShopsOpen(false)} />}
     </div>
   )
 }

@@ -238,6 +238,12 @@ await ok('owner saves caption templates', setDoc(doc(boss, 'catalog/templates'),
 await no('member overwrites the product list', setDoc(doc(pm, 'catalog/products'), { items: [] }))
 await no('templates with extra fields', setDoc(doc(wr, 'catalog/templates'), { items: [], evil: 1 }))
 await no('member without post work saves templates', setDoc(doc(hr, 'catalog/templates'), { items: [] }))
+const SH = { shops: { compumarts: { name: 'Compumarts', url: 'https://www.compumarts.com', on: true, n: 0, builtin: 'compumarts' } }, at: serverTimestamp(), byName: 'Boss' }
+await no('role without Edit prices saves the competitor shops', setDoc(doc(wr, 'catalog/shops'), SH))
+await ok('owner saves the competitor shops', setDoc(doc(boss, 'catalog/shops'), SH))
+await ok('owner adds a competitor shop', updateDoc(doc(boss, 'catalog/shops'), { 'shops.twob': { name: '2B', url: 'https://2b.com.eg', on: true, n: 1, testAsk: 1 }, at: serverTimestamp(), byName: 'Boss' }))
+await no('competitor shops with extra fields', updateDoc(doc(boss, 'catalog/shops'), { evil: 1 }))
+await ok('member reads the competitor shops', getDoc(doc(wr, 'catalog/shops')))
 // history
 const L = (db, over = {}) => ({ postId: 'p2', by: 'u-sch', byName: 'S', act: 'schedule.set', note: 'x', at: serverTimestamp(), ...over })
 await ok('member writes a history line in its own name', setDoc(doc(sch, 'log/l1'), L(sch)))

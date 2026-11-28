@@ -26,13 +26,16 @@ for (const { p, r } of results) {
   report.push(p.name + ' (' + (p.ours || '-') + '): ' + (hits.length ? hits.map(h => h.price + ' ' + h.shop + (h.inStock === false ? ' oos' : '')).join(', ') : 'not found') + (cheaper.length ? '  <- CHEAPER' : ''));
 }
 // Shops tested from the app: how the website is read and what was found, on the shop (catalog/shops.<id>.test).
-const shopWrites = [];
+// All tests go in one write: the database takes each document only once per batch.
+const tested = {}, testPaths = [];
+let shopDocName = '';
 for (const tj of tests) {
   const s = ALL_SHOPS.find(x => x.id === tj.shop);
   if (!s) continue;
   const test = await testShop(s, tj.samples || []);
-  shopWrites.push({ update: { name: tj.doc, fields: { shops: ev({ [s.id]: { test } }) } }, updateMask: { fieldPaths: ['shops.' + seg(s.id) + '.test'] }, currentDocument: { exists: true } });
+  tested[s.id] = { test }; testPaths.push('shops.' + seg(s.id) + '.test'); shopDocName = tj.doc;
   report.push('TEST ' + s.name + ': ' + test.kind + ', found ' + test.found + '/' + test.tried + (test.note ? ' - ' + test.note : ''));
 }
+const shopWrites = testPaths.length ? [{ update: { name: shopDocName, fields: { shops: ev(tested) } }, updateMask: { fieldPaths: testPaths }, currentDocument: { exists: true } }] : [];
 const writes = shopWrites.concat(Object.entries(byDoc).map(([name, b]) => ({ update: { name, fields: { items: ev(b.fields) } }, updateMask: { fieldPaths: b.paths }, currentDocument: { exists: true } })));
 return [{ json: { writes, report } }];

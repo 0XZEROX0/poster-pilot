@@ -120,13 +120,14 @@ async function detect(site) {
   const wp = seen(await get(site + '/?s=' + probe + '&post_type=product'));
   if (wp.status === 200 && /woocommerce-loop-product__title/.test(wp.body)) return done('woo');
   // The shop's own search page, at the usual addresses.
-  for (const path of ['/search?q={q}', '/en/search?q={q}', '/search?query={q}', '/catalogsearch/result/?q={q}', '/search/{q}', '/products?search={q}', '/shop?search={q}', '/?s={q}']) {
+  // A page counts only when what it shows is about the word searched for (some pages show the same products for any search).
+  for (const path of ['/search?q={q}', '/en/search?q={q}', '/search?query={q}', '/en/catalogsearch/result/?q={q}', '/catalogsearch/result/?q={q}', '/search/{q}', '/products?search={q}', '/shop?search={q}', '/?s={q}']) {
     await sleep(500);
     const url = site + path;
     const r = seen(await get(url.replace('{q}', probe)));
     if (r.status !== 200 || isChallenge(r)) continue;
     const items = pageItems(r.body, site);
-    if (items.length >= 2) return done('html', { search: url });
+    if (items.filter(x => /\bssd\b|nvme|m\.2/i.test(x.title)).length >= 2) return done('html', { search: url });
   }
   await sleep(500);
   const list = await sitemapLoad(site, true);
@@ -236,8 +237,19 @@ function cardItems(body, site) {
   });
   return out.filter(x => x.price);
 }
+// Magento shops (2B and others): product cards with the price in data-price-amount.
+function magentoItems(body, site) {
+  return String(body).split(/class="[^"]*\bproduct-item-info\b/).slice(1).map(c => {
+    const nm = c.match(/class="[^"]*product-item-link[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/) || c.match(/href="([^"]+)"[^>]*class="[^"]*product-item-link[^"]*"[^>]*>([\s\S]*?)<\/a>/);
+    const pr = c.match(/data-price-type="finalPrice"[^>]*data-price-amount="([\d.]+)"/) || c.match(/data-price-amount="([\d.]+)"[^>]*data-price-type="finalPrice"/) || c.match(/data-price-amount="([\d.]+)"/);
+    if (!nm || !pr) return null;
+    const oos = /stock unavailable|out of stock|غير متوفر|نفذ/i.test(c.slice(0, 4000));
+    return { title: dec(nm[2]).replace(/\s+/g, ' '), price: Math.round(Number(pr[1])), inStock: oos ? false : null, url: absUrl(nm[1], site) };
+  }).filter(Boolean);
+}
 function pageItems(body, site) {
-  const list = [...ldItems(body, site), ...dataItems(body, site)];
+  let list = [...ldItems(body, site), ...dataItems(body, site)];
+  if (!list.length) list = magentoItems(body, site);
   const items = list.length ? list : cardItems(body, site);
   const seen = new Set();
   return items.filter(x => { const k = x.title.toLowerCase() + '|' + x.price; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 60);
