@@ -1,0 +1,242 @@
+// ---------- shop readers and matching ----------
+// A copy of the matching part of "Check competitor prices" in Static OS - Competitor Prices (cBTEsBYTVhNS8p7q),
+// MATCH_VERSION 15, so a price list product is matched exactly the way an offer item is. When the rules there
+// change, copy them here too (from `const norm` down to `checkItem`) and raise MATCH_VERSION in check.js.
+// Needs `sd` (workflow static data) and `this.helpers` (n8n Code node).
+const SIGMA_CACHE = 12 * 3600 * 1000;
+const norm = s => ' '+String(s||'').toLowerCase().replace(/\buitra\b/g,'ultra').replace(/\bwi[\s-]*fi\b/g,'wifi').replace(/[^a-z0-9]+/g,' ').trim()+' ';
+const words = s => String(s||'').toLowerCase().replace(/\buitra\b/g,'ultra').replace(/[()\[\],\/″"]/g,' ').split(/\s+/).filter(Boolean);
+const SKIP = new Set(['tray','box','mpk','mhz','gen4','gen5','nvme','80','80+','gold','bronze','full','modular','pcie','atx','5.1','3.1','fast','ips','qhd','fhd','cpu','liquid','cooler','mm','edition','gaming','processor','core','intel','amd','wifi7','wifi6e','3x','2x','tg','ddr4','ddr5','d4','oc','argb','rgb','black','white']);
+const isCap = t => /^\d+(gb|tb|g|w)$/.test(t) || /^\d+x\d+$/.test(t);
+function keyTokens(name){
+  const w = words(name).map((t,i,a)=> (/\d/.test(t) && /^[a-z]$/.test(a[i+1]||'')) ? t+' '+a[i+1] : t);
+  return w.filter(t => /\d/.test(t) && !SKIP.has(t) && !/^\d+hz$/.test(t) && !/^cl\d+$/.test(t) && !/^\d+mhz$/.test(t) && !/^\d+mt\/s$/.test(t) && !/^\d+(\.\d+)?ms$/.test(t) && !(/^\d+$/.test(t) && Number(t)<100) && !/^\d+mm$/.test(t));
+}
+function query(name){
+  const w = words(name);
+  const k = keyTokens(name).filter(t=>!isCap(t));
+  const mixed = k.filter(t=>/[a-z]/.test(t) && /\d/.test(t) && t.replace(/[^a-z0-9]/g,'').length>=4).sort((a,b)=>b.length-a.length);
+  if (mixed.length) { let q = mixed[0]; if (/^(rtx|rx|gtx)$/.test(w[w.indexOf(q)-1]||'')) q = w[w.indexOf(q)-1]+' '+q; return q; }
+  const digits = k.filter(t=>/^\d{3,5}$/.test(t));
+  if (digits.length) { const i = w.indexOf(digits[0]); const prev = w[i-1]; const next = w[i+1]; let q = (prev && !/^\d+$/.test(prev) ? prev+' ' : (w[i-2]? w[i-2]+' ':''))+digits[0]; if (/^(ti|super|xt|x3d)$/.test(next||'')) q += ' '+next; return q; }
+  return w.filter(t=>!SKIP.has(t)).slice(0,3).join(' ');
+}
+const MODELW = ['gx','gc','bc','gm','rm','rme','cx','cv','mwe','tx','px','gf','sf'];
+const VARIANTS = ['ti','super','xt','xtx','x3d','gre','plus','max','mini','lite','se','digital','horizon','ice','ii','iii','ultra','vision','refined','evo','csm','duo','aero','master','extreme','stealth','apex','hero','formula','tomahawk','carbon','edge','mortar','bazooka','godlike','ace','taichi','riptide','legend','ud','ds3h','gaming x','gaming plus','sonic','phantom gaming'];
+const SERIES = ['wifi','dual','prime','tuf','rog','strix','aorus','eagle','windforce','ventus','shadow','inspire','focus','elite','pro','blue','red','green','viper','fury','vengeance','peerless','phantom','burst','frozn','force','gaming'];
+function hasTok(title, tok, ours){
+  const parts = String(tok).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const t = norm(title).trim();
+  if (/^\d+$/.test(tok) && ours) { // a bare number (5600, 5060) only counts next to the same word as ours (Ryzen 5 5600, RTX 5060), never as DDR5-5600
+    const ow = norm(ours).trim().split(' '), i = ow.indexOf(tok), prev = ow[i-1];
+    const tw = t.split(' ');
+    return tw.some((w, j) => w === tok && !/^(ddr\d|pc\d|lpddr\d)$/.test(tw[j-1]||'') && (!prev || tw[j-1] === prev || tw[j-2] === prev));
+  }
+  const re = new RegExp('(^| )'+parts.join(' ?')+'( |$)');
+  return re.test(t) || re.test(t.replace(/(\d+) ?gb\b/g,'$1g')) || re.test(t.replace(/(\d+) g\b/g,'$1g'));
+}
+const headOf = title => String(title).split(/\s[–—-]\s|\(|\||,|\swith\s|\sfor\s/i)[0];
+const pack = s => /\bmpk\b/i.test(s) ? 'MPK' : /\btray\b/i.test(s) ? 'tray' : /\bbox(ed)?\b/i.test(s) ? 'box' : '';
+// Tray (Sigma also writes TREY), OEM and MPK, with or without a fan, are one group: the tray. A name without any of these words is the box.
+const cpuPackOf = s => / (tray|trey|oem|mpk) /.test(s) ? 'tray' : 'box';
+const isCpuName = name => { const O = norm(name); return / (ryzen|core ultra|core i[3579]|i[3579] \d{4,5}[a-z]*|xeon|pentium|celeron|athlon|threadripper|processor) /.test(O) && !/ (cooler|fan|fans|aio|heatsink|liquid|paste|motherboard|board) /.test(O); };
+function judge(ours, title){
+  const O = norm(ours);
+  let H = norm(headOf(title)).replace(/ dual (m 2|fan|fans|bios|chamber) /g,' ');
+  // A board's name ends where the shop starts listing what it supports (Intel Core Ultra, LGA 1851, AM5...).
+  if (/ [abhxz][4-9][1-9]0[a-z]? /.test(O) && !/ (intel|amd|core|ryzen|processor) /.test(O)) H = H.replace(/ (intel|amd|core|ryzen|lga|am[45]|socket|motherboard|atx|matx|micro|mini itx) .*$/, ' ');
+  if (/\||\s\+\s|gaming pc|desktop pc|gaming desktop|bundle|\bcombo\b|\bcase with\b.*\b(power supply|psu|\d{3,4} ?w)\b|laptop|\bloq\b|legion|ideapad|vivobook|zenbook|\bnitro\b|victus|\bomen\b|aspire|thinkpad|\btuf gaming [af]\d\d|\bnotebook|\bbuild\b|notebook|\bpc\s(v\d|build)/i.test(title) && !/bundle|laptop/i.test(ours)) return { ok:false, why:'bundle/laptop' };
+  if (/\bused\b|refurb|open box/i.test(title)) return { ok:false, why:'used' };
+  const miss = keyTokens(ours).filter(k => !hasTok(title, k, ours));
+  if (miss.length) return { ok:false, why:'missing '+miss.join(','), capOnly: miss.every(isCap) };
+  // A name with no model code (only a size like 750W or 8GB) must have its other words in the shop's name, e.g. Valkyrie.
+  if (!keyTokens(ours).some(t => !isCap(t))) {
+    const GENERIC = new Set(['wireless','bluetooth','tri','mode','fan','fans','lcd','type','typec','desktop','memory','dimm','ram','motherboard','monitor','keyboard','mouse','power','supply','case','the','and','with','for','plus','led','usb','wired','mechanical','silver','platinum','titanium','dgt']);
+    const lack = words(ours).filter(w => /^[a-z]{3,}$/.test(w) && !SKIP.has(w) && !GENERIC.has(w) && !norm(title).includes(' '+w+' '));
+    if (lack.length) return { ok:false, why:'missing '+lack.join(',') };
+  }
+  const h80 = H.replace(/ 80 plus /g,' '), o80 = O.replace(/ 80 plus /g,' ').replace(/ 80 /g,' ');
+  const tallW = norm(title).replace(/ 80 plus /g,' ');
+  const extra = VARIANTS.filter(v => h80.includes(' '+v+' ') && !o80.includes(' '+v+' '));
+  const lacking = VARIANTS.filter(v => o80.includes(' '+v+' ') && !tallW.includes(' '+v+' '));
+  const mw = MODELW.filter(v => O.includes(' '+v+' ') !== norm(title).includes(' '+v+' ') && (O.includes(' '+v+' ') || H.includes(' '+v+' ')));
+  if (mw.length) extra.push(...mw);
+  // A lone X after the model name is its own model (Z890 AORUS ELITE X, ELITE DUO X), not part of a size like 2 x 16GB.
+  const lx = s => / x /.test(s) && !/\d[a-z]* x \d/.test(s);
+  if (lx(H) && !lx(O)) extra.push('x');
+  if (extra.length || lacking.length) return { ok:false, why:'different model ('+extra.concat(lacking).join(',')+')' };
+  // Memory type (D4/DDR4 vs D5/DDR5) must agree: a board name with D4 is a different board from the one without.
+  const mem = s => / (d4|ddr4) /.test(s) ? 'd4' : / (d5|ddr5) /.test(s) ? 'd5' : '';
+  const mO = mem(O), mT = mO ? (mem(H) || mem(norm(title))) : mem(H);
+  if (mO && mT && mO !== mT) return { ok:false, why:'different memory type ('+mT+')' };
+  const memDiff = mO === 'd4' ? mT !== 'd4' : mT === 'd4';
+  const brand = words(ours)[0]; const BR = { wd:['wd','western digital'], gigabyte:['gigabyte','aorus'] };
+  if (!(BR[brand]||[brand]).some(b => norm(title).includes(' '+b+' '))) return { ok:false, why:'other brand' };
+  const diff = SERIES.filter(v => v!=='gaming' && (O.includes(' '+v+' ') ? !norm(title).includes(' '+v+' ') : H.includes(' '+v+' ')));
+  // Motherboards: the series name (AORUS ELITE, EAGLE, UD, PRIME, TUF...) is the model, so any difference means another board.
+  if (diff.length && (/ [abhxz][4-9][1-9]0[a-z]? /.test(O) || / motherboard /.test(O)) && !/ (processor|cpu|ryzen|core) /.test(O)) return { ok:false, why:'different board ('+diff.join(',')+')' };
+  const notes = [];
+  const pO = pack(ours), pT = pack(title); if (pT && pO !== pT) notes.push(pT);
+  const soft = ['white','black'].filter(v => O.includes(' '+v+' ') !== norm(title).includes(' '+v+' ')); if (soft.length) notes.push('colour: '+soft.join('/'));
+  // Processors: a tray (or MPK/OEM) is not the box. Shops often leave "Box" out of the name, so a listing without tray/MPK/OEM counts as the box.
+  const cpuPack = cpuPackOf;
+  // An offer for a processor with no pack word is the box, so tray/MPK/OEM listings are only similar.
+  const isCpu = isCpuName(ours);
+  if (isCpu || / (tray|box|boxed|mpk) /.test(O)) { const a = cpuPack(O), b = cpuPack(norm(title)); if (a !== b) diff.push(b === 'tray' ? 'tray, not box' : 'box, not tray'); }
+  if (memDiff) diff.push(mO === 'd4' ? 'no D4 in name' : 'D4');
+  if (diff.length) return { ok:true, similar:true, why:'similar, not same: '+diff.join(',') };
+  return { ok:true, why: notes.join('; ') };
+}
+
+// The model code plus the next one or two name words (Z890 AORUS ELITE, 270K PLUS), for the shops' search boxes.
+function richQuery(name){
+  const q = query(name), w = words(name), i = w.indexOf(q.split(' ').pop());
+  if (i < 0 || !/[a-z]/.test(w[i]) || !/\d/.test(w[i])) return q;
+  const more = [];
+  for (const t of w.slice(i+1)) { if (more.length === 2 || !/^[a-z]{2,}$/.test(t) || SKIP.has(t) || /^(motherboard|desktop|processor|wifi|graphics|card|monitor)$/.test(t)) break; more.push(t); }
+  return [q].concat(more).join(' ');
+}
+const UA = {'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36','Accept-Language':'en'};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const get = async (url) => { try { const r = await this.helpers.httpRequest({ url, headers: UA, returnFullResponse: true, ignoreHttpStatusErrors: true, encoding: 'text', timeout: 25000 }); return { status: r.statusCode, body: typeof r.body==='string'? r.body : JSON.stringify(r.body) }; } catch(e) { return { status: 'ERR', body: String(e.message) }; } };
+const num = s => { const m = String(s||'').replace(/,/g,'').match(/\d+(\.\d+)?/); return m ? Math.round(Number(m[0])) : null; };
+const dec = s => String(s||'').replace(/&quot;/g,'"').replace(/&amp;/g,'&').replace(/&#39;/g,"'").replace(/<[^>]+>/g,'').trim();
+
+// Sold-out products are asked for too (unavailable_products=show), so a matched item can be shown as out of stock.
+// Shopify shops (Compumarts, Quantum, Elyamama). Stock = Shopify's own 'available'. Its OUT-OF-STOCK tag is often left on items that are back in stock, so it is ignored.
+// A processor sold as one product with Tray and Box buttons: the search shows only the cheaper (tray) price, so the wanted
+// button's own price and stock are asked for with one more search (product pages are not opened: they answer 429).
+async function shopify(site, q, ours){
+  const SUG = site+'/search/suggest.json?resources[type]=product&resources[limit]=10&resources[options][unavailable_products]=show&q=';
+  const r = await get(SUG+encodeURIComponent(q));
+  if (r.status!==200) return { err: 'HTTP '+r.status };
+  let ps = []; try { ps = (JSON.parse(r.body).resources?.results?.products)||[]; } catch(e) { return { err: 'bad answer' }; }
+  const cpu = isCpuName(ours), want = cpu ? cpuPackOf(norm(ours)) : '';
+  let byHandle = null;
+  const items = [];
+  for (const p of ps) {
+    const base = { title: p.title, price: num(p.price), inStock: !!p.available, url: site+'/products/'+p.handle };
+    const j = judge(ours, p.title);
+    if (cpu && p.price_min !== p.price_max && (j.ok || /tray|box|mpk/i.test(p.title))) {
+      if (!byHandle) {
+        byHandle = {}; await sleep(700);
+        const r2 = await get(SUG+encodeURIComponent(q+' '+want)+'&resources[options][fields]=title,variants.title');
+        if (r2.status!==200) return { err: 'HTTP '+r2.status };
+        try { for (const x of JSON.parse(r2.body).resources.results.products) byHandle[x.handle] = x.variants||[]; } catch(e) { return { err: 'bad answer' }; }
+      }
+      // Only the wanted button counts; if the shop does not show it, the product is left out instead of guessing.
+      for (const x of (byHandle[p.handle]||[]).filter(x => new RegExp('\\b'+want+'\\b','i').test(x.title)))
+        items.push({ title: p.title.replace(/\b(tray|box|mpk)\b/ig,' ').replace(/\s+/g,' ').trim()+' '+x.title, price: num(x.price), inStock: !!x.available, url: base.url+'?variant='+x.id });
+      continue;
+    }
+    if (!j.ok && j.capOnly) {
+      const v = await get(site+'/products/'+p.handle+'.js'); await sleep(500);
+      try { for (const x of JSON.parse(v.body).variants||[]) items.push({ ...base, title: p.title+' / '+x.title, price: Math.round(x.price/100), inStock: !!x.available }); continue; } catch(e) {}
+    }
+    items.push(base);
+  }
+  return { items };
+}
+// The ribbon on the picture (TRAY, MPK + FAN) is added to the name, because Elbadr often leaves it out of the name.
+async function opencart(base, q){
+  const r = await get(base+'/index.php?route=product/search&search='+encodeURIComponent(q)+'&limit=50');
+  if (r.status!==200) return { err: 'HTTP '+r.status };
+  const parts = r.body.split('main-products');
+  const main = parts.length>1 ? parts.slice(1).join('main-products') : r.body;
+  const cards = main.split(/class="product-layout/).slice(1);
+  return { items: cards.map(c => { const nm = c.match(/class="name">\s*<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/); const pr = c.match(/class="price-new">([^<]+)/) || c.match(/class="price-normal">([^<]+)/); const st = c.match(/Stock:<\/span>\s*<span>([^<]+)/); const oos = /out-of-stock/.test(c.slice(0,200)); const lab = dec((c.match(/class="product-labels">([\s\S]*?)<\/div>/)||[])[1]||''); const tag = /mpk\s*\+\s*fan/i.test(lab) ? ' (MPK with Fan)' : /\btray\b/i.test(lab) && !/tray|mpk/i.test(nm ? nm[2] : '') ? ' (Tray)' : ''; return nm ? { title: dec(nm[2])+tag, price: num(pr && pr[1]), inStock: st ? !/out of stock|pre-?order|غير متوفر|نفذ/i.test(st[1]) : (oos ? false : null), url: nm[1].split('?')[0] } : null; }).filter(Boolean) };
+}
+// Recovery (WooCommerce): its normal search page. Prices are written 10.849,00; stock is on the card.
+async function woo(base, q){
+  const r = await get(base+'/?s='+encodeURIComponent(q)+'&post_type=product');
+  if (r.status!==200) return { err: 'HTTP '+r.status };
+  // A search with one result opens that product's page instead of a list.
+  if (!/woocommerce-loop-product__title/.test(r.body)) {
+    const ld = [...r.body.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map(m => { try { const g = JSON.parse(m[1]); return (g['@graph']||[g]).find(x => x['@type']==='Product'); } catch(e) { return null; } }).find(Boolean);
+    const of = ld && (Array.isArray(ld.offers) ? ld.offers[0] : ld.offers);
+    const pr = of && (of.price || (of.priceSpecification && (of.priceSpecification[0]||of.priceSpecification).price));
+    return { items: ld && pr ? [{ title: dec(ld.name), price: Math.round(Number(pr)), inStock: /InStock/i.test(of.availability||'') ? true : /OutOfStock/i.test(of.availability||'') ? false : null, url: ld.url || (r.body.match(/<link rel="canonical" href="([^"]+)/)||[])[1] }] : [] };
+  }
+  const cards = r.body.split(/<(?:li|div)[^>]*class="[^"]*\bproduct type-product\b/).slice(1);
+  return { items: cards.map(c => {
+    const nm = c.match(/woocommerce-loop-product__title[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/);
+    const box = (c.match(/class="price">([\s\S]*?)<div/)||[])[1] || '';
+    const amt = [...(box.match(/<ins[\s\S]*?<\/ins>/) || [box])[0].matchAll(/<bdi>([\d.,]+)/g)].map(m => Math.round(Number(m[1].replace(/\./g,'').replace(',','.'))));
+    const cls = c.slice(0, c.indexOf('"'));
+    return nm && amt.length ? { title: dec(nm[2]), price: amt[0], inStock: /\boutofstock\b/.test(cls) ? false : /\binstock\b/.test(cls) ? true : null, url: nm[1] } : null;
+  }).filter(Boolean) };
+}
+// Puzzle: its normal search page (/search/<words>), which already has name, price and stock on each card.
+async function puzzle(q){
+  const base = 'https://www.puzzle-technology.com';
+  const r = await get(base+'/search/'+encodeURIComponent(q));
+  if (r.status!==200) return { err: 'HTTP '+r.status };
+  return { items: r.body.split('<a class="block w-full" href="/product/').slice(1).map(c => {
+    const nm = c.match(/<h3[^>]*>([\s\S]*?)<\/h3>/); const pr = c.match(/<span class="text-green[^"]*">([\d,.]+)/);
+    const st = dec((c.split('</h3>')[1]||'').replace(/<[^>]+>/g,' '));
+    return nm ? { title: dec(nm[1]), price: num(pr && pr[1]), inStock: /out of stock|sold out/i.test(st) ? false : /in stock|low stock/i.test(st) ? true : null, url: base+'/product/'+c.slice(0, c.indexOf('"')) } : null;
+  }).filter(Boolean) };
+}
+// Sigma: its public search page and the item sitemap for search engines (both allowed in robots.txt; the sitemap lists only ~1000 items),
+// then each product page's public price data. The API is never used.
+async function sigmaLoad(){
+  if (sd.sigma && Date.now() - sd.sigma.at < SIGMA_CACHE && sd.sigma.list.length) return sd.sigma.list;
+  const list = [];
+  const r = await get('https://sigma-computer.com/en/item/sitemap.xml');
+  for (const m of r.body.matchAll(/<loc>(https:\/\/sigma-computer\.com\/en\/item\?id=[^<]+)<\/loc>/g)) {
+    const url = m[1]; if (!list.some(x => x[0] === url)) list.push([url, url.split('id=')[1].replace(/-[a-z0-9]{12}$/,'').replace(/-/g,' ')]);
+  }
+  if (list.length) sd.sigma = { at: Date.now(), list };
+  return list;
+}
+async function sigma(q, ours){
+  const list = (await sigmaLoad()).slice();
+  const s = await get('https://sigma-computer.com/en/search?q='+encodeURIComponent(q));
+  for (const m of s.status === 200 ? s.body.matchAll(/item\?id=([a-z0-9-]+)/g) : []) {
+    const url = 'https://sigma-computer.com/en/item?id='+m[1]; if (!list.some(x => x[0] === url)) list.push([url, m[1].replace(/-[a-z0-9]{12}$/,'').replace(/-/g,' ')]);
+  }
+  if (!list.length) return { err: 'product list not readable' };
+  // Candidates must have our model code; the ones whose short name already matches are opened first. At most 4 pages.
+  const cands = list.map(([url, slug]) => ({ url, slug, j: judge(ours, slug) })).filter(x => x.j.ok || x.j.capOnly || keyTokens(ours).every(k => hasTok(x.slug, k, ours)))
+    .sort((a, b) => (b.j.ok && !b.j.similar) - (a.j.ok && !a.j.similar) || a.slug.length - b.slug.length).slice(0, 4);
+  const items = [];
+  for (const c of cands) {
+    const p = await get(c.url); await sleep(700);
+    const ld = (p.body.match(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/)||[])[1];
+    try { const g = JSON.parse(ld); const prod = (g['@graph']||[g]).find(x=>x['@type']==='Product'); const av = prod && prod.offers && prod.offers.availability || ''; if (prod) items.push({ title: dec(prod.name), price: num(prod.offers && prod.offers.price), inStock: /InStock/i.test(av) ? true : /OutOfStock|SoldOut/i.test(av) ? false : null, url: c.url }); } catch(e) {}
+  }
+  return { items };
+}
+const SHOPS = [
+  ['Compumarts', (q, ours) => shopify('https://www.compumarts.com', q, ours)],
+  ['Elnekhely', q => opencart('https://www.elnekhelytechnology.com', q)],
+  ['Elbadr', q => opencart('https://elbadrgroupeg.store', q)],
+  ['Sigma', sigma],
+  ['Quantum', (q, ours) => shopify('https://quantumtechnologyeg.com', q, ours)],
+  ['Recovery', q => woo('https://recoverytrading.org', q)],
+  ['Puzzle', puzzle],
+  ['Elyamama', (q, ours) => shopify('https://elyamamastore.com', q, ours)],
+];
+
+// One item at every shop: the cheapest same product per shop (in stock first; out of stock is still shown, marked).
+// The shops are asked at the same time (each shop still gets its requests one after another, with pauses).
+async function checkShop(shop, fn, name, q, rq){
+  // The fuller name first (Z890 AORUS ELITE), so the right product is in the shop's first results; the short code if that finds nothing.
+  let res = await fn(rq, name); await sleep(600);
+  if (!res.err && !res.items.length && rq !== q) { res = await fn(q, name); await sleep(600); }
+  if (!res.err && !res.items.length && shop !== 'Sigma') { res = await fn(words(name)[0]+' '+q, name); await sleep(600); }
+  if (res.err) return null;
+  const judged = res.items.filter(x => x.price && x.price > 50).map(it => ({ it, j: judge(name, it.title) }));
+  const pick = list => { const ok = list.filter(x => x.it.inStock !== false).sort((a,b)=>a.it.price-b.it.price); return ok[0] || list.sort((a,b)=>a.it.price-b.it.price)[0]; };
+  // Look-alikes are never saved or shown (the user asked for exact matches only).
+  const e = pick(judged.filter(x => x.j.ok && !x.j.similar));
+  if (!e) return { shop };
+  const h = { shop, price: e.it.price, inStock: e.it.inStock, title: String(e.it.title).slice(0,160), url: e.it.url }; if (e.j.why) h.note = e.j.why;
+  return { shop, hit: h };
+}
+async function checkItem(name){
+  const q = query(name), rq = richQuery(name);
+  const res = await Promise.all(SHOPS.map(([shop, fn]) => checkShop(shop, fn, name, q, rq).catch(() => null)));
+  const ok = res.filter(Boolean);
+  return { exact: ok.filter(r => r.hit).map(r => r.hit), similar: [], answered: ok.map(r => r.shop) };
+}

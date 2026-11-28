@@ -1,9 +1,10 @@
 import { getAuth } from 'firebase/auth'
 import { myNameFor } from './profiles'
-import { collection, deleteField, doc, getDoc, getDocs, increment, limit, onSnapshot, orderBy, query, serverTimestamp, where, writeBatch, type DocumentData, type Firestore } from 'firebase/firestore'
+import { collection, deleteField, doc, getDoc, getDocs, increment, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where, writeBatch, type DocumentData, type Firestore } from 'firebase/firestore'
 import { useEffect, useSyncExternalStore } from 'react'
 import { firestore } from './firebase'
 import { nudgeEngine } from './nudge'
+import { ignoreFrom, mktFrom, type MktIgnore, type PriceMkt } from './priceMarket'
 
 // The price list, kept in the app's database only (no sheet). Firestore layout:
 //   prices/{category}  { name, order, items: { [productId]: PriceItem without id } }   one document per category
@@ -41,6 +42,12 @@ export type PriceItem = {
   /** Last change: when, and by whom. */
   at?: number
   byName?: string
+  /** Engine only: what the competitor shops sell this product for (see priceMarket.ts). */
+  mkt?: PriceMkt
+  /** When someone pressed Check again on the competitor prices (ms). */
+  mktAsk?: number
+  /** The competitor price someone chose to ignore. */
+  mktIgnore?: MktIgnore
 }
 
 /**
@@ -271,7 +278,7 @@ export function categoryOf(id: string, d: DocumentData): PriceCategory {
   const raw = (d.items ?? {}) as Record<string, DocumentData>
   const items = Object.entries(raw)
     .filter(([, v]) => v && typeof v === 'object')
-    .map(([pid, v]) => ({ n: typeof v.n === 'number' ? v.n : Number.MAX_SAFE_INTEGER, at: millis(v.at), item: { id: pid, name: String(v.name ?? ''), in: num(v.in), alone: num(v.alone), online: num(v.online) ?? undefined, onlineSale: num(v.onlineSale) ?? undefined, web: webOf(v.web), warranty: num(v.warranty), company: String(v.company ?? ''), group: v.group ? String(v.group) : undefined, specs: v.specs ?? undefined, hidden: v.hidden === true || undefined, out: v.out === true || undefined, at: millis(v.at) || undefined, byName: v.byName || undefined } as PriceItem }))
+    .map(([pid, v]) => ({ n: typeof v.n === 'number' ? v.n : Number.MAX_SAFE_INTEGER, at: millis(v.at), item: { id: pid, name: String(v.name ?? ''), in: num(v.in), alone: num(v.alone), online: num(v.online) ?? undefined, onlineSale: num(v.onlineSale) ?? undefined, web: webOf(v.web), warranty: num(v.warranty), company: String(v.company ?? ''), group: v.group ? String(v.group) : undefined, specs: v.specs ?? undefined, hidden: v.hidden === true || undefined, out: v.out === true || undefined, at: millis(v.at) || undefined, byName: v.byName || undefined, mkt: mktFrom(v.mkt), mktAsk: typeof v.mktAsk === 'number' ? v.mktAsk : undefined, mktIgnore: ignoreFrom(v.mktIgnore) } as PriceItem }))
     .sort((a, b) => a.n - b.n || a.at - b.at || a.item.name.localeCompare(b.item.name))
     .map((x) => x.item)
   return { id, name: String(d.name ?? id), order: typeof d.order === 'number' ? d.order : 99, items }
@@ -283,6 +290,11 @@ export interface PriceBackend {
   save(cat: string, id: string, patch: ItemPatch, before: PriceItem | null): Promise<void>
   remove(cat: string, item: PriceItem): Promise<void>
   bulk(cat: string, list: { item: PriceItem; patch: ItemPatch }[]): Promise<void>
+  /**
+   * Competitor price marks on a product: Check again (mktAsk) or Ignore (mktIgnore, undefined = stop ignoring).
+   * Not a price change: no history line, no new version, the website is not touched.
+   */
+  mark(cat: string, id: string, patch: { mktAsk?: number; mktIgnore?: MktIgnore | null }): Promise<void>
   /** The latest changes, newest first: all of them, or one product's. */
   history(max: number, product?: { cat: string; pid: string }): Promise<PriceChange[]>
 }
@@ -336,6 +348,14 @@ function firestorePrices(db: Firestore): PriceBackend {
       const { byName } = who()
       await commit(cat, list.map(({ item, patch }) => ({ id: item.id, name: item.name, act: 'bulk' as const, changes: diff(item, patch), fields: fieldsFor(item.id, patch, byName) })))
     },
+    async mark(cat, id, patch) {
+      const fields: Record<string, unknown> = {}
+      if (patch.mktAsk !== undefined) fields[`items.${id}.mktAsk`] = patch.mktAsk
+      if (patch.mktIgnore !== undefined) fields[`items.${id}.mktIgnore`] = patch.mktIgnore === null ? deleteField() : patch.mktIgnore
+      await updateDoc(doc(db, 'prices', cat), fields)
+      // Check again starts the competitor check at once instead of at its daily run.
+      if (patch.mktAsk !== undefined) nudgeEngine(getAuth(db.app), ['pricecheck'])
+    },
     async history(max, product) {
       const q = product
         ? query(collection(db, 'priceLog'), where('cat', '==', product.cat), where('pid', '==', product.pid), orderBy('at', 'desc'), limit(max))
@@ -346,13 +366,26 @@ function firestorePrices(db: Firestore): PriceBackend {
   }
 }
 
-const DEMO_KEY = 'posterpilot.demo.prices.v1'
+const DEMO_KEY = 'posterpilot.demo.prices.v2'
 const DEMO_LOG_KEY = 'posterpilot.demo.priceLog.v1'
 
 /** A few products from each kind, so the demo shows how the page works. */
 export function demoPrices(): PriceCategory[] {
   let n = 0
   const P = (name: string, inb: number | null, alone: number | null, warranty: number | null, company: string, specs?: Record<string, string>, group?: string): PriceItem => ({ id: `d${++n}`, name, in: inb, alone, warranty, company, specs, group })
+  const at = Date.now() - 2 * 3600_000
+  const hit = (shop: string, price: number, title: string, inStock: boolean | null = true) => ({ shop, price, inStock, title, url: 'https://example.com' })
+  // A few products with competitor prices, so the demo shows a red card, a fine one and a not-found one.
+  const withMkt = (item: PriceItem, online: number, hits: ReturnType<typeof hit>[]): PriceItem => ({ ...item, online, mkt: { at, name: item.name, ours: online, hits, shops: ['Compumarts', 'Elnekhely', 'Elbadr', 'Sigma', 'Quantum', 'Recovery', 'Puzzle', 'Elyamama'] } })
+  const cats = demoList(P)
+  const cpu = cats[0].items
+  cpu[0] = withMkt(cpu[0], 8200, [hit('Elbadr', 7500, 'Intel Core i5-14400F Tray'), hit('Elnekhely', 7850, 'Intel Core i5-14400F Tray Processor'), hit('Quantum', 7950, 'Intel Core i5-14400F (Tray)'), hit('Puzzle', 7699, 'Intel i5-14400F Tray', false)])
+  cpu[1] = withMkt(cpu[1], 7000, [hit('Compumarts', 7850, 'Intel Core i5-12400F Box'), hit('Elnekhely', 8000, 'Intel Core i5-12400F Boxed'), hit('Recovery', 6499, 'Intel Core i5-12400F', false)])
+  cpu[2] = withMkt(cpu[2], 8500, [])
+  return cats
+}
+
+function demoList(P: (name: string, inb: number | null, alone: number | null, warranty: number | null, company: string, specs?: Record<string, string>, group?: string) => PriceItem): PriceCategory[] {
   return [
     { id: 'cpu', name: 'CPU', order: 1, items: [P('Intel Core I5-14400F tray', 7800, 8000, 1, 'Intel', { socket: 'LGA1700' }), P('Intel Core I5-12400F Box', 7400, 7400, 1, 'Intel', { socket: 'LGA1700' }), P('Intel Core Ultra 5 225F Box', 8000, 8000, 3, 'Intel', { socket: 'LGA1851' }), P('AMD Ryzen 5 7600X Tray', 8000, 9000, 1, 'AMD', { socket: 'AM5' }), P('AMD Ryzen 7 7800X3D tray', 17500, 18000, 1, 'AMD', { socket: 'AM5' }), P('AMD Ryzen 5 5600 Tray', 4300, 4500, 1, 'AMD', { socket: 'AM4' })] },
     { id: 'mb', name: 'Motherboard', order: 2, items: [P('ASUS PRIME B550M-A', 4900, 4900, 3, 'Asus Prime', { socket: 'AM4', memory: 'DDR4' }), P('Asus Prime B850M-F', 5500, 5700, 3, 'Asus Prime', { socket: 'AM5', memory: 'DDR5' }), P('Asus Prime B850M-K', 5500, 5500, 3, 'Asus Prime', { socket: 'AM5', memory: 'DDR5' }), P('Gigabyte B760M DS3H DDR4', 5200, 5400, 3, 'Gigabyte', { socket: 'LGA1700', memory: 'DDR4' })] },
@@ -417,6 +450,20 @@ function localPrices(): PriceBackend {
       const byId = new Map(list.map((x) => [x.item.id, x.patch]))
       edit(cat, (items) => items.map((i) => (byId.has(i.id) ? apply(i, byId.get(i.id)!) : i)))
       for (const { item, patch } of list) note(cat, item, 'bulk', diff(item, patch))
+      persist()
+    },
+    async mark(cat, id, patch) {
+      edit(cat, (items) => items.map((i) => {
+        if (i.id !== id) return i
+        const next = { ...i }
+        if (patch.mktIgnore !== undefined) next.mktIgnore = patch.mktIgnore ?? undefined
+        if (patch.mktAsk !== undefined) {
+          // The demo has no engine: the check "answers" with what it found before, a moment later.
+          next.mktAsk = patch.mktAsk
+          setTimeout(() => { edit(cat, (list) => list.map((x) => (x.id === id && x.mkt ? { ...x, mkt: { ...x.mkt, at: Date.now() } } : x))); persist() }, 1500)
+        }
+        return next
+      }))
       persist()
     },
     async history(max, product) {
