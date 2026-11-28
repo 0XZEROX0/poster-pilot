@@ -2,10 +2,11 @@
 // The matching rules and the readers of the 8 first shops. Used by BOTH competitor checks: the offers check
 // (Static OS - Competitor Prices, cBTEsBYTVhNS8p7q: offers-head.js + match.js + shops.js + offers-tail.js) and the
 // price list check (check-head.js + match.js + shops.js + check-tail.js). `node build.cjs --code offers|check` prints
-// a node's code. When a rule changes, raise MATCH_VERSION in both heads.
+// a node's code. When a rule changes, raise the rules version in both checks
+// (price list: Settings.matchVersion; offers: MATCH_VERSION in offers-head.js). Rules version now 16.
 // Needs `sd` (workflow static data) and `this.helpers` (n8n Code node).
 const SIGMA_CACHE = 12 * 3600 * 1000;
-const norm = s => ' '+String(s||'').toLowerCase().replace(/\buitra\b/g,'ultra').replace(/\bwi[\s-]*fi\b/g,'wifi').replace(/[^a-z0-9]+/g,' ').trim()+' ';
+const norm = s => ' '+String(s||'').toLowerCase().replace(/\buitra\b/g,'ultra').replace(/\bwi[\s-]*fi(?=\b|\d)/g,'wifi').replace(/\bwifi(\d)/g,'wifi $1').replace(/[^a-z0-9]+/g,' ').trim()+' ';
 const words = s => String(s||'').toLowerCase().replace(/\buitra\b/g,'ultra').replace(/[()\[\],\/″"]/g,' ').split(/\s+/).filter(Boolean);
 const SKIP = new Set(['tray','box','mpk','mhz','gen4','gen5','nvme','80','80+','gold','bronze','full','modular','pcie','atx','5.1','3.1','fast','ips','qhd','fhd','cpu','liquid','cooler','mm','edition','gaming','processor','core','intel','amd','wifi7','wifi6e','3x','2x','tg','ddr4','ddr5','d4','oc','argb','rgb','black','white']);
 const isCap = t => /^\d+(gb|tb|g|w)$/.test(t) || /^\d+x\d+$/.test(t);
@@ -44,8 +45,10 @@ const isCpuName = name => { const O = norm(name); return / (ryzen|core ultra|cor
 function judge(ours, title){
   const O = norm(ours);
   let H = norm(headOf(title)).replace(/ dual (m 2|fan|fans|bios|chamber) /g,' ');
-  // A board's name ends where the shop starts listing what it supports (Intel Core Ultra, LGA 1851, AM5...).
-  if (/ [abhxz][4-9][1-9]0[a-z]? /.test(O) && !/ (intel|amd|core|ryzen|processor) /.test(O)) H = H.replace(/ (intel|amd|core|ryzen|lga|am[45]|socket|motherboard|atx|matx|micro|mini itx) .*$/, ' ');
+  // A board's name ends where the shop starts listing what it supports (Intel Core Ultra, LGA 1851, AM5...), but only
+  // after the chipset: "GIGABYTE AMD AORUS B850 ELITE WIFI7 ICE" keeps its whole name.
+  const isBoard = / [abhxz][4-9][1-9]0[a-z]? /.test(O) && !/ (intel|amd|core|ryzen|processor) /.test(O);
+  if (isBoard) { const cm = H.match(/ [abhxz][4-9][1-9]0[a-z]? /); const at = cm ? cm.index + cm[0].length - 1 : 0; H = H.slice(0, at) + H.slice(at).replace(/ (intel|amd|core|ryzen|lga|am[45]|socket|motherboard|atx|matx|micro|mini itx) .*$/, ' '); }
   if (/\||\s\+\s|gaming pc|desktop pc|gaming desktop|bundle|\bcombo\b|\bcase with\b.*\b(power supply|psu|\d{3,4} ?w)\b|laptop|\bloq\b|legion|ideapad|vivobook|zenbook|\bnitro\b|victus|\bomen\b|aspire|thinkpad|\btuf gaming [af]\d\d|\bnotebook|\bbuild\b|notebook|\bpc\s(v\d|build)/i.test(title) && !/bundle|laptop/i.test(ours)) return { ok:false, why:'bundle/laptop' };
   if (/\bused\b|refurb|open box/i.test(title)) return { ok:false, why:'used' };
   const miss = keyTokens(ours).filter(k => !hasTok(title, k, ours));
@@ -66,6 +69,15 @@ function judge(ours, title){
   const lx = s => / x /.test(s) && !/\d[a-z]* x \d/.test(s);
   if (lx(H) && !lx(O)) extra.push('x');
   if (extra.length || lacking.length) return { ok:false, why:'different model ('+extra.concat(lacking).join(',')+')' };
+  // Motherboards: Wi-Fi (WIFI, WIFI 6E, WIFI7, AX) and GEN5 are part of the model. A Wi-Fi board is never the same as the
+  // board without Wi-Fi (B760M AORUS ELITE WIFI6E GEN5 is not B760M AORUS ELITE GEN5; B850 EAGLE WIFI7 ICE is not B850 EAGLE ICE).
+  if (isBoard) {
+    const wifi = s => / (wifi\d*e?|ax) /.test(s), gen5 = s => / gen ?5 /.test(s);
+    if (wifi(O) && !wifi(norm(title))) return { ok:false, why:'no Wi-Fi' };
+    if (!wifi(O) && wifi(H)) return { ok:false, why:'Wi-Fi model' };
+    if (gen5(O) && !gen5(norm(title))) return { ok:false, why:'not GEN5' };
+    if (!gen5(O) && gen5(H)) return { ok:false, why:'GEN5 model' };
+  }
   // Memory type (D4/DDR4 vs D5/DDR5) must agree: a board name with D4 is a different board from the one without.
   const mem = s => / (d4|ddr4) /.test(s) ? 'd4' : / (d5|ddr5) /.test(s) ? 'd5' : '';
   const mO = mem(O), mT = mO ? (mem(H) || mem(norm(title))) : mem(H);
