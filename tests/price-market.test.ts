@@ -68,3 +68,19 @@ describe('competitor prices on the price list', () => {
     expect(run(true).map((r) => r.json.pid)).toEqual(['e'])
   })
 })
+
+describe('competitor matching rules (n8n/pricecheck/match.js)', () => {
+  const src = readFileSync(new URL('../n8n/pricecheck/match.js', import.meta.url), 'utf8')
+  const judge = new Function('sd', src + '\nreturn judge')({}) as (ours: string, title: string) => { ok: boolean; similar?: boolean; why: string }
+  const same = (ours: string, title: string) => { const j = judge(ours, title); return j.ok && !j.similar }
+  it('never matches a Wi-Fi board with the same board without Wi-Fi', () => {
+    expect(same('GIGABYTE B760M AORUS ELITE WIFI6E GEN5', 'GIGABYTE B760M AORUS ELITE GEN5 DDR5 Motherboard')).toBe(false)
+    expect(same('GIGABYTE B850 EAGLE WIFI7 ICE', 'Gigabyte B850 EAGLE ICE AM5 Motherboard')).toBe(false)
+    expect(same('GIGABYTE B650M DS3H', 'GIGABYTE B650M DS3H AX AM5 Motherboard')).toBe(false)
+    expect(same('GIGABYTE B760M AORUS ELITE GEN5', 'GIGABYTE B760M AORUS ELITE WIFI6E GEN5')).toBe(false)
+  })
+  it('still matches the same Wi-Fi board', () => {
+    expect(same('GIGABYTE B760M AORUS ELITE WIFI6E GEN5', 'Gigabyte B760M AORUS ELITE WIFI 6E GEN5 DDR5 LGA 1700')).toBe(true)
+    expect(same('GIGABYTE B850 EAGLE WIFI7 ICE', 'GIGABYTE AMD B850 EAGLE WIFI7 ICE AM5 Motherboard')).toBe(true)
+  })
+})
