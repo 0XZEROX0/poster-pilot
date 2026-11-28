@@ -54,6 +54,16 @@ export type Page = (typeof PAGES)[number]
 export const POST_PAGES: Page[] = ['offers', 'review', 'fix', 'calendar', 'posted', 'database']
 export const PAGE_LABEL: Record<Page, string> = { prices: 'Prices', builder: 'Builder', offers: 'Offers', review: 'Review', fix: 'Fix', calendar: 'Planner', posted: 'Posted', database: 'Database' }
 /**
+ * How Settings > Roles groups the tick boxes, by the part of the app they belong to. Every permission must be in a
+ * group, or nobody can be given it. permPages: pages switched on by a permission alone; they show among the page pills.
+ */
+export const PERM_GROUPS: { title: string; hint: string; pages: Page[]; perms: Perm[]; permPages?: { perm: Perm; label: string }[] }[] = [
+  { title: 'Shop', hint: 'Prices, the PC builder, website orders and maintenance tickets.', pages: ['prices', 'builder'], perms: ['prices.edit', 'prices.web', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'tickets', 'tickets.edit'], permPages: [{ perm: 'orders', label: 'Orders' }, { perm: 'tickets', label: 'Maintenance' }] },
+  { title: 'Posters', hint: 'Offers, posters, the schedule and Facebook.', pages: ['offers', 'review', 'fix', 'calendar', 'posted', 'database'], perms: ['offers.view', 'offers.create', 'offers.approve', 'offers.manage', 'designs.approve', 'fix', 'schedule', 'brainstorm', 'delete', 'social.delete', 'templates.edit'], permPages: [{ perm: 'brainstorm', label: 'Brainstorm' }] },
+  { title: 'People', hint: 'Who is in the system, what everyone did, and how the system is doing.', pages: [], perms: ['people', 'activity.view', 'health.view'] },
+  { title: 'HR', hint: 'Clocking in at the shop, shifts, late minutes and penalties.', pages: [], perms: ['hr.clock', 'hr.fix', 'hr'], permPages: [{ perm: 'hr.clock', label: 'HR' }] },
+]
+/**
  * The kinds of posts a set of pages may read. Every post carries a `zone` the engine keeps up to date
  * (offer, design, fix, approved, posted). The database rules hold the same table. Null means everything.
  */
