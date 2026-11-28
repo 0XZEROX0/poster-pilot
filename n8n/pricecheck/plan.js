@@ -3,6 +3,8 @@
 // - Asked in the app (Check again): products whose mktAsk is newer than their last check (mkt.at).
 // - The daily run (12:00 Cairo) and Run Now: every shown product that has a website price and was not checked in
 //   the last 6 hours, plus anything asked.
+// - A shop added or tested in the app (catalog/shops, testAsk newer than its last test): one test item per shop, with
+//   three of our products to look up there (ones most shops sell, from different categories).
 // Settings.limit > 0 checks only that many (for tests).
 const S = $('Settings').first().json;
 let fromApp = false;
@@ -35,4 +37,23 @@ docs.forEach((d, ci) => {
 });
 out.sort((a, b) => b.json.ask - a.json.ask || a.json.order - b.json.order || a.json.n - b.json.n);
 const limit = Number(S.limit) || 0;
-return limit > 0 ? out.slice(0, limit) : out;
+const picked = limit > 0 ? out.slice(0, limit) : out;
+
+// Shops to test: the sample products are ones found at the most shops last time, one per category.
+const shopDoc = $('Read shop list').first().json;
+const sf = (shopDoc && shopDoc.fields && shopDoc.fields.shops && shopDoc.fields.shops.mapValue && shopDoc.fields.shops.mapValue.fields) || {};
+const toTest = Object.entries(sf).map(([id, v]) => ({ id, f: dv(v) || {} })).filter(x => (Number(x.f.testAsk) || 0) > (Number(x.f.test && x.f.test.at) || 0));
+if (toTest.length) {
+  const best = {};
+  docs.forEach(d => {
+    const f = dv({ mapValue: { fields: d.fields || {} } }) || {};
+    for (const it of Object.values(f.items || {})) {
+      if (!it || it.hidden || !String(it.name || '').trim() || !webPrice(it)) continue;
+      const n = ((it.mkt && it.mkt.hits) || []).length, c = best[d.name];
+      if (!c || n > c.n) best[d.name] = { n, name: String(it.name).trim() };
+    }
+  });
+  const samples = Object.values(best).sort((a, b) => b.n - a.n).slice(0, 3).map(x => x.name);
+  for (const x of toTest) picked.unshift({ json: { test: true, shop: x.id, doc: shopDoc.name, samples } });
+}
+return picked;
