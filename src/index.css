@@ -659,6 +659,11 @@ button.stock:hover { filter: brightness(1.15); }
 .pcard { display: flex; flex-direction: column; background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
 .pcard-top { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 10px; text-align: start; min-width: 0; }
 .pcard-top:hover .row-title { color: var(--accent); }
+/* Name areas open the product but stay selectable, so a name can be copied. No pop-up for view-only roles (.p-static). */
+.ptable-name, .pcard-top { cursor: pointer; user-select: text; -webkit-user-select: text; }
+.ptable-name:focus-visible, .pcard-top:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 10px; }
+.ptable-name.p-static, .pcard-top.p-static { cursor: text; }
+.ptable-name.p-static:hover .row-title, .pcard-top.p-static:hover .row-title { color: inherit; }
 .pcard-top .row-title { font-weight: 700; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
 .pcard-company { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
 .pcard-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; }

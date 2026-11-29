@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { nameOf } from '../data/profiles'
 import { bulkPatches, casePsu, fieldLabel, loadWebProducts, matches, money, newProductId, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, usePrices, webNameDiff, webNeedsOption, webPending, type ItemPatch, type PriceCategory, type PriceChange, type PriceItem, type WebOption, type WebProduct } from '../data/prices'
 import { costKey, costs, lowestPrice, profitOf, profitText, setCostShown, useCosts, useCostShown, type CostMap } from '../data/costs'
@@ -40,6 +40,8 @@ export function PricesView() {
   // only on screen after the eye is pressed.
   const { costs: costMap } = useCosts()
   const canCost = allowed('cost')
+  // The product window is only for people who can change something in it (prices, website link, cost).
+  const canOpen = canEdit || canCost
   const showCost = useCostShown() && canCost
   const [cat, setCat] = useKept('prices.cat', '')
   const [search, setSearch] = useKept('prices.search', '')
@@ -146,13 +148,13 @@ export function PricesView() {
                 {showCost && <span role="columnheader" className="ptable-num ptable-cost">{t('Cost')}</span>}
               </div>
               {shown.map(({ cat: c, item }, i) => (
-                <ListRow key={`${c.id}/${item.id}`} cat={c} item={item} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={() => setOpen({ cat: c.id, item })} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
+                <ListRow key={`${c.id}/${item.id}`} cat={c} item={item} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => setOpen({ cat: c.id, item }) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
               ))}
             </div>
           ) : (
             <div className="pgrid">
               {shown.map(({ cat: c, item }, i) => (
-                <PriceCard key={`${c.id}/${item.id}`} cat={c} item={item} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={() => setOpen({ cat: c.id, item })} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
+                <PriceCard key={`${c.id}/${item.id}`} cat={c} item={item} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => setOpen({ cat: c.id, item }) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
               ))}
             </div>
           )}
@@ -174,7 +176,27 @@ export function PricesView() {
 }
 
 /** cost: the costs when they are on screen, else null. onMkt: opens the competitor prices (only for those who may see them). */
-type RowProps = { cat: PriceCategory; item: PriceItem; canEdit: boolean; cost: CostMap | null; catHead: string; groupHead: string; onOpen: () => void; onMkt?: () => void }
+type RowProps = { cat: PriceCategory; item: PriceItem; canEdit: boolean; cost: CostMap | null; catHead: string; groupHead: string; onOpen?: () => void; onMkt?: () => void }
+
+/**
+ * The name part of a row or card. Not a <button>, so the product name can be selected and copied.
+ * With onOpen it opens the product on click, Enter or Space, but not when the click ended a text selection.
+ * Without onOpen (a role that can change nothing here) it is plain text.
+ */
+function Opener({ className, role, onOpen, children }: { className: string; role?: string; onOpen?: () => void; children: ReactNode }) {
+  if (!onOpen) return <div className={`${className} p-static`} role={role}>{children}</div>
+  return (
+    <div
+      className={className}
+      role={role ?? 'button'}
+      tabIndex={0}
+      onClick={() => { if (!window.getSelection()?.toString()) onOpen() }}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpen() } }}
+    >
+      {children}
+    </div>
+  )
+}
 
 /** The eye that shows or hides what products cost, on the Prices page and in the Builder. Hidden each time the app opens. */
 export function CostEye({ compact }: { compact?: boolean }) {
@@ -234,7 +256,7 @@ function ListRow({ cat, item, canEdit, cost, catHead, groupHead, onOpen, onMkt }
       {catHead && <div className="ptable-cat" role="row"><span role="cell">{catHead}</span></div>}
       {groupHead && <div className="ptable-group" role="row"><span role="cell">{groupHead}</span></div>}
       <div className={`ptable-row${item.hidden ? ' price-hidden' : ''}${red ? ' ptable-cheaper' : ''}`} role="row">
-        <button className="ptable-name" role="cell" onClick={onOpen}>
+        <Opener className="ptable-name" role="cell" onOpen={onOpen}>
           <span className="row-title" dir="auto">{item.name || t('(no name)')}</span>
           <span className="ptable-meta">
             {item.company && <span dir="auto">{item.company}</span>}
@@ -242,7 +264,7 @@ function ListRow({ cat, item, canEdit, cost, catHead, groupHead, onOpen, onMkt }
             {item.hidden && <Chip tone="warn">{t('Hidden')}</Chip>}
             <WebChip item={item} />
           </span>
-        </button>
+        </Opener>
         <span className="ptable-specs" role="cell">{specsOf(item).map((s) => <Chip key={s} tone="info">{s}</Chip>)}</span>
         <span className="ptable-stock" role="cell"><StockToggle cat={cat} item={item} canEdit={canEdit} /></span>
         <PriceCell value={item.in} label={t('In build')} canEdit={canEdit} onSave={(v) => save('in', v)} />
@@ -270,7 +292,7 @@ function PriceCard({ cat, item, canEdit, cost, catHead, groupHead, onOpen, onMkt
       {groupHead && <h4 className="pgrid-group">{groupHead}</h4>}
       <article className={`pcard${item.hidden ? ' price-hidden' : ''}${item.out ? ' pcard-out' : ''}${red ? ' pcard-cheaper' : ''}`}>
         <span className="pcard-stock"><StockToggle cat={cat} item={item} canEdit={canEdit} /></span>
-        <button className="pcard-top" onClick={onOpen}>
+        <Opener className="pcard-top" onOpen={onOpen}>
           <span className="pcard-company" dir="auto">{item.company || cat.name}</span>
           <span className="row-title" dir="auto">{item.name || t('(no name)')}</span>
           <span className="pcard-tags">
@@ -279,7 +301,7 @@ function PriceCard({ cat, item, canEdit, cost, catHead, groupHead, onOpen, onMkt
             {item.hidden && <Chip tone="warn">{t('Hidden')}</Chip>}
             <WebChip item={item} />
           </span>
-        </button>
+        </Opener>
         {onMkt && <MarketLine item={item} onOpen={onMkt} />}
         <div className="pcard-prices">
           <label><span>{t('In build')}</span><PriceCell value={item.in} label={t('In build')} canEdit={canEdit} onSave={(v) => save('in', v)} /></label>
