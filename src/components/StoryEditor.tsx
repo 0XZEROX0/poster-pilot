@@ -9,6 +9,7 @@ import type { Post } from '../data/types'
 import { t } from '../i18n'
 import { COLOURED, ink, LOGO_URL, StickerShape, stickerSize, StickerTray, WORDED } from './StoryStickers'
 import { Icon } from './ui'
+import { backdropClose } from './backdrop'
 
 // Two fingers on a sticker while it is being dragged resize and turn it.
 Konva.hitOnDragEnabled = true
@@ -704,7 +705,7 @@ function TextEntry({ value, onChange, onDone }: { value: TextLayer; onChange: (l
   const nextBox = { none: 'solid', solid: 'soft', soft: 'none' } as const
   const nextAlign = { center: 'left', left: 'right', right: 'center' } as const
   return (
-    <div className="se-type" onClick={(e) => e.target === e.currentTarget && onDone()}>
+    <div className="se-type" {...backdropClose(onDone)}>
       <header className="se-top">
         <button type="button" className="se-round" onClick={() => set({ align: nextAlign[value.align] })} aria-label={t('Align')} title={t('Align')}>
           <Icon name={value.align === 'center' ? 'rows' : value.align === 'left' ? 'left' : 'right'} />

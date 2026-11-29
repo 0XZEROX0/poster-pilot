@@ -4,6 +4,7 @@ import { clock12, h12, hr, myUid, openDay, promptFor, shiftOn, type HrSettings, 
 import { t, tn } from '../i18n'
 import { LeaveWhy, punchNow, type PunchResult } from './HrView'
 import { Icon } from './ui'
+import { backdropClose } from './backdrop'
 
 const KEY = 'posterpilot.clockPrompt'
 const dismissed = (key: string) => { try { return localStorage.getItem(KEY) === key } catch { return false } }
@@ -52,7 +53,7 @@ export function ClockPrompt() {
   const close = () => { if (kind) dismiss(key); setMsg(null); setGone(true) }
 
   return (
-    <div className="sheet-back clock-ask-back" onClick={(e) => e.target === e.currentTarget && close()}>
+    <div className="sheet-back clock-ask-back" {...backdropClose(close)}>
       <div className="clock-ask" role="dialog" aria-modal="true" aria-label={t(kind === 'out' ? 'Clock out' : 'Clock in')}>
         <span className={`clock-ask-icon${kind === 'out' ? ' out' : ''}`}><Icon name="clock" size={30} /></span>
         <h2>{kind === 'out' ? t('Leaving? Clock out first') : t('Good to see you. Clock in?')}</h2>
