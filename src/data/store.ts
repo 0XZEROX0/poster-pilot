@@ -10,6 +10,7 @@ import { askToJoin, cancelRequest, findAccess, POST_PAGES, watchMembership, zone
 import { emptyData, type Data } from './types'
 import { showToast } from '../components/ui'
 import { t } from '../i18n'
+import { forgetKept } from './kept'
 
 export type Session = {
   /** 'demo' when Firebase is not configured; then nobody signs in. */
@@ -152,7 +153,10 @@ export async function signIn() {
   }
 }
 
-export const signOutNow = () => (auth ? signOut(auth) : Promise.resolve())
+export const signOutNow = () => {
+  forgetKept()
+  return auth ? signOut(auth) : Promise.resolve()
+}
 
 /** Demo mode only: start again from the sample data. */
 export function restartDemo() {

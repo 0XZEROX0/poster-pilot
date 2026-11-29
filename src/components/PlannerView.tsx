@@ -11,6 +11,7 @@ import { PostCard } from './PostRow'
 import { CardSize } from './CardSize'
 import { draftWasOpen, mayMakeCustom, NewCustomPostSheet } from './CustomPost'
 import { CategoryChips, categoryOn, Empty, Icon, SearchBox, StyleChips, styleOn, dayLabel, showToast, timeLabel } from './ui'
+import { useKept } from '../data/kept'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 /** The steps of the day view, in minutes, from widest to finest. */
@@ -74,8 +75,8 @@ export function PlannerView({ data, onOpen }: { data: Data; onOpen: (id: string)
   const { month, day, go } = usePlannerRoute(today)
   const setMonth = go
   const setDay = (d: string | null) => go(d ?? month)
-  const [style, setStyle] = useState('')
-  const [category, setCategory] = useState('')
+  const [style, setStyle] = useKept('planner.style', '')
+  const [category, setCategory] = useKept('planner.category', '')
   // "New post": a text, photo or video post for the day in view (today from the month).
   // If the app was closed while one was being written (the phone ends a page left in the background), it opens again.
   const [making, setMaking] = useState<string | null>(() => (mayMakeCustom() && draftWasOpen() ? (day && day > today ? day : today) : null))
@@ -177,9 +178,9 @@ function DayView({ day, setDay, posts, onOpen, newPost }: { day: string; setDay:
   const [early, setEarly] = useState(false)
   const [picked, setPicked] = useState<string | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
-  const [query, setQuery] = useState('')
-  const [style, setStyle] = useState('')
-  const [category, setCategory] = useState('')
+  const [query, setQuery] = useKept('planner.day.search', '')
+  const [style, setStyle] = useKept('planner.day.style', '')
+  const [category, setCategory] = useKept('planner.day.category', '')
   const timeline = useRef<HTMLDivElement>(null)
   const justDragged = useRef(false)
   const now = cairoNow()

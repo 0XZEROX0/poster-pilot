@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { categoryOf, matchesSearch, onFacebook, stageOf } from '../data/logic'
 import { allowed, backend } from '../data/store'
 import type { Data } from '../data/types'
@@ -8,17 +7,18 @@ import { CardSize } from './CardSize'
 import { DeletedHistory } from './History'
 import { PostCard } from './PostRow'
 import { CategoryChips, categoryOn, Empty, Icon, SearchBox, StyleChips, styleOn } from './ui'
+import { useKept } from '../data/kept'
 
 const STAGES = ['review', 'fix', 'scheduled', 'posted'] as const
 const STAGE_LABEL: Record<string, string> = { review: 'Review', fix: 'Fix', scheduled: 'Approved', posted: 'Posted' }
 
 /** Every post that has a design, whatever its state, in one place to look through and clean up. */
 export function DatabaseView({ data, onOpen }: { data: Data; onOpen: (id: string) => void }) {
-  const [query, setQuery] = useState('')
-  const [style, setStyle] = useState('')
-  const [stage, setStage] = useState('')
-  const [category, setCategory] = useState('')
-  const [deleted, setDeleted] = useState(false)
+  const [query, setQuery] = useKept('database.search', '')
+  const [style, setStyle] = useKept('database.style', '')
+  const [stage, setStage] = useKept('database.stage', '')
+  const [category, setCategory] = useKept('database.category', '')
+  const [deleted, setDeleted] = useKept('database.deleted', false)
   const all = data.posts.filter((p) => p.posterUrl !== '')
   const inStage = all.filter((p) => !stage || stageOf(p) === stage)
   const byStage = inStage.filter((p) => !categoryOn(inStage, category) || categoryOf(p) === category)

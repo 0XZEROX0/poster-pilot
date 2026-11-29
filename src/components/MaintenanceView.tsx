@@ -13,6 +13,7 @@ import { locale, t, tn } from '../i18n'
 import { Sheet } from './Sheet'
 import { useDesktop } from './useDesktop'
 import { Empty, Icon, SearchBox, showToast } from './ui'
+import { useKept } from '../data/kept'
 
 type Filter = 'open' | Stage
 
@@ -62,8 +63,8 @@ export function MaintenanceView() {
   const [open, setOpen] = useState<Ticket[] | null>(null)
   const [closed, setClosed] = useState<Ticket[] | null>(null)
   const [error, setError] = useState('')
-  const [filter, setFilter] = useState<Filter>('open')
-  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useKept<Filter>('tickets.filter', 'open')
+  const [search, setSearch] = useKept('tickets.search', '')
   const [selected, setSelected] = useState<string | null>(null)
   const [form, setForm] = useState<{ edit?: Ticket } | null>(null)
   const [printing, setPrinting] = useState<Ticket | null>(null)

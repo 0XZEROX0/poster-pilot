@@ -10,6 +10,7 @@ import { MissingPrices } from './PriceCheck'
 import { Poster } from './Poster'
 import { StageChip } from './PostRow'
 import { Chip, Empty, Icon, SearchBox, showToast } from './ui'
+import { useKept } from '../data/kept'
 
 const egp = (n: number) => `${n.toLocaleString('en-US')} EGP`
 const stockOf = (h: MarketHit) => (h.inStock === false ? t('out of stock') : h.inStock === null ? t('stock unknown') : '')
@@ -166,7 +167,7 @@ function sortOffers(list: Post[], order: Order) {
 
 /** Offers waiting for approval, and the ones that were sent back to their maker. */
 export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) => void }) {
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useKept('offers.search', '')
   const pending = data.posts.filter((p) => stageOf(p) === 'offer')
   // Management also sees the offers that were approved but are not posted yet, to edit or delete them.
   const manage = allowed('offers.manage')
