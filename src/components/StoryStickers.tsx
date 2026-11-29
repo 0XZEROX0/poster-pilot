@@ -6,6 +6,7 @@ import { EMOJI, giphyReady, hasArabic, layerId, searchGifs, STORY_H, STORY_W, ty
 import type { Post } from '../data/types'
 import { t } from '../i18n'
 import { Icon } from './ui'
+import { backdropClose } from './backdrop'
 
 export type StickerLayer = Extract<StoryLayer, { kind: 'sticker' }>
 
@@ -196,7 +197,7 @@ export function StickerTray({ post, onPick, onClose }: { post: Post; onPick: (l:
   const pick = (make: Pick) => onPick(newSticker(make))
   const [tab, setTab] = useState<'stickers' | 'gifs'>('stickers')
   return (
-    <div className="se-tray-back" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="se-tray-back" {...backdropClose(onClose)}>
       <div className="se-tray" role="dialog" aria-label={t('Stickers')}>
         <div className="se-tray-head">
           <div className="se-tabs">

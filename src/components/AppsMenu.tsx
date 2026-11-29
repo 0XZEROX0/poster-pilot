@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { t } from '../i18n'
 import { Icon } from './ui'
+import { backdropClose } from './backdrop'
 
 export type NavItem = { id: string; label: string; icon: string }
 
@@ -81,7 +82,7 @@ export function AppsMenu({ items, current, counts, pins, onToggle, onGo, onSetti
   const groups = GROUPS.map((g) => ({ ...g, list: items.filter((x) => g.ids.includes(x.id)) })).filter((g) => g.list.length)
 
   return (
-    <div className="apps-back" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="apps-back" {...backdropClose(onClose)}>
       <div className="apps-panel" role="dialog" aria-modal="true" aria-label={t('Apps')}>
         <header className="apps-head">
           <h2>{editing ? t('Edit bar') : t('Apps')}</h2>

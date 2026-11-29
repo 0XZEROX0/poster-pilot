@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { t } from '../i18n'
 import { Icon } from './ui'
+import { backdropClose } from './backdrop'
 
 /** A panel over the app: full screen on a phone, a centred dialog on a wide screen. */
 export function Sheet({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
@@ -14,7 +15,7 @@ export function Sheet({ title, onClose, children, footer, wide }: { title: strin
     }
   }, [onClose])
   return (
-    <div className="sheet-back" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="sheet-back" {...backdropClose(onClose)}>
       <div className={`sheet${wide ? ' sheet-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <header className="sheet-head">
           <h2>{title}</h2>
