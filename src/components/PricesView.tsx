@@ -9,6 +9,7 @@ import { CompetitorShopsSheet } from './CompetitorShops'
 import { isCheaperElsewhere, mktOf } from '../data/priceMarket'
 import { Sheet } from './Sheet'
 import { Chip, Empty, Icon, SearchBox, showToast } from './ui'
+import { useKept } from '../data/kept'
 
 /** How many rows are drawn before "Show all": a long list of number fields is slow on a phone. */
 const PAGE = 120
@@ -40,11 +41,11 @@ export function PricesView() {
   const { costs: costMap } = useCosts()
   const canCost = allowed('cost')
   const showCost = useCostShown() && canCost
-  const [cat, setCat] = useState('')
-  const [search, setSearch] = useState('')
-  const [hidden, setHidden] = useState(false)
-  const [stock, setStock] = useState<'' | 'in' | 'out'>('')
-  const [webF, setWebF] = useState<WebFilter>('')
+  const [cat, setCat] = useKept('prices.cat', '')
+  const [search, setSearch] = useKept('prices.search', '')
+  const [hidden, setHidden] = useKept('prices.hidden', false)
+  const [stock, setStock] = useKept<'' | 'in' | 'out'>('prices.stock', '')
+  const [webF, setWebF] = useKept<WebFilter>('prices.web', '')
   const [mkt, setMkt] = useState<{ cat: string; id: string } | null>(null)
   const [view, setView] = useState<ViewMode>(savedView)
   // "Show all" counts for the list it was pressed on; another category or search starts short again.

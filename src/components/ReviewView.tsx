@@ -8,6 +8,7 @@ import { t } from '../i18n'
 import { Poster } from './Poster'
 import { PriceText } from './PostRow'
 import { Empty, Icon, SearchBox, showToast } from './ui'
+import { useKept } from '../data/kept'
 
 /** An approved post goes out only once it has a date and a time, so say when one is still needed. */
 export const approvedText = (p: Post) => (p.postDate && p.postTime ? 'Approved' : 'Approved. Give it a time in the Planner.')
@@ -155,9 +156,9 @@ const SKIPPED = '\u0000skipped'
 
 /** Finished posters waiting for a decision, as cards or one at a time to swipe. */
 export function ReviewView({ data, onOpen }: { data: Data; onOpen: (id: string) => void }) {
-  const [style, setStyle] = useState('')
+  const [style, setStyle] = useKept('review.style', '')
   const [mode, setMode] = useState(savedMode)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useKept('review.search', '')
   const posts = data.posts.filter((p) => stageOf(p) === 'review')
   // Skipped posters that do have a poster: the ones worth a second look.
   const skipped = data.posts.filter((p) => stageOf(p) === 'skipped' && (p.posterUrl || p.kind))

@@ -8,6 +8,7 @@ import { useCostShown } from '../data/costs'
 import { allowed } from '../data/store'
 import { CostEye } from './PricesView'
 import { Avatar, Chip, Empty, Icon, SearchBox } from './ui'
+import { useKept } from '../data/kept'
 
 /** How many lines one "Load more" adds. Each line is about one database read. */
 /** Price list lines for the website prices, left out for roles without 'See website prices'. */
@@ -39,13 +40,13 @@ const tone = (act: string) =>
 export function ActivityView({ data, onOpen }: { data: Data; onOpen: (id: string) => void }) {
   useLang()
   const today = cairoNow().date
-  const [range, setRange] = useState<Range>('7')
-  const [fromDay, setFromDay] = useState(addDays(today, -6))
-  const [toDay, setToDay] = useState(today)
-  const [who, setWho] = useState('')
-  const [app, setApp] = useState('')
-  const [act, setAct] = useState('')
-  const [search, setSearch] = useState('')
+  const [range, setRange] = useKept<Range>('activity.range', '7')
+  const [fromDay, setFromDay] = useKept('activity.from', addDays(today, -6))
+  const [toDay, setToDay] = useKept('activity.to', today)
+  const [who, setWho] = useKept('activity.who', '')
+  const [app, setApp] = useKept('activity.app', '')
+  const [act, setAct] = useKept('activity.act', '')
+  const [search, setSearch] = useKept('activity.search', '')
   const [rows, setRows] = useState<ActivityRow[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState<string[]>([])

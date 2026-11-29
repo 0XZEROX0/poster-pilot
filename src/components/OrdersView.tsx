@@ -17,6 +17,7 @@ import { OrderStats } from './OrderStats'
 import { Sheet } from './Sheet'
 import { useDesktop } from './useDesktop'
 import { Empty, Icon, SearchBox, showToast } from './ui'
+import { useKept } from '../data/kept'
 
 type Filter = 'all' | 'open' | 'new' | 'confirmed' | 'completed' | 'cancelled'
 const FILTERS: Filter[] = ['all', 'open', 'new', 'confirmed', 'completed', 'cancelled']
@@ -81,16 +82,16 @@ export function OrdersView() {
   const [open, setOpen] = useState<Order[] | null>(null)
   const [closed, setClosed] = useState<Order[] | null>(null)
   const [error, setError] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
-  const [sort, setSort] = useState<Sort>('newest')
-  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useKept<Filter>('orders.filter', 'all')
+  const [sort, setSort] = useKept<Sort>('orders.sort', 'newest')
+  const [search, setSearch] = useKept('orders.search', '')
   const [selected, setSelected] = useState<string | null>(null)
-  const [view, setView] = useState<'list' | 'stats'>('list')
+  const [view, setView] = useKept<'list' | 'stats'>('orders.view', 'list')
   const [form, setForm] = useState<{ edit?: Order } | null>(null)
   /** Placed between two days (like the sales page); 'all' = no date filter. */
-  const [period, setPeriod] = useState<Period | 'all'>('all')
-  const [from, setFrom] = useState(today)
-  const [to, setTo] = useState(today)
+  const [period, setPeriod] = useKept<Period | 'all'>('orders.period', 'all')
+  const [from, setFrom] = useKept('orders.from', today)
+  const [to, setTo] = useKept('orders.to', today)
   const days = period === 'all' ? null : periodDays(period, today, from, to)
   const [placed, setPlaced] = useState<Order[] | null>(null)
   const canEdit = allowed('orders.edit')

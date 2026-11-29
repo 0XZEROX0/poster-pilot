@@ -8,6 +8,7 @@ import { CardSize } from './CardSize'
 import { useDesktop } from './useDesktop'
 import { Poster } from './Poster'
 import { CategoryChips, categoryOn, dayLabel, Empty, Icon, SearchBox, showToast, StyleChips, styleOn, timeLabel } from './ui'
+import { useKept } from '../data/kept'
 
 /** Approved and not out yet: what can be planned. */
 const plannable = (p: Post) => {
@@ -42,9 +43,9 @@ export function BrainstormView({ data, onOpen }: { data: Data; onOpen: (id: stri
   const [loaded, setLoaded] = useState('')
   const [picked, setPicked] = useState<string | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
-  const [query, setQuery] = useState('')
-  const [style, setStyle] = useState('')
-  const [category, setCategory] = useState('')
+  const [query, setQuery] = useKept('brainstorm.search', '')
+  const [style, setStyle] = useKept('brainstorm.style', '')
+  const [category, setCategory] = useKept('brainstorm.category', '')
   const [clearing, setClearing] = useState(false)
   const justDragged = useRef(false)
   const desktop = useDesktop()
