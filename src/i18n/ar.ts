@@ -1756,4 +1756,11 @@ export const ar: Record<string, string> = {
   'per month': 'لكل شهر',
   completed: 'مكتمل',
   'PC build': 'تجميعة PC',
+  'Ordered on': 'تاريخ الطلب',
+  'Status': 'الحالة',
+  'Pickup or delivery': 'استلام أو توصيل',
+  'Both': 'الكل',
+  'Open (new + confirmed)': 'مفتوح (جديد + مؤكد)',
+  'New (on hold)': 'جديد (معلق)',
+  'Confirmed (in progress)': 'مؤكد (جاري التنفيذ)',
 }
