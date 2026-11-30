@@ -10,7 +10,7 @@ import { matches, usePrices, type PriceItem } from '../data/prices'
 import { allowed } from '../data/store'
 import { locale, t, tn } from '../i18n'
 import { CostEye } from './PricesView'
-import { Empty, SearchBox, showToast } from './ui'
+import { Empty, FilterBar, FilterDate, FilterPick, SearchBox, showToast } from './ui'
 import { CategoryBars, SalesChart } from './SalesChart'
 import { useKept } from '../data/kept'
 
@@ -57,27 +57,17 @@ export function OrderStats({ onOpen }: { onOpen: (o: Order) => void }) {
   return (
     <div className="os">
       {/* One tidy row: the period and the category as drop-downs, the two dates beside them for "Pick dates". */}
-      <div className="os-bar">
-        <label className="os-field">
-          <span>{t('Period')}</span>
-          <select value={period} onChange={(e) => setPeriod(e.target.value as Period)}>
-            {PERIODS.map((p) => <option key={p} value={p}>{t(PERIOD_LABEL[p])}</option>)}
-          </select>
-        </label>
-        <label className="os-field">
-          <span>{t('Category')}</span>
-          <select value={active} onChange={(e) => setCategory(e.target.value)} disabled={!counts.length}>
-            <option value="">{`${t('All categories')} (${list?.length ?? 0})`}</option>
-            {counts.map(([c, n]) => <option key={c} value={c}>{`${t(c)} (${n})`}</option>)}
-          </select>
-        </label>
+      <FilterBar>
+        <FilterPick label={t('Period')} value={period} onChange={(v) => setPeriod(v as Period)} options={PERIODS.map((p) => ({ value: p, label: t(PERIOD_LABEL[p]) }))} />
+        <FilterPick label={t('Category')} value={active} onChange={setCategory} disabled={!counts.length}
+          options={[{ value: '', label: t('All categories'), count: list?.length ?? 0 }, ...counts.map(([c, n]) => ({ value: c, label: t(c), count: n }))]} />
         {period === 'custom' && (
           <>
-            <label className="os-field"><span>{t('From')}</span><input type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)} /></label>
-            <label className="os-field"><span>{t('To')}</span><input type="date" value={to} max={today} onChange={(e) => setTo(e.target.value)} /></label>
+            <FilterDate label={t('From')} value={from} max={today} onChange={setFrom} />
+            <FilterDate label={t('To')} value={to} max={today} onChange={setTo} />
           </>
         )}
-      </div>
+      </FilterBar>
       <p className="small muted os-note">
         <b className="os-range">{days.from === days.to ? dayLabel(days.from) : `${dayLabel(days.from)} – ${dayLabel(days.to)}`}</b> · {t('Orders count on the day they were placed. Sales are completed orders only.')}
       </p>
@@ -333,9 +323,9 @@ function CostFix({ lines, kit }: { lines: OrderLine[]; kit: Kit }) {
     <div id="os-fix">
       <h3 className="mt-h3">{t('Missing cost')}</h3>
       <p className="small t2">{t('Profit only counts an order when every item has a cost. A cost from the price list counts for orders placed after it was typed in; older orders get it as a suggestion, because prices change.')}</p>
-      <div className="filters">
-        <button className={`filter${!all ? ' on' : ''}`} onClick={() => { setAll(false); setMax(PAGE) }}>{t('Missing cost')} · {missing.length}</button>
-        <button className={`filter${all ? ' on' : ''}`} onClick={() => { setAll(true); setMax(PAGE) }}>{t('All completed')} · {lines.filter(hit).length}</button>
+      <div className="seg" role="group" aria-label={t('Show')}>
+        <button className={!all ? 'on' : ''} aria-pressed={!all} onClick={() => { setAll(false); setMax(PAGE) }}>{t('Missing cost')} · {missing.length}</button>
+        <button className={all ? 'on' : ''} aria-pressed={all} onClick={() => { setAll(true); setMax(PAGE) }}>{t('All completed')} · {lines.filter(hit).length}</button>
       </div>
       <SearchBox value={find} onChange={(v) => { setFind(v); setMax(PAGE) }} placeholder={t('Find an order: number, name, phone or item')} />
       {bulk.length > 0 && !all && (

@@ -80,8 +80,8 @@ export function HrView() {
   return (
     <div className="hr">
       {sections.length > 1 && (
-        <div className="filters">
-          {sections.map((s) => <button key={s} className={`filter${section === s ? ' on' : ''}`} onClick={() => setSection(s)}>{t(SECTION_LABEL[s])}{s === 'today' && pending > 0 && <span className="hr-badge">{pending}</span>}{s === 'leave' && waitingLeaves > 0 && <span className="hr-badge">{waitingLeaves}</span>}</button>)}
+        <div className="sections" role="tablist" aria-label={t('HR')}>
+          {sections.map((s) => <button key={s} role="tab" aria-selected={section === s} className={section === s ? 'on' : ''} onClick={() => setSection(s)}>{t(SECTION_LABEL[s])}{s === 'today' && pending > 0 && <span className="hr-badge">{pending}</span>}{s === 'leave' && waitingLeaves > 0 && <span className="hr-badge">{waitingLeaves}</span>}</button>)}
         </div>
       )}
       {(error || leaves.error) && <p className="banner banner-bad hr-banner" dir="ltr">{/permission/i.test(error || leaves.error) ? t('Your role does not allow this. Make sure the latest rules are published in Firebase.') : error || leaves.error}</p>}

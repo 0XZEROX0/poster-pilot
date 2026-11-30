@@ -123,41 +123,56 @@ export function SearchBox({ value, onChange, placeholder, autoFocus }: { value: 
 }
 
 /** Whether `style` is one of the styles these posts use. A style whose last post left falls back to all. */
-export const styleOn = (posts: { style: string }[], style: string) => posts.some((p) => p.style === style)
+export const styleOn = (posts: { style: string }[], style: string) => style !== '' && posts.some((p) => p.style === style)
 
-/** Filter chips, one per style the posts use, each with its count. Hidden when there is only one style. */
-export function StyleChips({ posts, value, onChange, className = '' }: { posts: { style: string }[]; value: string; onChange: (style: string) => void; className?: string }) {
-  const counts = new Map<string, number>()
-  for (const p of posts) counts.set(p.style, (counts.get(p.style) ?? 0) + 1)
-  if (counts.size < 2) return null
-  const active = counts.has(value) ? value : null
+/** One choice in a filter drop-down. `count` shows after the name, as "Name (3)". */
+export type FilterOption = { value: string; label: string; count?: number }
+
+/**
+ * The row every page uses for its filters: labelled drop-downs side by side (two to a row on the phone),
+ * so every option is in reach and nothing hides off screen.
+ */
+export function FilterBar({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={`fbar ${className}`}>{children}</div>
+}
+
+/** A labelled filter drop-down, the one look used on every page. */
+export function FilterPick({ label, value, onChange, options, disabled }: { label: string; value: string; onChange: (v: string) => void; options: FilterOption[]; disabled?: boolean }) {
   return (
-    <div className={`filters ${className}`} role="group" aria-label={t('Style')}>
-      <button className={active === null ? 'filter on' : 'filter'} aria-pressed={active === null} onClick={() => onChange('')}>{t('All')} <i>{posts.length}</i></button>
-      {[...counts].sort((a, b) => a[0].localeCompare(b[0])).map(([name, n]) => (
-        <button key={name} className={active === name ? 'filter on' : 'filter'} aria-pressed={active === name} onClick={() => onChange(name)}>{name || t('No style')} <i>{n}</i></button>
-      ))}
-    </div>
+    <label className="ff">
+      <span>{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
+        {options.map((o) => <option key={o.value} value={o.value}>{o.count !== undefined ? `${o.label} (${o.count.toLocaleString(locale())})` : o.label}</option>)}
+      </select>
+    </label>
   )
+}
+
+/** A labelled date box that sits in a FilterBar beside the drop-downs (From and To). */
+export function FilterDate({ label, value, max, onChange }: { label: string; value: string; max?: string; onChange: (v: string) => void }) {
+  return <label className="ff"><span>{label}</span><input type="date" value={value} max={max} onChange={(e) => e.target.value && onChange(e.target.value)} /></label>
+}
+
+/** A Style drop-down, one choice per style the posts use, each with its count. Hidden when there is only one style. */
+export function StylePick({ posts, value, onChange }: { posts: { style: string }[]; value: string; onChange: (style: string) => void }) {
+  const counts = new Map<string, number>()
+  for (const p of posts) if (p.style) counts.set(p.style, (counts.get(p.style) ?? 0) + 1)
+  if (counts.size < 2) return null
+  const options = [...counts].sort((a, b) => a[0].localeCompare(b[0])).map(([name, n]) => ({ value: name, label: name, count: n }))
+  return <FilterPick label={t('Style')} value={counts.has(value) ? value : ''} onChange={onChange} options={[{ value: '', label: t('All styles'), count: posts.length }, ...options]} />
 }
 
 /** Whether the category filter applies: the chosen category still has posts in the list. */
 export const categoryOn = (posts: (Pick<Post, 'items'> & Partial<Pick<Post, 'variants'>>)[], category: string) => category !== '' && posts.some((p) => categoryOf(p) === category)
 
-/** Filter chips by category, with Bundle last. Hidden when the posts are all of one category. */
-export function CategoryChips({ posts, value, onChange, className = '' }: { posts: (Pick<Post, 'items'> & Partial<Pick<Post, 'variants'>>)[]; value: string; onChange: (category: string) => void; className?: string }) {
+/** A Category drop-down with Bundle last. Hidden when the posts are all of one category. */
+export function CategoryPick({ posts, value, onChange }: { posts: (Pick<Post, 'items'> & Partial<Pick<Post, 'variants'>>)[]; value: string; onChange: (category: string) => void }) {
   const counts = new Map<string, number>()
-  for (const p of posts) counts.set(categoryOf(p), (counts.get(categoryOf(p)) ?? 0) + 1)
+  for (const p of posts) { const c = categoryOf(p); counts.set(c, (counts.get(c) ?? 0) + 1) }
   if (counts.size < 2) return null
-  const active = counts.has(value) ? value : ''
-  return (
-    <div className={`filters ${className}`} role="group" aria-label={t('Category')}>
-      <button className={active === '' ? 'filter on' : 'filter'} aria-pressed={active === ''} onClick={() => onChange('')}>{t('All categories')} <i>{posts.length}</i></button>
-      {[...counts].sort((a, b) => (a[0] === 'Bundle' ? 1 : b[0] === 'Bundle' ? -1 : a[0].localeCompare(b[0]))).map(([name, n]) => (
-        <button key={name} className={active === name ? 'filter on' : 'filter'} aria-pressed={active === name} onClick={() => onChange(name)}><span dir="auto">{name === 'Bundle' || name === 'Other' ? t(name) : name}</span> <i>{n}</i></button>
-      ))}
-    </div>
-  )
+  const options = [...counts].sort((a, b) => (a[0] === 'Bundle' ? 1 : b[0] === 'Bundle' ? -1 : a[0].localeCompare(b[0])))
+    .map(([name, n]) => ({ value: name, label: name === 'Bundle' || name === 'Other' ? t(name) : name, count: n }))
+  return <FilterPick label={t('Category')} value={counts.has(value) ? value : ''} onChange={onChange} options={[{ value: '', label: t('All categories'), count: posts.length }, ...options]} />
 }
 
 /**

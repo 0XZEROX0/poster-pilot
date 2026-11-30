@@ -7,7 +7,7 @@ import { byWhen } from './HomeView'
 import { CardSize } from './CardSize'
 import { useDesktop } from './useDesktop'
 import { Poster } from './Poster'
-import { CategoryChips, categoryOn, dayLabel, Empty, Icon, SearchBox, showToast, StyleChips, styleOn, timeLabel } from './ui'
+import { CategoryPick, categoryOn, dayLabel, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast, StylePick, styleOn, timeLabel } from './ui'
 import { useKept } from '../data/kept'
 
 /** Approved and not out yet: what can be planned. */
@@ -161,14 +161,10 @@ export function BrainstormView({ data, onOpen }: { data: Data; onOpen: (id: stri
           <b>{new Date(`${month}-01T12:00:00Z`).toLocaleDateString(locale(), { month: 'long', year: 'numeric', timeZone: 'UTC' })}</b>
           <button className="icon-btn" onClick={() => chooseMonth(1)} aria-label={t('Next month')}><Icon name="right" /></button>
         </div>
-        <div className="filters bs-week-chips" role="group" aria-label={t('Week')}>
-          {weeksOfMonth(month).map((s) => (
-            <button key={s} className={`filter${s === week ? ' on' : ''}`} aria-pressed={s === week} onClick={() => chooseWeek(s)}>
-              {weekLabel(s)}
-              {s === weekStart(today) && <i className="bs-now" aria-label={t('This week')} />}
-            </button>
-          ))}
-        </div>
+        <FilterBar>
+          <FilterPick label={t('Week')} value={week} onChange={chooseWeek}
+            options={weeksOfMonth(month).map((s) => ({ value: s, label: s === weekStart(today) ? `${weekLabel(s)} · ${t('This week')}` : weekLabel(s) }))} />
+        </FilterBar>
       </div>
       <p className="hint bs-note"><Icon name="shield" size={16} /> {t('Only a plan. Nothing here is scheduled on Facebook or Instagram, and no post gets a date or time.')}</p>
 
@@ -244,9 +240,11 @@ export function BrainstormView({ data, onOpen }: { data: Data; onOpen: (id: stri
           {/* On a phone the panel stays small at the top, so the days stay in view; filters open from the search button. */}
           {(desktop || filters) && (
             <>
-              <StyleChips posts={allTray} value={style} onChange={setStyle} className="tray-filters" />
-              <CategoryChips posts={allTray} value={category} onChange={setCategory} className="tray-filters" />
               {allTray.length > 4 || query ? <SearchBox value={query} onChange={setQuery} /> : null}
+              <FilterBar>
+                <CategoryPick posts={allTray} value={category} onChange={setCategory} />
+                <StylePick posts={allTray} value={style} onChange={setStyle} />
+              </FilterBar>
             </>
           )}
           {tray.length ? (

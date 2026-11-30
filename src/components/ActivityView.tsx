@@ -7,7 +7,7 @@ import { locale, t, tn, useLang } from '../i18n'
 import { useCostShown } from '../data/costs'
 import { allowed } from '../data/store'
 import { CostEye } from './PricesView'
-import { Avatar, Chip, Empty, Icon, SearchBox } from './ui'
+import { Avatar, Chip, Empty, FilterBar, FilterDate, FilterPick, Icon, SearchBox } from './ui'
 import { useKept } from '../data/kept'
 
 /** How many lines one "Load more" adds. Each line is about one database read. */
@@ -112,40 +112,23 @@ export function ActivityView({ data, onOpen }: { data: Data; onOpen: (id: string
 
   return (
     <div className="view activity">
-      <div className="filters" role="group" aria-label={t('Dates')}>
-        {RANGES.map((r) => <button key={r.id} className={range === r.id ? 'filter on' : 'filter'} onClick={() => pick(r.id)}>{t(r.label)}</button>)}
-      </div>
-      {range === 'custom' && (
-        <div className="form act-dates">
-          <label><span>{t('From')}</span><input type="date" value={fromDay} max={today} onChange={(e) => e.target.value && setFromDay(e.target.value)} /></label>
-          <label><span>{t('To')}</span><input type="date" value={toDay} max={today} onChange={(e) => e.target.value && setToDay(e.target.value)} /></label>
-        </div>
-      )}
-      <div className="form act-filters">
-        <label><span>{t('Who')}</span>
-          <select value={who} onChange={(e) => setWho(e.target.value)}>
-            <option value="">{t('Everyone')}</option>
-            {people.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-            {kinds.map((k) => <option key={k} value={`kind:${k}`}>{t(k === 'system' ? 'System' : k === 'website' ? 'Website' : 'Sheet')}</option>)}
-          </select>
-        </label>
-        <label><span>{t('App')}</span>
-          <select value={app} onChange={(e) => { setApp(e.target.value); setAct('') }}>
-            <option value="">{t('All apps')}</option>
-            {APPS.map((a) => <option key={a} value={a}>{t(APP_LABEL[a])}</option>)}
-          </select>
-        </label>
-        <label><span>{t('Action')}</span>
-          <select value={act} onChange={(e) => setAct(e.target.value)}>
-            <option value="">{t('All actions')}</option>
-            {acts.map((a) => <option key={a} value={a}>{t(actText(a))}</option>)}
-          </select>
-        </label>
-      </div>
       <div className="act-search">
         <SearchBox value={search} onChange={setSearch} placeholder={t('Search names, products, notes')} />
         {seeCost && <CostEye />}
       </div>
+      <FilterBar>
+        <FilterPick label={t('Dates')} value={range} onChange={(v) => pick(v as typeof range)} options={RANGES.map((r) => ({ value: r.id, label: t(r.label) }))} />
+        {range === 'custom' && (
+          <>
+            <FilterDate label={t('From')} value={fromDay} max={today} onChange={setFromDay} />
+            <FilterDate label={t('To')} value={toDay} max={today} onChange={setToDay} />
+          </>
+        )}
+        <FilterPick label={t('Who')} value={who} onChange={setWho}
+          options={[{ value: '', label: t('Everyone') }, ...people.map(([id, name]) => ({ value: id, label: name })), ...kinds.map((k) => ({ value: `kind:${k}`, label: t(k === 'system' ? 'System' : k === 'website' ? 'Website' : 'Sheet') }))]} />
+        <FilterPick label={t('App')} value={app} onChange={(v) => { setApp(v); setAct('') }} options={[{ value: '', label: t('All apps') }, ...APPS.map((a) => ({ value: a, label: t(APP_LABEL[a]) }))]} />
+        <FilterPick label={t('Action')} value={act} onChange={setAct} options={[{ value: '', label: t('All actions') }, ...acts.map((a) => ({ value: a, label: t(actText(a)) }))]} />
+      </FilterBar>
       <p className="hint">
         {rows === null ? t('Loading…') : filtered ? tn('%shown of %n loaded lines match.', { shown: shown.length, n: all.length }) : tn('%n lines loaded.', { n: all.length })}
         {' '}{t('Cairo time. Nobody can change or remove a line.')}

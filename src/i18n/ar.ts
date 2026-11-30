@@ -1771,6 +1771,11 @@ export const ar: Record<string, string> = {
   'Category deleted': 'تم حذف فئة',
   'Manage price categories': 'إدارة فئات الأسعار',
   'Add a new category to the price list, rename one, and delete an empty one (Prices, Categories).': 'إضافة فئة جديدة لقائمة الأسعار، وتغيير اسم فئة، وحذف فئة فارغة (الأسعار، الفئات).',
+  // Filter drop-downs (one look on every page).
+  'All styles': 'كل الستايلات',
+  'All stages': 'كل المراحل',
+  Days: 'الأيام',
+  Period: 'الفترة',
   'Ordered on': 'تاريخ الطلب',
   'Status': 'الحالة',
   'Pickup or delivery': 'استلام أو توصيل',
