@@ -3,8 +3,8 @@ import { timeline, type CostCtx, type Step, type Sums } from '../data/orderStats
 import type { Order } from '../data/orders'
 import { locale, t } from '../i18n'
 
-// Sales insights on the Orders > Sales page: sales (or orders, or profit) over the chosen period, and sales by
-// category. One measure at a time, so there is only ever one scale. Bars are the accent colour; the numbers are text.
+// Sales insights on the Orders > Sales page: sales (or orders, or profit) over the chosen period as a smooth line,
+// and sales by category. One measure at a time, so there is only ever one scale. The numbers are text.
 
 type Metric = 'sales' | 'orders' | 'profit'
 const METRIC_LABEL: Record<Metric, string> = { sales: 'Sales', orders: 'Orders', profit: 'Profit' }
@@ -19,17 +19,39 @@ function labels(step: Step, from: string, to: string): { tick: string; full: str
   return { tick: day(from, { day: 'numeric' }), full: day(from, { weekday: 'short', day: 'numeric', month: 'short' }) }
 }
 
-/** A round top for the axis: 1, 2, 2.5 or 5 times a power of ten. */
+/** A round top for the axis: 1 to 8 times a power of ten, in round steps. */
 function niceMax(v: number): number {
   if (v <= 0) return 1
   const p = 10 ** Math.floor(Math.log10(v))
-  return ([1, 2, 2.5, 5, 10].find((m) => m * p >= v) ?? 10) * p
+  return ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((m) => m * p >= v) ?? 10) * p
+}
+
+/**
+ * A smooth curve through the points that never swings above or below its neighbours (monotone cubic), so a quiet
+ * day between two busy ones never dips under zero.
+ */
+function smooth(p: readonly (readonly [number, number])[]): string {
+  if (p.length < 3) return p.map(([x, y], i) => `${i ? 'L' : 'M'}${x},${y}`).join(' ')
+  const n = p.length
+  const d = p.slice(0, -1).map(([x, y], i) => (p[i + 1][1] - y) / (p[i + 1][0] - x))
+  const m = p.map((_, i) => (i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2))
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue }
+    const a = m[i] / d[i], b = m[i + 1] / d[i], h = a * a + b * b
+    if (h > 9) { const k = 3 / Math.sqrt(h); m[i] = k * a * d[i]; m[i + 1] = k * b * d[i] }
+  }
+  let out = `M${p[0][0]},${p[0][1]}`
+  for (let i = 0; i < n - 1; i++) {
+    const [x0, y0] = p[i], [x1, y1] = p[i + 1], dx = (x1 - x0) / 3
+    out += ` C${x0 + dx},${y0 + m[i] * dx} ${x1 - dx},${y1 - m[i + 1] * dx} ${x1},${y1}`
+  }
+  return out
 }
 
 const valueOf = (s: Sums, m: Metric) => (m === 'sales' ? s.sales : m === 'orders' ? s.orders : s.profit)
 const show = (v: number, m: Metric) => (m === 'orders' ? String(v) : money(v))
 
-/** Sales, orders or profit per day, week or month of the period. Tap or point at a bar for its numbers. */
+/** Sales, orders or profit per day, week or month of the period, as a smooth line. Tap or point for the numbers. */
 export function SalesChart({ list, ctx, days, profit }: { list: Order[]; ctx: CostCtx | null; days: { from: string; to: string }; profit: boolean }) {
   const [want, setMetric] = useState<Metric>('sales')
   const metric: Metric = want === 'profit' && !profit ? 'sales' : want
@@ -57,7 +79,11 @@ export function SalesChart({ list, ctx, days, profit }: { list: Order[]; ctx: Co
   const plotW = W - L - 4, plotH = H - T - B
   const y = (v: number) => T + ((top - v) / span) * plotH
   const slot = plotW / buckets.length
-  const barW = Math.max(2, Math.min(28, slot - 2))
+  const px = (i: number) => L + i * slot + slot / 2
+  const pts = values.map((v, i) => [px(i), y(v)] as const)
+  const line = smooth(pts)
+  // The soft fill under the line, down to the zero line.
+  const area = `${line} L${pts[pts.length - 1][0]},${y(0)} L${pts[0][0]},${y(0)} Z`
   // As many day labels as fit, about one per 48 pixels.
   const every = Math.ceil(buckets.length / Math.max(2, Math.floor(plotW / 48)))
   const ticks = [top, top - span / 2, bottom].filter((v, i, a) => a.indexOf(v) === i)
@@ -86,24 +112,33 @@ export function SalesChart({ list, ctx, days, profit }: { list: Order[]; ctx: Co
           </g>
         ))}
         {bottom < 0 && <line x1={L} x2={W - 4} y1={y(0)} y2={y(0)} className="sc-base" />}
+        <defs>
+          <linearGradient id="sc-fill" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d={area} fill="url(#sc-fill)" />
+        <path d={line} className="sc-line" />
+        {hover !== null && (
+          <g className="sc-cross">
+            <line x1={pts[hover][0]} x2={pts[hover][0]} y1={T} y2={T + plotH} />
+            <circle cx={pts[hover][0]} cy={pts[hover][1]} r={5} className="sc-dot" />
+          </g>
+        )}
         {buckets.map((b, i) => {
-          const v = values[i]
-          const x = L + i * slot + (slot - barW) / 2
-          const y0 = y(0), y1 = y(v)
-          const hgt = Math.abs(y0 - y1)
           const lab = labels(step, b.from, b.to)
           return (
             <g key={b.from} onPointerEnter={() => setHover(i)} onPointerDown={() => setHover(i)}>
-              {/* The hit area is the whole slot, taller and wider than the bar. */}
+              {/* Each day (week, month) owns its whole column, so a point is easy to hit with a finger. */}
               <rect x={L + i * slot} y={T} width={slot} height={plotH} className="sc-hit" />
-              {hgt > 0 && <rect x={x} y={Math.min(y0, y1)} width={barW} height={Math.max(1, hgt)} rx={Math.min(4, barW / 2)} className={`sc-bar${v < 0 ? ' sc-neg' : ''}${hover === i ? ' sc-on' : ''}`} />}
               {i % every === 0 && (() => {
                 // A label at the right edge is kept inside the chart.
-                const cx = L + i * slot + slot / 2
+                const cx = px(i)
                 const edge = cx > W - 24
                 return <text x={edge ? W - 2 : cx} y={H - 6} textAnchor={edge ? 'end' : 'middle'} className="sc-tick">{lab.tick}</text>
               })()}
-              <title>{`${lab.full}: ${show(v, metric)}`}</title>
+              <title>{`${lab.full}: ${show(values[i], metric)}`}</title>
             </g>
           )
         })}
