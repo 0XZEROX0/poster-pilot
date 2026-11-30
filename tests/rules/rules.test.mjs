@@ -1,5 +1,5 @@
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing'
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, serverTimestamp, writeBatch, query, where } from 'firebase/firestore'
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, serverTimestamp, writeBatch, query, where, deleteField } from 'firebase/firestore'
 import fs from 'fs'
 const env = await initializeTestEnvironment({ projectId: 'demo-pp', firestore: { rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: 8085 } })
 const as = (uid, email, verified = true) => env.authenticatedContext(uid, { email, email_verified: verified }).firestore()
@@ -592,7 +592,7 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   const st = (by, kind, more = {}) => ({ at: 2, by, byName: 'X', kind, note: '', ...more })
   await ok('owner makes an Orders role', setDoc(doc(boss, 'roles/orders'), { name: 'Orders', perms: ['orders', 'orders.edit'] }))
   await ok('owner makes an Orders viewer role', setDoc(doc(boss, 'roles/ordview'), { name: 'Order viewer', perms: ['orders'] }))
-  const every = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage']
+  const every = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'hr.device', 'hr.staff']
   await ok('owner saves a role with every permission ticked', setDoc(doc(boss, 'roles/allperms'), { name: 'Everything', perms: every, pages: ['prices', 'builder'], v: 9 }))
   await no('owner saves a role with an unknown permission', setDoc(doc(boss, 'roles/allperms'), { name: 'Everything', perms: [...every, 'made.up'] }))
   await ok('owner makes an order changer role', setDoc(doc(boss, 'roles/ordchg'), { name: 'Order changer', perms: ['orders', 'orders.change'] }))
@@ -929,6 +929,35 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   await no('fixer reads an employee file', getDoc(doc(fx, 'staff/u-st')))
   await ok('fixer logs a fixed day', setDoc(doc(fx, 'activity/hr4'), { at: serverTimestamp(), by: 'u-fx', byName: 'F', app: 'hr', act: 'hr.fixed', what: 'St' }))
   await no('fixer logs a penalty', setDoc(doc(fx, 'activity/hr5'), { at: serverTimestamp(), by: 'u-fx', byName: 'F', app: 'hr', act: 'hr.penalty', what: 'St' }))
+  // Attendance device (hr/device: n8n writes users and sync, the app sets only `map`) and employees without an account
+  await env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore()
+    await setDoc(doc(db, 'hr/device'), { users: [{ id: '3', name: 'St', card: false }], map: {}, sync: { ok: true } })
+    await setDoc(doc(db, 'roles/devrole'), { name: 'Device', perms: ['hr.device'], v: 3 })
+    await setDoc(doc(db, 'members/u-dv'), m('dv@x.com', 'devrole'))
+    await setDoc(doc(db, 'roles/staffrole'), { name: 'Staff adder', perms: ['hr.staff'], v: 3 })
+    await setDoc(doc(db, 'members/u-sa'), m('sa@x.com', 'staffrole'))
+  })
+  const dv = as('u-dv', 'dv@x.com'), sa = as('u-sa', 'sa@x.com')
+  await ok('device role reads the machine', getDoc(doc(dv, 'hr/device')))
+  await ok('device role lists the people', getDocs(collection(dv, 'members')))
+  await ok('device role matches a person on the machine', setDoc(doc(dv, 'hr/device'), { map: { 3: { uid: 'u-st', name: 'St', auto: false } } }, { merge: true }))
+  await ok('HR manager clears a match', updateDoc(doc(hrm, 'hr/device'), { 'map.3': deleteField() }))
+  await no('device role changes the machine\'s users', updateDoc(doc(dv, 'hr/device'), { users: [] }))
+  await no('device role fakes the sync status', updateDoc(doc(dv, 'hr/device'), { sync: { ok: false } }))
+  await no('staff matches a person on the machine', setDoc(doc(st, 'hr/device'), { map: { 3: { uid: 'u-st', name: 'St', auto: false } } }, { merge: true }))
+  await no('device role changes shifts', updateDoc(doc(dv, 'hr/shifts'), { 'people.u-st.dates': {} }))
+  await ok('device role logs a match', setDoc(doc(dv, 'activity/hr6'), { at: serverTimestamp(), by: 'u-dv', byName: 'D', app: 'hr', act: 'hr.device', what: 'St' }))
+  const staff = { name: 'Fadi ABC', plans: [], dates: {}, noAccount: true }
+  await ok('staff adder adds an employee without an account', updateDoc(doc(sa, 'hr/shifts'), { 'people.staff_abc123xy': staff, lastStaff: 'staff_abc123xy' }))
+  await ok('HR manager still saves shifts after that', updateDoc(doc(hrm, 'hr/shifts'), { 'people.u-st': { name: 'St', plans: [], dates: {} } }))
+  await no('staff adder names another id than the one added', updateDoc(doc(sa, 'hr/shifts'), { 'people.staff_abc123qq': staff, lastStaff: 'staff_abc123xy' }))
+  await no('staff adder adds two at once', updateDoc(doc(sa, 'hr/shifts'), { 'people.staff_abc123x1': staff, 'people.staff_abc123x2': staff, lastStaff: 'staff_abc123x1' }))
+  await no('staff adder adds an account holder (not staff_)', updateDoc(doc(sa, 'hr/shifts'), { 'people.u-nc': staff, lastStaff: 'u-nc' }))
+  await no('staff adder changes someone\'s shifts', updateDoc(doc(sa, 'hr/shifts'), { 'people.u-st': { name: 'St', plans: [], dates: { '2026-01-01': null } } }))
+  await no('staff adder adds one without the no-account mark', updateDoc(doc(sa, 'hr/shifts'), { 'people.staff_abc123zz': { name: 'X', plans: [], dates: {} }, lastStaff: 'staff_abc123zz' }))
+  await ok('staff adder logs it', setDoc(doc(sa, 'activity/hr7'), { at: serverTimestamp(), by: 'u-sa', byName: 'S', app: 'hr', act: 'hr.staff', what: 'Fadi ABC' }))
+  await no('device role logs an added employee', setDoc(doc(dv, 'activity/hr8'), { at: serverTimestamp(), by: 'u-dv', byName: 'D', app: 'hr', act: 'hr.staff', what: 'X' }))
   // Employee files: HR only
   const F = (over = {}) => ({ name: 'St', title: 'Sales', phone: '0100', nationalId: '2990', address: 'Cairo', startDate: '2024-03-01', salary: 9000, emergency: 'Mum', annualDays: 21, notes: [], ...over })
   await ok('HR manager saves an employee file', setDoc(doc(hrm, 'staff/u-st'), F()))

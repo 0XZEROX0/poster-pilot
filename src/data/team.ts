@@ -12,7 +12,7 @@ import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, onSnapsh
 //   roles/{id}       { name, perms, pages }                    the roles the owner made, and what each may do
 
 /** What a role may do. The same list is in firestore.rules, which is what really enforces it. */
-export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer'] as const
+export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'hr.device', 'hr.staff'] as const
 export type Perm = (typeof PERMS)[number]
 export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.view': ['See offers', 'See the Offers page and the price comparison, without approving or changing anything.'],
@@ -46,6 +46,8 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   'orders.delete': ['Delete orders', 'Remove an order from the app for good (a website order stays on the website). The owner can always do it.'],
   'hr.clock': ['Clock in and out', "Open HR to clock in and out at the shop (only from inside the shop's location), and see their own shifts, late minutes and penalties."],
   'hr.fix': ['Fix clock-ins and clock-outs', 'Add or correct a clock-in or clock-out for anyone who forgot, from HR (Today and Report). Cannot give penalties, change shifts or see employee files.'],
+  'hr.device': ['Attendance device', "Open HR, Attendance device: see whether the face/fingerprint machine is syncing, and set which employee each person on the machine is (matches made by name are marked until someone checks them)."],
+  'hr.staff': ['Add employees without an account', 'Add an employee who does not use Static OS (HR, Shifts or Attendance device), so their shifts and attendance from the attendance machine show in HR. Changing their shifts needs Manage HR.'],
   hr: ['Manage HR', "Set the shop location, everyone's shifts and days off, fix clock-in times, give penalties, and see everyone's attendance and the monthly report."],
   'quotes.edit': ['Edit live quotes', "Change someone's quote while they build it (from Live quotes): parts, quantities, build discount and extra discount. They see each change at once, with your name."],
 }
@@ -67,7 +69,7 @@ export const PERM_GROUPS: { title: string; hint: string; pages: Page[]; perms: P
   { title: 'Shop', hint: 'Prices, the PC builder, website orders and maintenance tickets.', pages: ['prices', 'builder'], perms: ['prices.edit', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.web', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'tickets', 'tickets.edit'], permPages: [{ perm: 'orders', label: 'Orders' }, { perm: 'tickets', label: 'Maintenance' }] },
   { title: 'Posters', hint: 'Offers, posters, the schedule and Facebook.', pages: ['offers', 'review', 'fix', 'calendar', 'posted', 'database'], perms: ['offers.view', 'offers.create', 'offers.approve', 'offers.manage', 'designs.approve', 'fix', 'schedule', 'brainstorm', 'delete', 'social.delete', 'templates.edit'], permPages: [{ perm: 'brainstorm', label: 'Brainstorm' }] },
   { title: 'People', hint: 'Who is in the system, what everyone did, and how the system is doing.', pages: [], perms: ['people', 'activity.view', 'health.view'] },
-  { title: 'HR', hint: 'Clocking in at the shop, shifts, late minutes and penalties.', pages: [], perms: ['hr.clock', 'hr.fix', 'hr'], permPages: [{ perm: 'hr.clock', label: 'HR' }] },
+  { title: 'HR', hint: 'Clocking in at the shop, shifts, late minutes and penalties.', pages: [], perms: ['hr.clock', 'hr.fix', 'hr.device', 'hr.staff', 'hr'], permPages: [{ perm: 'hr.clock', label: 'HR' }] },
 ]
 /**
  * The kinds of posts a set of pages may read. Every post carries a `zone` the engine keeps up to date
@@ -83,7 +85,7 @@ export type RoleDef = { id: string; name: string; perms: Perm[]; pages: Page[] }
 /** The two roles every system starts with. The owner can change what they may do. */
 export const BUILT_IN: RoleDef[] = [
   { id: 'admin', name: 'Admin', perms: [...PERMS], pages: [...PAGES] },
-  { id: 'member', name: 'Member', perms: PERMS.filter((p) => p !== 'people' && p !== 'cost' && p !== 'activity.view' && p !== 'quotes.all' && p !== 'quotes.discount' && p !== 'quotes.edit' && p !== 'tickets.edit' && p !== 'social.delete' && p !== 'orders' && p !== 'orders.edit' && p !== 'orders.change' && p !== 'orders.delete' && p !== 'hr.clock' && p !== 'hr.fix' && p !== 'hr' && p !== 'health.view' && p !== 'offers.manage' && p !== 'prices.categories' && p !== 'prices.builds' && p !== 'prices.bulk'), pages: [...PAGES] },
+  { id: 'member', name: 'Member', perms: PERMS.filter((p) => p !== 'people' && p !== 'cost' && p !== 'activity.view' && p !== 'quotes.all' && p !== 'quotes.discount' && p !== 'quotes.edit' && p !== 'tickets.edit' && p !== 'social.delete' && p !== 'orders' && p !== 'orders.edit' && p !== 'orders.change' && p !== 'orders.delete' && p !== 'hr.clock' && p !== 'hr.fix' && p !== 'hr' && p !== 'health.view' && p !== 'offers.manage' && p !== 'prices.categories' && p !== 'prices.builds' && p !== 'prices.bulk' && p !== 'hr.device' && p !== 'hr.staff'), pages: [...PAGES] },
 ]
 export type Member = { uid: string; email: string; name: string; role: Role; joinedAt: number }
 export type JoinRequest = { uid: string; email: string; name: string; createdAt: number }
