@@ -92,6 +92,7 @@ s { color: var(--muted); font-weight: 400; }
 .icon-btn:hover { background: var(--surface-2); }
 .banner { margin: 0 16px 8px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--text-2); font-size: 0.8125rem; }
 .banner-bad { background: var(--bad-soft); color: var(--bad); }
+.banner-good { background: var(--good-soft); color: var(--good); }
 main { padding: 4px 16px 16px; }
 .view { display: flex; flex-direction: column; gap: 20px; }
 section h2 { font-size: 0.8125rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin: 0 4px 8px; }
@@ -1988,3 +1989,11 @@ button.hr-person:hover { background: var(--surface-2); }
 .each-name > span:first-child { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
 .each-name .muted { display: inline-flex; align-items: center; gap: 4px; font-weight: 400; }
 .many-list li { font-size: 0.875rem; }
+/* HR, Attendance device */
+.hr-device-row { display: grid; grid-template-columns: 1fr; gap: 8px; padding: 12px 14px; }
+.hr-device-row + .hr-device-row { border-top: 1px solid var(--border); }
+.hr-device-row select { width: 100%; }
+.hr-device-row .hr-day-chips { justify-content: flex-start; }
+@media (min-width: 760px) { .hr-device-row { grid-template-columns: minmax(140px, 1fr) minmax(200px, 1.4fr) auto; align-items: center; } }
+.hr-device-facts { margin: 10px 0; padding-inline-start: 18px; display: grid; gap: 4px; font-size: 0.9rem; }
+.hr-device-facts .bad { color: var(--bad); }

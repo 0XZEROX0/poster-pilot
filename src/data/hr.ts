@@ -11,6 +11,9 @@ import { addDays, cairoNow } from './logic'
 //   hr/shifts                   { people: { [uid]: Person } }           everyone's shifts, one document (one read)
 //   attendance/{uid}_{YYYY-MM}  { uid, month, last, days: { [DD]: Day }, pens: Penalty[] }
 //                               one document per person per month: the whole month costs one read
+//   hr/device                   { users, map: { [deviceUserId]: DeviceLink }, sync }   the face/fingerprint machine:
+//                               n8n ("Static OS - Attendance device") writes its users, the sync status and the punches
+//                               (days[DD].in/out with inP/outP.dev = 'face-device'); the app sets only `map`
 //
 // Clock in and out use the server's time (the phone's clock is never trusted) and the phone's location;
 // the database rules check again that the location is inside one of the shop's places. Late and early
@@ -23,7 +26,8 @@ export type HrSettings = { places: Place[]; maxAcc: number; grace: number; inFro
 export type Shift = { s: string; e: string } | null
 /** A weekly pattern from a date on. days['0'] is Sunday … days['6'] is Saturday. */
 export type Plan = { from: string; days: Record<string, Shift> }
-export type Person = { name: string; plans: Plan[]; dates: Record<string, Shift> }
+/** noAccount: an employee who has no Static OS account (added in HR, id 'staff_…'): HR keeps their shifts and attendance, which come from the attendance machine. */
+export type Person = { name: string; plans: Plan[]; dates: Record<string, Shift>; noAccount?: boolean }
 export type Shifts = Record<string, Person>
 export type Punch = { lat: number; lng: number; acc: number; place: number; dev: string }
 /** excused: the whole day counts nothing. exLate / exEarly: that late arrival or early leave is excused, with the reason in `why`. */
@@ -67,6 +71,14 @@ export function templateOf(p: Person | undefined, templates: Template[], date: s
   if (!work.length) return undefined
   return templates.find((tp) => work.every((x) => x.s === tp.s && x.e === tp.e))
 }
+/** inP / outP.dev of a clock-in or out that came from the attendance machine (its place and location mean nothing). */
+export const FACE_DEVICE = 'face-device'
+export const fromDevice = (p: Punch | undefined) => p?.dev === FACE_DEVICE
+export type DeviceUser = { id: string; name: string; card: boolean }
+/** auto: matched by name by n8n, nobody has checked it yet. */
+export type DeviceLink = { uid: string; name: string; auto: boolean }
+export type DeviceSync = { at?: number; ok: boolean; err: string; lastPunch?: number; clock?: number; written: number }
+export type DeviceInfo = { users: DeviceUser[]; map: Record<string, DeviceLink>; sync: DeviceSync | null }
 export const UNITS = ['EGP', 'hours', 'days'] as const
 export type Unit = (typeof UNITS)[number]
 export type Penalty = { at: number; by: string; byName: string; date: string; amount: number; unit: Unit; reason: string }
@@ -264,7 +276,7 @@ export function judgeMonth(month: string, person: Person | undefined, m: Month |
 }
 
 /** The devices a person clocked from this month. More than one is worth a look. */
-export const devicesOf = (m: Month | undefined) => new Set(Object.values(m?.days ?? {}).flatMap((d) => [d.inP?.dev, d.outP?.dev]).filter((x): x is string => Boolean(x)))
+export const devicesOf = (m: Month | undefined) => new Set(Object.values(m?.days ?? {}).flatMap((d) => [d.inP?.dev, d.outP?.dev]).filter((x): x is string => Boolean(x) && x !== FACE_DEVICE))
 
 /** The day a clock-out belongs to: today's open day, or yesterday's for a night shift. */
 export function openDay(m: Month | undefined, today: string, person?: Person, now = Date.now()): string | null {
@@ -327,13 +339,21 @@ export function toShifts(d: DocumentData | undefined): Shifts {
   for (const [uid, v] of Object.entries((d?.people ?? {}) as Record<string, Record<string, unknown>>)) {
     const plans = Array.isArray(v.plans) ? v.plans.map((p: Record<string, unknown>) => ({ from: str(p.from, 10), days: Object.fromEntries(Object.entries((p.days ?? {}) as Record<string, unknown>).map(([k, s]) => [k, asShift(s)])) })) : []
     const dates = Object.fromEntries(Object.entries((v.dates ?? {}) as Record<string, unknown>).map(([k, s]) => [k, asShift(s)]))
-    out[uid] = { name: str(v.name, 200), plans, dates }
+    out[uid] = { name: str(v.name, 200), plans, dates, ...(v.noAccount === true ? { noAccount: true } : {}) }
   }
   return out
 }
 export function toTemplates(d: DocumentData | undefined): Template[] {
   if (!Array.isArray(d?.list)) return []
   return d.list.map((x: Record<string, unknown>) => ({ id: str(x.id, 40), name: str(x.name, 60), s: str(x.s, 5), e: str(x.e, 5) })).filter((x: Template) => x.s && x.e)
+}
+export function toDevice(d: DocumentData | undefined): DeviceInfo {
+  const users = Array.isArray(d?.users) ? d.users.map((u: Record<string, unknown>) => ({ id: str(u.id, 20), name: str(u.name, 80), card: u.card === true })).filter((u: DeviceUser) => u.id) : []
+  const map: Record<string, DeviceLink> = {}
+  for (const [k, v] of Object.entries((d?.map ?? {}) as Record<string, Record<string, unknown> | null>)) if (v && str(v.uid, 128)) map[k] = { uid: str(v.uid, 128), name: str(v.name, 200), auto: v.auto === true }
+  const s = d?.sync as Record<string, unknown> | undefined
+  const sync = s ? { at: ms(s.at), ok: s.ok !== false, err: str(s.err, 300), lastPunch: ms(s.lastPunch), clock: ms(s.clock), written: num(s.written) } : null
+  return { users, map, sync }
 }
 export function toMonth(id: string, d: DocumentData): Month {
   const days: Record<string, Day> = {}
@@ -401,7 +421,17 @@ export interface HrBackend {
   fixDay(uid: string, date: string, fix: DayFix): Promise<void>
   addPenalty(uid: string, month: string, p: Omit<Penalty, 'at' | 'by' | 'byName'>): Promise<void>
   removePenalty(m: Month, index: number): Promise<void>
+  /** Adds an employee without an app account (for the attendance machine). Returns their new id. */
+  addStaff(name: string): Promise<string>
+  /** The attendance machine: its users, which employee each is, and how the sync is doing. */
+  loadDevice(): Promise<DeviceInfo>
+  /** Sets (or with null clears) the employee a device user is. Punches already saved stay where they are. */
+  linkDevice(id: string, link: { uid: string; name: string } | null): Promise<void>
 }
+
+/** Id of an employee without an account: never a Firebase user id (those have no '_'). */
+export const newStaffId = () => `staff_${[...crypto.getRandomValues(new Uint8Array(8))].map((b) => (b % 36).toString(36)).join('')}`
+export const isStaffId = (uid: string) => uid.startsWith('staff_')
 
 function firestoreHr(fs: NonNullable<typeof firestore>): HrBackend {
   const settingsRef = doc(fs, 'hr', 'settings')
@@ -419,7 +449,7 @@ function firestoreHr(fs: NonNullable<typeof firestore>): HrBackend {
     async saveSettings(s) { await setDoc(settingsRef, { places: s.places, maxAcc: s.maxAcc, grace: Math.round(s.grace), inFrom: s.inFrom, inTo: s.inTo, outFrom: s.outFrom, outTo: s.outTo }) },
     async loadShifts() { return toShifts((await getDoc(shiftsRef)).data()) },
     async savePeople(people) {
-      const clean = Object.fromEntries(Object.entries(people).map(([uid, p]) => [uid, { name: p.name.slice(0, 200), plans: p.plans, dates: p.dates }]))
+      const clean = Object.fromEntries(Object.entries(people).map(([uid, p]) => [uid, { name: p.name.slice(0, 200), plans: p.plans, dates: p.dates, ...(p.noAccount ? { noAccount: true } : {}) }]))
       if ((await getDoc(shiftsRef)).exists()) await updateDoc(shiftsRef, Object.fromEntries(Object.entries(clean).map(([uid, p]) => [`people.${uid}`, p])))
       else await setDoc(shiftsRef, { people: clean })
     },
@@ -427,7 +457,7 @@ function firestoreHr(fs: NonNullable<typeof firestore>): HrBackend {
     async saveTemplates(list) { await setDoc(doc(fs, 'hr', 'templates'), { list: list.slice(0, 20).map((x) => ({ id: x.id, name: x.name.trim().slice(0, 60), s: x.s, e: x.e })) }) },
     async savePerson(uid, p) {
       // The whole person is replaced (a merge would keep one-day changes that were taken out).
-      const clean: Person = { name: p.name.slice(0, 200), plans: p.plans, dates: p.dates }
+      const clean: Person = { name: p.name.slice(0, 200), plans: p.plans, dates: p.dates, ...(p.noAccount ? { noAccount: true } : {}) }
       if ((await getDoc(shiftsRef)).exists()) await updateDoc(shiftsRef, { [`people.${uid}`]: clean })
       else await setDoc(shiftsRef, { people: { [uid]: clean } })
     },
@@ -476,13 +506,24 @@ function firestoreHr(fs: NonNullable<typeof firestore>): HrBackend {
     async removePenalty(m, index) {
       await updateDoc(doc(col, m.id), { pens: m.pens.filter((_, i) => i !== index) })
     },
+    async addStaff(name) {
+      const id = newStaffId()
+      const p: Person = { name: name.trim().slice(0, 200), plans: [], dates: {}, noAccount: true }
+      if ((await getDoc(shiftsRef)).exists()) await updateDoc(shiftsRef, { [`people.${id}`]: p, lastStaff: id })
+      else await setDoc(shiftsRef, { people: { [id]: p }, lastStaff: id })
+      return id
+    },
+    async loadDevice() { return toDevice((await getDoc(doc(fs, 'hr', 'device'))).data()) },
+    async linkDevice(id, link) {
+      await setDoc(doc(fs, 'hr', 'device'), { map: { [id]: link ? { uid: link.uid, name: link.name.slice(0, 200), auto: false } : deleteField() } }, { merge: true })
+    },
   }
 }
 
 // ---------- Demo mode: kept in this browser ----------
 
 const LOCAL_KEY = 'posterpilot.demo.hr.v2'
-type Local = { settings: HrSettings; shifts: Shifts; months: Month[]; templates?: Template[] }
+type Local = { settings: HrSettings; shifts: Shifts; months: Month[]; templates?: Template[]; device?: DeviceInfo }
 const listeners = new Set<() => void>()
 
 const SHOP: Place = { name: 'Static shop', lat: 30.0626, lng: 31.3363, radius: 120, kx: metersPerLng(30.0626) }
@@ -541,6 +582,16 @@ function demoData(): Local {
   const mine = months.get(`demo-you_${monthOf(today)}`)
   if (mine) delete mine.days[today.slice(8, 10)]
   return { settings: { places: [SHOP], maxAcc: 100, grace: 10, inFrom: '10:00', inTo: '15:00', outFrom: '18:00', outTo: '02:30' }, shifts, months: [...months.values()], templates: [{ id: 'a', name: 'Morning', s: '12:00', e: '20:00' }, { id: 'b', name: 'Evening', s: '14:00', e: '22:00' }] }
+}
+
+/** A sample machine: two people matched by name (to check), one checked, one nobody. */
+function demoDevice(): DeviceInfo {
+  const now = Date.now()
+  return {
+    users: [{ id: '3', name: 'Mona', card: false }, { id: '4', name: 'Yousef K', card: true }, { id: '5', name: 'Ahmed Samy', card: false }, { id: '8', name: 'visitor', card: false }],
+    map: { '3': { uid: 'mona', name: 'Mona Adel', auto: true }, '4': { uid: 'yousef', name: 'Yousef Kamal', auto: true }, '5': { uid: 'ahmed', name: 'Ahmed Samy', auto: false } },
+    sync: { at: now - 60_000, ok: true, err: '', lastPunch: now - 40 * 60_000, clock: now - 90_000, written: 0 },
+  }
 }
 
 let mem: Local | null = null
@@ -602,6 +653,19 @@ function localHr(): HrBackend {
     },
     async addPenalty(uid, month, p) { changeMonth(uid, month, (m) => ({ ...m, pens: [...m.pens, { ...p, at: Date.now(), by: 'demo-you', byName: 'You' }] })) },
     async removePenalty(m, index) { changeMonth(m.uid, m.month, (x) => ({ ...x, pens: x.pens.filter((_, i) => i !== index) })) },
+    async addStaff(name) {
+      const id = newStaffId()
+      save({ ...load(), shifts: { ...load().shifts, [id]: { name: name.trim(), plans: [], dates: {}, noAccount: true } } })
+      return id
+    },
+    async loadDevice() { return load().device ?? demoDevice() },
+    async linkDevice(id, link) {
+      const d = load().device ?? demoDevice()
+      const map = { ...d.map }
+      if (link) map[id] = { ...link, auto: false }
+      else delete map[id]
+      save({ ...load(), device: { ...d, map } })
+    },
   }
 }
 

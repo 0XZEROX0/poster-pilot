@@ -5,8 +5,8 @@ import { track } from '../data/activity'
 import { addDays, cairoNow } from '../data/logic'
 import { allowed } from '../data/store'
 import {
-  addMonths, cairoMs, clock12, clockOf, h12, windowText, DAY_NAMES, DEFAULT_SETTINGS, devicesOf, hm, hr, judgeDay, judgeMonth, leavePending, leaveRequests, metersPerLng, monthOf, myUid, openDay, giveTemplate, shiftOn, templateOf, weeklyOff, withWeeklyOff, UNITS, WEEK, weekdayOf, withDate, withPlan,
-  type DayResult, type DayState, type HrSettings, type Month, type Person, type Place, type Shift, type Shifts, type Template, type Totals, type Unit,
+  addMonths, cairoMs, dateOf, fromDevice, isStaffId, clock12, clockOf, h12, windowText, DAY_NAMES, DEFAULT_SETTINGS, devicesOf, hm, hr, judgeDay, judgeMonth, leavePending, leaveRequests, metersPerLng, monthOf, myUid, openDay, giveTemplate, shiftOn, templateOf, weeklyOff, withWeeklyOff, UNITS, WEEK, weekdayOf, withDate, withPlan,
+  type DayResult, type DayState, type DeviceInfo, type DeviceUser, type HrSettings, type Month, type Person, type Place, type Shift, type Shifts, type Template, type Totals, type Unit,
 } from '../data/hr'
 import { locale, t, tn } from '../i18n'
 import { Sheet } from './Sheet'
@@ -15,8 +15,8 @@ import { LeaveBoard, StaffFiles, useLeaves } from './HrRecords'
 import { LeaveWhy, locate, locateError, punchNow, type PunchResult } from './HrClock'
 import { Avatar, Empty, Icon, showToast } from './ui'
 
-type Section = 'me' | 'leave' | 'today' | 'shifts' | 'report' | 'files' | 'setup'
-const SECTION_LABEL: Record<Section, string> = { me: 'My attendance', leave: 'Days off', today: 'Today', shifts: 'Shifts', report: 'Report', files: 'Employee files', setup: 'Shop location' }
+type Section = 'me' | 'leave' | 'today' | 'shifts' | 'report' | 'files' | 'setup' | 'device'
+const SECTION_LABEL: Record<Section, string> = { me: 'My attendance', leave: 'Days off', today: 'Today', shifts: 'Shifts', report: 'Report', files: 'Employee files', setup: 'Shop location', device: 'Attendance device' }
 
 const STATE_LABEL: Record<DayState, string> = { off: 'Day off', upcoming: 'Shift later', notIn: 'Not in yet', absent: 'Absent', working: 'Working', noOut: 'No clock-out', done: 'Done', extra: 'Extra day' }
 const STATE_TONE: Record<DayState, string> = { off: '', upcoming: '', notIn: 'chip-warn', absent: 'chip-bad', working: 'chip-info', noOut: 'chip-warn', done: 'chip-good', extra: 'chip-info' }
@@ -36,8 +36,10 @@ export function HrView() {
   const clocks = allowed('hr.clock') || manager
   // 'Fix clock-ins and clock-outs' without Manage HR: Today and Report, to add or correct someone's times.
   const canFix = manager || allowed('hr.fix')
-  const sections: Section[] = [...(clocks ? ['me' as const] : []), ...(manager ? ['today', 'leave', 'shifts', 'report', 'files', 'setup'] as const : [...(canFix ? ['today', 'report'] as const : []), ...(clocks ? ['leave' as const] : [])])]
-  const [section, setSection] = useKept<Section>('hr.section', canFix ? 'today' : 'me', (v) => sections.includes(v as Section))
+  // 'Attendance device': which employee each person on the face/fingerprint machine is, and whether it syncs.
+  const canDevice = manager || allowed('hr.device') || allowed('hr.staff')
+  const sections: Section[] = [...(clocks ? ['me' as const] : []), ...(manager ? ['today', 'leave', 'shifts', 'report', 'files', 'setup'] as const : [...(canFix ? ['today', 'report'] as const : []), ...(clocks ? ['leave' as const] : [])]), ...(canDevice ? ['device' as const] : [])]
+  const [section, setSection] = useKept<Section>('hr.section', canFix ? 'today' : clocks ? 'me' : 'device', (v) => sections.includes(v as Section))
   const [settings, setSettings] = useState<HrSettings | null>(null)
   const [shifts, setShifts] = useState<Shifts | null>(null)
   const [people, setPeople] = useState<{ uid: string; name: string }[]>([])
@@ -52,7 +54,7 @@ export function HrView() {
     hr.loadShifts().then(setShifts, (e) => { setShifts({}); setError(String(e)) })
   }
   useEffect(reload, [])
-  useEffect(() => { if (canFix) hr.loadPeople().then(setPeople, () => setPeople([])) }, [canFix])
+  useEffect(() => { if (canFix || canDevice) hr.loadPeople().then(setPeople, () => setPeople([])) }, [canFix, canDevice])
   // My own month: one document. Everyone's month only for a manager, and only on the pages that show it.
   useEffect(() => hr.watchMine(thisMonth, setMine, (e) => setError(String(e))), [thisMonth])
   const wantAll = canFix && (section === 'today' || section === 'report')
@@ -83,6 +85,7 @@ export function HrView() {
       {section === 'leave' && <LeaveBoard manager={manager} canAsk={clocks} all={leaves.all} mine={leaves.mine} shifts={shifts} onShiftsSaved={(changed) => setShifts({ ...shifts, ...changed })} />}
       {section === 'files' && <StaffFiles people={peopleOf(shifts, null, people)} all={leaves.all} shifts={shifts} grace={settings.grace} />}
       {section === 'setup' && <Setup settings={settings} onSaved={setSettings} />}
+      {section === 'device' && <DeviceBoard people={[...peopleOf(shifts, null), ...people.filter((p) => !shifts[p.uid])]} onStaff={(uid, name) => setShifts({ ...shifts, [uid]: { name, plans: [], dates: {}, noAccount: true } })} />}
     </div>
   )
 }
@@ -335,7 +338,8 @@ function TodayBoard({ settings, shifts, months, people, manager }: { settings: H
                 <span className={`chip ${STATE_TONE[r.state]}`}>{t(STATE_LABEL[r.state])}</span>
                 {r.late > 0 && <span className="chip chip-bad">{tn('%m late', { m: hm(r.late) })}</span>}
                 {r.early > 0 && <span className="chip chip-warn">{tn('%m early', { m: hm(r.early) })}</span>}
-                {p && <a className="chip chip-info" href={mapLink(p.lat, p.lng)} target="_blank" rel="noreferrer" title={t('Where they clocked in')}>{settings.places[p.place]?.name ?? '?'} ±{p.acc} m</a>}
+                {p && fromDevice(p) && <span className="chip chip-info" title={t('Clocked in on the attendance machine')}>{t('Face device')}</span>}
+                {p && !fromDevice(p) && <a className="chip chip-info" href={mapLink(p.lat, p.lng)} target="_blank" rel="noreferrer" title={t('Where they clocked in')}>{settings.places[p.place]?.name ?? '?'} ±{p.acc} m</a>}
                 {devices > 1 && <span className="chip chip-warn" title={t('Clocked in from more than one phone this month. Worth a look.')}>{tn('%n phones', { n: devices })}</span>}
                 {(r.state === 'notIn' || r.state === 'absent' || r.state === 'noOut' || r.state === 'working' || r.state === 'done' || r.state === 'extra') && <button className="btn btn-small btn-ghost" onClick={() => setFixing({ uid })}><Icon name="edit" size={16} />{t('Fix')}</button>}
               </div>
@@ -452,6 +456,7 @@ function ShiftsBoard({ shifts, people, onSaved }: { shifts: Shifts; people: { ui
         <b>{dayLabel(dates[0])} – {dayLabel(dates[6])}</b>
         <button className="icon-btn" onClick={() => setStart(addDays(start, 7))} aria-label={t('Next week')}><Icon name="right" /></button>
         <button className="btn btn-small" onClick={() => setOffFor('pick')} disabled={!everyone.length}><Icon name="calendar" size={16} />{t('Days off')}</button>
+        <AddStaff onAdded={(uid, name) => { onSaved({ [uid]: { name, plans: [], dates: {}, noAccount: true } }); setEditing({ uid, name }) }} />
         {others.length > 0 && (
           <select className="hr-add" value={adding} onChange={(e) => { const x = others.find((o) => o.uid === e.target.value); if (x) setEditing(x); setAdding('') }}>
             <option value="">{t('+ Add a person')}</option>
@@ -1067,5 +1072,125 @@ function Setup({ settings, onSaved }: { settings: HrSettings; onSaved: (s: HrSet
         <p className="hint">{t('Limit: a phone can be told a fake location (fake GPS apps, developer tools). That is true for every app that uses the phone\'s location. If it becomes a problem, the next step is a code shown on a screen in the shop that people scan to clock in.')}</p>
       </section>
     </div>
+  )
+}
+
+// ---------- Attendance device ----------
+
+/** How long without a word from n8n before the machine counts as not syncing (it writes at least every 15 minutes). */
+const DEVICE_QUIET = 30 * 60_000
+
+/**
+ * The face/fingerprint machine in the shop: n8n reads it every 2 minutes and saves each person's first scan of the day as
+ * their clock-in and the last as their clock-out. Here HR sees whether that works and says which employee each person on
+ * the machine is. Matches n8n made by name are marked until someone checks them.
+ */
+function DeviceBoard({ people, onStaff }: { people: { uid: string; name: string }[]; onStaff: (uid: string, name: string) => void }) {
+  const canLink = allowed('hr') || allowed('hr.device')
+  const canStaff = allowed('hr') || allowed('hr.staff')
+  const [info, setInfo] = useState<DeviceInfo | null>(null)
+  const [busy, setBusy] = useState('')
+  const [now] = useState(() => Date.now())
+  useEffect(() => { hr.loadDevice().then(setInfo, (e) => { console.error(e); setInfo({ users: [], map: {}, sync: null }) }) }, [])
+  if (!info) return <p className="muted">{t('Loading…')}</p>
+  const cur = info
+  async function link(u: DeviceUser, uid: string, made?: { uid: string; name: string }) {
+    const person = made ?? people.find((p) => p.uid === uid) ?? (cur.map[u.id]?.uid === uid ? { uid, name: cur.map[u.id].name } : undefined)
+    setBusy(u.id)
+    try {
+      await hr.linkDevice(u.id, person ?? null)
+      track('hr', 'hr.device', { what: `${u.name || '#' + u.id} (#${u.id})`, note: person ? `= ${person.name}` : 'not matched', ...(person ? { ref: person.uid } : {}) })
+      const map = { ...cur.map }
+      if (person) map[u.id] = { uid: person.uid, name: person.name, auto: false }
+      else delete map[u.id]
+      setInfo({ ...cur, map })
+      showToast(t('Saved.'))
+    } catch (e) { refused(e) }
+    setBusy('')
+  }
+  const s = info.sync
+  const quiet = !s?.at || now - s.at > DEVICE_QUIET
+  const drift = s?.clock && s.at ? Math.round((s.clock - s.at) / 60_000) : 0
+  const toCheck = info.users.filter((u) => info.map[u.id]?.auto).length
+  const options = [...people, ...Object.values(info.map).filter((m) => !people.some((p) => p.uid === m.uid))].sort((a, b) => a.name.localeCompare(b.name))
+  return (
+    <div className="hr-setup">
+      <section>
+        <h3><Icon name="server" size={18} /> {t('Sync')}</h3>
+        {!s ? <p className="banner banner-bad">{t('No word from the machine yet. The n8n workflow "Static OS - Attendance device" fills this page once it runs.')}</p>
+          : !s.ok ? <p className="banner banner-bad" dir="auto">{t('The machine does not answer.')} <span dir="ltr">{s.err}</span></p>
+          : quiet ? <p className="banner banner-bad">{t('Not syncing: no word from n8n for over 30 minutes. Check that the server and n8n are running.')}</p>
+          : <p className="banner banner-good">{t('Syncing. New scans reach HR within about 2 minutes.')}</p>}
+        {s && (
+          <ul className="hr-device-facts">
+            {s.at ? <li>{t('Last check')}: <span dir="ltr">{dayLabel(dateOf(s.at))} {clock12(s.at)}</span></li> : null}
+            {s.lastPunch ? <li>{t('Last scan on the machine')}: <span dir="ltr">{dayLabel(dateOf(s.lastPunch))} {clock12(s.lastPunch)}</span></li> : null}
+            {Math.abs(drift) >= 5 && <li className="bad">{tn("The machine's clock is %m off. Set its time, or scans count late or early.", { m: hm(Math.abs(drift)) })}</li>}
+          </ul>
+        )}
+        <p className="hint">{t("Each person's first scan of the day is their clock-in and the last one (10 minutes or more later) their clock-out. A clock-in or out from the phone that is earlier or later still counts. Days fixed by hand are never changed. Nothing is ever deleted or changed on the machine.")}</p>
+      </section>
+      <section>
+        <h3><Icon name="users" size={18} /> {t('People on the machine')}</h3>
+        {toCheck > 0 && <p className="banner">{tn('%n matched by name. Check each one and tap Looks right, or pick the right person.', { n: toCheck })}</p>}
+        {!info.users.length && <p className="muted">{t('Nobody yet.')}</p>}
+        <div className="hr-list">
+          {info.users.map((u) => {
+            const m = info.map[u.id]
+            return (
+              <div key={u.id} className="hr-device-row">
+                <div className="hr-person-main">
+                  <b dir="auto">{u.name || t('(no name)')}</b>
+                  <span className="muted small" dir="ltr">#{u.id}{u.card ? ` · ${t('card')}` : ''}</span>
+                </div>
+                <select value={m?.uid ?? ''} disabled={busy === u.id || !canLink} onChange={async (e) => {
+                  if (e.target.value !== NEW_STAFF) return link(u, e.target.value)
+                  const made = await addStaffAsk(u.name)
+                  if (made) { onStaff(made.uid, made.name); await link(u, made.uid, made) }
+                }} aria-label={tn('Employee for %n', { n: u.name || u.id })}>
+                  <option value="">{t('— Not matched (scans are kept on the machine only) —')}</option>
+                  {options.map((p) => <option key={p.uid} value={p.uid}>{p.name}</option>)}
+                  {canStaff && <option value={NEW_STAFF}>{t('+ New employee without an account…')}</option>}
+                </select>
+                <div className="hr-day-chips">
+                  {m?.auto && <span className="chip chip-warn">{t('Matched by name')}</span>}
+                  {m && isStaffId(m.uid) && <span className="chip">{t('No account')}</span>}
+                  {m?.auto && canLink && <button className="btn btn-small" disabled={busy === u.id} onClick={() => link(u, m.uid)}><Icon name="check" size={16} />{t('Looks right')}</button>}
+                  {m && !m.auto && <span className="chip chip-good">{t('Checked')}</span>}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+        {canStaff && <AddStaff onAdded={onStaff} />}
+        <p className="hint">{t('Someone enrolled twice can have two people on the machine: give both the same employee. A new match also fills in that person\'s scans from the start of the month.')}</p>
+      </section>
+    </div>
+  )
+}
+
+const NEW_STAFF = '__new_staff__'
+
+/** Asks for a name and adds an employee without an app account. */
+async function addStaffAsk(suggest = ''): Promise<{ uid: string; name: string } | null> {
+  const name = window.prompt(t('Name of the employee (they will not have a Static OS account; HR sees their shifts and attendance from the attendance machine):'), suggest)?.trim()
+  if (!name) return null
+  try {
+    const uid = await hr.addStaff(name)
+    track('hr', 'hr.staff', { what: name, ref: uid })
+    showToast(tn('%n added.', { n: name }))
+    return { uid, name }
+  } catch (e) { refused(e); return null }
+}
+
+/** "Add employee without an account": for people who work in the shop and scan on the machine but do not use Static OS. */
+function AddStaff({ onAdded }: { onAdded: (uid: string, name: string) => void }) {
+  const [busy, setBusy] = useState(false)
+  if (!(allowed('hr') || allowed('hr.staff'))) return null
+  return (
+    <button className="btn btn-small" disabled={busy} title={t('Someone who works here but does not use Static OS: HR keeps their shifts and attendance from the attendance machine.')}
+      onClick={async () => { setBusy(true); const made = await addStaffAsk(); if (made) onAdded(made.uid, made.name); setBusy(false) }}>
+      <Icon name="plus" size={16} />{t('Employee without an account')}
+    </button>
   )
 }
