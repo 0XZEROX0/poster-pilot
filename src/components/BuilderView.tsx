@@ -28,14 +28,14 @@ const today = () => new Date().toLocaleDateString('en-US')
 
 /** Build a PC from the price list, see if the parts fit, and print the quotation for the customer. */
 /** The parts, grouped as a customer thinks of a PC. */
-const PART_GROUPS = [
+export const PART_GROUPS = [
   { title: 'Main parts', slots: ['mb', 'cpu', 'ram', 'gpu', 'ssd'] },
   { title: 'Case, power and cooling', slots: ['case', 'psu', 'cooler', 'fans', 'paste'] },
   { title: 'Screen and accessories', slots: ['monitor', 'keyboard', 'mouse', 'pad', 'speaker', 'headset'] },
   { title: 'Extras', slots: ['extra'] },
 ]
 const CORE = ['mb', 'cpu', 'ram', 'ssd', 'case', 'psu']
-const SHORT: Record<string, string> = { mb: 'MB', cpu: 'CPU', ram: 'RAM', gpu: 'GPU', ssd: 'SSD', case: 'CASE', psu: 'PSU', cooler: 'COOL', fans: 'FAN', paste: 'PASTE', monitor: 'MON', keyboard: 'KB', mouse: 'MOUSE', pad: 'PAD', speaker: 'SPK', headset: 'HS', extra: '+' }
+export const SHORT: Record<string, string> = { mb: 'MB', cpu: 'CPU', ram: 'RAM', gpu: 'GPU', ssd: 'SSD', case: 'CASE', psu: 'PSU', cooler: 'COOL', fans: 'FAN', paste: 'PASTE', monitor: 'MON', keyboard: 'KB', mouse: 'MOUSE', pad: 'PAD', speaker: 'SPK', headset: 'HS', extra: '+' }
 
 export function BuilderView() {
   const { loaded, cats, error } = usePrices()
@@ -493,7 +493,7 @@ export function BuilderView() {
 
 /** Pick a product for one row: the ones that fit come first, then the ones in stock. */
 /** The product's website photo, or the short name of its kind when there is none (or it fails to load). */
-function Thumb({ src, label, small }: { src: string; label: string; small?: boolean }) {
+export function Thumb({ src, label, small }: { src: string; label: string; small?: boolean }) {
   // The website's small copy of the photo first (a few KB instead of the full photo), the full photo if there is none.
   const [step, setStep] = useState<{ src: string; n: number }>({ src: '', n: 0 })
   const n = step.src === src ? step.n : smallPhotosWork() ? 0 : 1
@@ -517,7 +517,7 @@ function noSmallPhotos() {
 }
 
 /** Every product that matches the search, from all kinds, with the row it would go into. */
-function FindResults({ cats, search, parts, lines, onAdd }: { cats: PriceCategory[]; search: string; parts: { cat: string; item: PriceItem; line: string }[]; lines: Line[]; onAdd: (cat: string, item: PriceItem) => void }) {
+export function FindResults({ cats, search, parts, lines, onAdd }: { cats: PriceCategory[]; search: string; parts: { cat: string; item: PriceItem; line: string }[]; lines: Line[]; onAdd: (cat: string, item: PriceItem) => void }) {
   const found: { cat: PriceCategory; item: PriceItem; bad: string }[] = []
   for (const c of cats) for (const item of c.items) if (!item.hidden && item.name && matches(item, search)) found.push({ cat: c, item, bad: misfit(c.id, item, parts) })
   found.sort((a, b) => Number(Boolean(a.bad)) - Number(Boolean(b.bad)) || Number(Boolean(a.item.out)) - Number(Boolean(b.item.out)))
@@ -556,7 +556,7 @@ function FindResults({ cats, search, parts, lines, onAdd }: { cats: PriceCategor
   )
 }
 
-function PickSheet({ cats, line, others, onPick, onClear, onClose }: { cats: PriceCategory[]; line: Line; others: { cat: string; item: PriceItem }[]; onPick: (cat: string, item: PriceItem) => void; onClear: () => void; onClose: () => void }) {
+export function PickSheet({ cats, line, others, onPick, onClear, onClose }: { cats: PriceCategory[]; line: Line; others: { cat: string; item: PriceItem }[]; onPick: (cat: string, item: PriceItem) => void; onClear: () => void; onClose: () => void }) {
   const slot = slotOf(line.slot)
   const pool = slot.cats.length ? cats.filter((c) => slot.cats.includes(c.id)) : cats
   const [cat, setCat] = useState(pool.length === 1 ? pool[0].id : '')

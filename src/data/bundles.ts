@@ -1,0 +1,78 @@
+import { emptyLine, lineId, SLOTS, slotOf, START_SLOTS, totals, type Line } from './builder'
+import { type BundleKind, type BundlePart, type PriceCategory, type PriceItem } from './prices'
+
+// Builds and bundles in the price list (Prices > "Build / bundle", perm 'prices.builds').
+// A build or bundle is a normal price-list product with `kind` and `parts`. Its In build and Alone prices are
+// typed (or worked out from a discount) when it is saved, and nothing changes them afterwards: not a part's new
+// price, not the engine. Only someone saving it again, or editing its price by hand, does. `parts` keeps each
+// part's prices from the moment it was saved, so the window can say how far today's prices have moved.
+
+/** The rows a new one starts with: a PC build gets the Builder's rows, a bundle starts empty. */
+export const startLines = (kind: BundleKind): Line[] => (kind === 'build' ? START_SLOTS.map(emptyLine) : [])
+
+/** The Builder row a product of this category goes in (Extra when no row takes it). */
+export const slotForCat = (cat: string) => (SLOTS.find((s) => s.cats.includes(cat)) ?? slotOf('extra')).key
+
+/** The saved parts as Builder rows (with the prices they had when saved). A build gets its empty rows back. */
+export function linesOf(kind: BundleKind, parts: BundlePart[] | undefined): Line[] {
+  const lines: Line[] = (parts ?? []).map((p) => ({ id: lineId(), slot: p.slot, cat: p.cat || undefined, pid: p.pid || undefined, name: p.name, qty: p.qty, warranty: p.warranty, alone: p.alone, in: p.in }))
+  if (kind !== 'build') return lines
+  const rank = (slot: string) => SLOTS.findIndex((s) => s.key === slot)
+  const missing = START_SLOTS.filter((k) => !lines.some((l) => l.slot === k)).map(emptyLine)
+  return [...lines, ...missing].map((l, i) => ({ l, i })).sort((a, b) => rank(a.l.slot) - rank(b.l.slot) || a.i - b.i).map((x) => x.l)
+}
+
+/** The rows with a product, as they are stored. */
+export const partsOf = (lines: Line[]): BundlePart[] =>
+  lines.filter((l) => l.name).slice(0, 40).map((l) => ({ slot: l.slot, cat: l.cat ?? '', pid: l.pid ?? '', name: l.name, qty: l.qty, in: l.in, alone: l.alone, warranty: l.warranty }))
+
+/**
+ * The sums. `extra` is the discount on top of the build discount (it can be below zero when the price is set above
+ * the parts). The price is never below zero.
+ */
+export function bundleTotals(lines: Line[], extra: number, buildDiscount: boolean) {
+  const s = totals(lines, 0, buildDiscount)
+  const price = Math.max(0, s.subtotal - s.saved - extra)
+  return { subtotal: s.subtotal, saved: s.saved, extra, price, discount: s.subtotal - price }
+}
+
+/** The extra discount that makes the price come to `price` with these parts. */
+export const extraFor = (lines: Line[], buildDiscount: boolean, price: number) => {
+  const s = totals(lines, 0, buildDiscount)
+  return s.subtotal - s.saved - price
+}
+
+/** What the parts were worth when it was saved and what they are worth now (Alone prices), to show the gap. */
+export function partsDrift(parts: BundlePart[] | undefined, cats: PriceCategory[]) {
+  let then = 0
+  let now = 0
+  let gone = 0
+  for (const p of parts ?? []) {
+    const was = (p.alone ?? p.in ?? 0) * p.qty
+    then += was
+    const item = cats.find((c) => c.id === p.cat)?.items.find((i) => i.id === p.pid)
+    if (!item) { gone++; now += was; continue }
+    now += (item.alone ?? item.in ?? 0) * p.qty
+  }
+  return { then, now, gone }
+}
+
+const short = (name: string) => name.replace(/\s+/g, ' ').trim().split(' ').slice(0, 4).join(' ')
+
+/** A name to start from: "PC build: Intel Core I5-14400F + ASUS Dual RTX 5060", or the first parts of a bundle. */
+export function suggestName(kind: BundleKind, lines: Line[]): string {
+  const filled = lines.filter((l) => l.name)
+  if (!filled.length) return ''
+  if (kind === 'build') {
+    const main = ['cpu', 'gpu', 'ram', 'ssd'].map((k) => filled.find((l) => l.slot === k)).filter((l): l is Line => Boolean(l)).slice(0, 2)
+    return `PC build: ${(main.length ? main : filled.slice(0, 2)).map((l) => short(l.name)).join(' + ')}`
+  }
+  return `Bundle: ${filled.slice(0, 3).map((l) => short(l.name)).join(' + ')}`
+}
+
+/** The category a new build or bundle goes in by default: one whose name says builds or bundles. */
+export const BUILD_CAT_NAME = 'PC builds & bundles'
+export const isBuildCategory = (c: PriceCategory) => /build|bundle|تجميع|باقة|عرض/i.test(c.name)
+
+/** Products that can go into a build or bundle: not other builds or bundles. */
+export const partCats = (cats: PriceCategory[]): PriceCategory[] => cats.map((c) => ({ ...c, items: c.items.filter((i: PriceItem) => !i.kind) }))

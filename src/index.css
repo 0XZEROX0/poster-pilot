@@ -1950,3 +1950,20 @@ button.hr-person:hover { background: var(--surface-2); }
 .shop-help summary { cursor: pointer; font-weight: 600; font-size: 0.875rem; }
 @media (max-width: 759px) { .shop-row { grid-template-columns: minmax(0, 1fr); } .shop-state { align-items: flex-start; text-align: start; flex-direction: row; flex-wrap: wrap; gap: 6px; } }
 @media (max-width: 520px) { .tools { justify-content: flex-start; } .tools > .search:first-child { flex-basis: 100%; max-width: none; } }
+
+/* Prices > Build / bundle: a small Builder in a window (BundleSheet.tsx). */
+.bk { display: grid; gap: 16px; align-items: start; }
+.bk-main { display: grid; gap: 14px; min-width: 0; }
+.bk-kind { justify-self: start; }
+.bk-kind button { padding-inline: 16px; width: auto; }
+.bk-sum .bl-extra input { width: 140px; }
+.bk-final input { font-weight: 700; }
+.bk-fixed { display: flex; gap: 6px; align-items: flex-start; }
+.bk-fixed svg, .bk-parts .hint svg { flex: none; margin-top: 2px; }
+.bk-parts { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; }
+.bk-parts .hint { margin: 0 0 6px; display: flex; gap: 6px; }
+.bk-parts ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 2px; font-size: 0.875rem; }
+@media (min-width: 900px) {
+  .bk { grid-template-columns: minmax(0, 1fr) 320px; }
+  .bk-sum { position: sticky; top: 0; }
+}

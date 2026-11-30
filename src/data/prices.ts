@@ -51,7 +51,15 @@ export type PriceItem = {
   mktAsk?: number
   /** The competitor price someone chose to ignore. */
   mktIgnore?: MktIgnore
+  /** A PC build or a bundle made of other products (perm 'prices.builds'). Its prices are fixed: they never follow its parts. */
+  kind?: BundleKind
+  /** The products in a build or bundle, with their prices when it was last saved (to show what changed since). */
+  parts?: BundlePart[]
 }
+
+export type BundleKind = 'build' | 'bundle'
+/** One product in a build or bundle. `slot` is the Builder row it sits in (CPU, RAM, Extra...). */
+export type BundlePart = { slot: string; cat: string; pid: string; name: string; qty: number; in: number | null; alone: number | null; warranty: number | null }
 
 /**
  * A link to a website product. The engine suggests links (ok: false) by name; a person confirms or changes them.
@@ -154,7 +162,7 @@ export function webNameDiff(item: PriceItem): string | null {
 export type PriceCategory = { id: string; name: string; order: number; items: PriceItem[] }
 
 export type FieldChange = { f: string; from: string; to: string }
-export type PriceChange = { id: string; cat: string; pid: string; name: string; act: 'edit' | 'add' | 'remove' | 'bulk' | 'cost' | 'cat.add' | 'cat.rename' | 'cat.remove'; changes: FieldChange[]; at: number; by: string; byName: string }
+export type PriceChange = { id: string; cat: string; pid: string; name: string; act: 'edit' | 'add' | 'remove' | 'bulk' | 'cost' | 'cat.add' | 'cat.rename' | 'cat.remove' | 'build.add' | 'build.edit'; changes: FieldChange[]; at: number; by: string; byName: string }
 
 /** What can be changed on a product. */
 export type ItemPatch = Partial<Omit<PriceItem, 'id' | 'at' | 'byName'>>
@@ -184,7 +192,7 @@ export function casePsu(item: PriceItem | undefined): string {
 export const specChips = (item: PriceItem): string[] =>
   Object.entries(item.specs ?? {}).flatMap(([k, v]) => (!v ? [] : k === 'psu' ? (NO.test(v) ? [] : [`PSU ${v}`]) : [v]))
 
-const FIELD_LABEL: Record<string, string> = { category: 'Category', cost: 'Cost', in: 'In build', alone: 'Alone', online: 'Price before', onlineSale: 'Price after', web: 'Website product', warranty: 'Warranty', name: 'Name', company: 'Company', group: 'Group', hidden: 'Hidden', out: 'Stock', specs: 'Specs' }
+const FIELD_LABEL: Record<string, string> = { category: 'Category', cost: 'Cost', in: 'In build', alone: 'Alone', online: 'Price before', onlineSale: 'Price after', web: 'Website product', warranty: 'Warranty', name: 'Name', company: 'Company', group: 'Group', hidden: 'Hidden', out: 'Stock', specs: 'Specs', parts: 'Parts', kind: 'Type' }
 export const fieldLabel = (f: string) => FIELD_LABEL[f] ?? SPEC_LABEL[f.replace(/^specs\./, '')] ?? f
 
 /** "5,500", or a dash when there is no price. Western digits in both languages, like the price list. */
@@ -224,6 +232,16 @@ export function diff(before: PriceItem | null, patch: ItemPatch): FieldChange[] 
       const a = was as WebLink | undefined, b = v as WebLink | undefined
       const label = (w?: WebLink) => (w ? `${w.rename || w.name}${w.option ? ` (${w.option})` : ''}${w.ok ? ' ✓' : ''}` : '')
       if (label(a) !== label(b)) out.push({ f: k, from: label(a), to: label(b) })
+      continue
+    }
+    if (k === 'parts') {
+      const label = (p: unknown) => (Array.isArray(p) && p.length ? (p as BundlePart[]).map((x) => (x.qty > 1 ? `${x.qty}x ${x.name}` : x.name)).join(' + ').slice(0, 300) : '')
+      if (label(was) !== label(v)) out.push({ f: k, from: label(was), to: label(v) })
+      continue
+    }
+    if (k === 'kind') {
+      const label = (x: unknown) => (x === 'build' ? 'PC build' : x === 'bundle' ? 'Bundle' : '')
+      if (label(was) !== label(v)) out.push({ f: k, from: label(was), to: label(v) })
       continue
     }
     if (k === 'out') {
@@ -276,12 +294,17 @@ export async function loadWebProducts(): Promise<WebProduct[]> {
 
 const millis = (v: unknown) => (typeof v === 'number' ? v : (v as { toMillis?: () => number } | null)?.toMillis?.() ?? 0)
 
+const partsOf = (v: unknown): BundlePart[] | undefined => {
+  if (!Array.isArray(v) || !v.length) return undefined
+  return v.filter((x) => x && typeof x === 'object').map((x: Record<string, unknown>) => ({ slot: String(x.slot ?? 'extra'), cat: String(x.cat ?? ''), pid: String(x.pid ?? ''), name: String(x.name ?? ''), qty: Number(x.qty) || 1, in: num(x.in), alone: num(x.alone), warranty: num(x.warranty) }))
+}
+
 /** A category document as the app uses it. Products keep the order they had in the sheet (`n`), new ones go last. */
 export function categoryOf(id: string, d: DocumentData): PriceCategory {
   const raw = (d.items ?? {}) as Record<string, DocumentData>
   const items = Object.entries(raw)
     .filter(([, v]) => v && typeof v === 'object')
-    .map(([pid, v]) => ({ n: typeof v.n === 'number' ? v.n : Number.MAX_SAFE_INTEGER, at: millis(v.at), item: { id: pid, name: String(v.name ?? ''), in: num(v.in), alone: num(v.alone), online: num(v.online) ?? undefined, onlineSale: num(v.onlineSale) ?? undefined, web: webOf(v.web), warranty: num(v.warranty), company: String(v.company ?? ''), group: v.group ? String(v.group) : undefined, specs: v.specs ?? undefined, hidden: v.hidden === true || undefined, out: v.out === true || undefined, at: millis(v.at) || undefined, byName: v.byName || undefined, mkt: mktFrom(v.mkt), mktAsk: typeof v.mktAsk === 'number' ? v.mktAsk : undefined, mktIgnore: ignoreFrom(v.mktIgnore) } as PriceItem }))
+    .map(([pid, v]) => ({ n: typeof v.n === 'number' ? v.n : Number.MAX_SAFE_INTEGER, at: millis(v.at), item: { id: pid, name: String(v.name ?? ''), in: num(v.in), alone: num(v.alone), online: num(v.online) ?? undefined, onlineSale: num(v.onlineSale) ?? undefined, web: webOf(v.web), warranty: num(v.warranty), company: String(v.company ?? ''), group: v.group ? String(v.group) : undefined, specs: v.specs ?? undefined, hidden: v.hidden === true || undefined, out: v.out === true || undefined, at: millis(v.at) || undefined, byName: v.byName || undefined, mkt: mktFrom(v.mkt), mktAsk: typeof v.mktAsk === 'number' ? v.mktAsk : undefined, mktIgnore: ignoreFrom(v.mktIgnore), kind: v.kind === 'build' || v.kind === 'bundle' ? v.kind : undefined, parts: partsOf(v.parts) } as PriceItem }))
     .sort((a, b) => a.n - b.n || a.at - b.at || a.item.name.localeCompare(b.item.name))
     .map((x) => x.item)
   return { id, name: String(d.name ?? id), order: typeof d.order === 'number' ? d.order : 99, items }
@@ -307,8 +330,8 @@ export interface PriceBackend {
   renameCategory(cat: PriceCategory, name: string): Promise<void>
   removeCategory(cat: PriceCategory): Promise<void>
   watch(onData: (cats: PriceCategory[]) => void, onError: (message: string) => void): () => void
-  /** A new product when `before` is null. */
-  save(cat: string, id: string, patch: ItemPatch, before: PriceItem | null): Promise<void>
+  /** A new product when `before` is null. `build`: a build or bundle made in its own window (history says so). */
+  save(cat: string, id: string, patch: ItemPatch, before: PriceItem | null, build?: boolean): Promise<void>
   remove(cat: string, item: PriceItem): Promise<void>
   bulk(cat: string, list: { item: PriceItem; patch: ItemPatch }[]): Promise<void>
   /**
@@ -378,14 +401,15 @@ function firestorePrices(db: Firestore): PriceBackend {
         (e) => onError(e.message),
       )
     },
-    async save(cat, id, patch, before) {
+    async save(cat, id, patch, before, build) {
       const changes = diff(before, patch)
       if (!changes.length) return
       const { byName } = who()
+      const act = build ? (before ? 'build.edit' : 'build.add') : before ? 'edit' : 'add'
       const fields = before
         ? fieldsFor(id, patch, byName)
         : { [`items.${id}`]: { ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)), at: serverTimestamp(), byName } }
-      await commit(cat, [{ id, name: patch.name ?? before?.name ?? '', act: before ? 'edit' : 'add', changes, fields }])
+      await commit(cat, [{ id, name: patch.name ?? before?.name ?? '', act, changes, fields }])
     },
     async remove(cat, item) {
       await commit(cat, [{ id: item.id, name: item.name, act: 'remove', changes: [{ f: 'name', from: item.name, to: '' }], fields: { [`items.${item.id}`]: deleteField() } }])
@@ -503,12 +527,12 @@ function localPrices(): PriceBackend {
       onData(cats)
       return () => listeners.delete(onData)
     },
-    async save(cat, id, patch, before) {
+    async save(cat, id, patch, before, build) {
       const changes = diff(before, patch)
       if (!changes.length) return
       if (before) edit(cat, (items) => items.map((i) => (i.id === id ? apply(i, patch) : i)))
       else edit(cat, (items) => [...items, apply({ id, name: '', in: null, alone: null, warranty: null, company: '' }, patch)])
-      note(cat, { ...(before ?? ({ id } as PriceItem)), name: patch.name ?? before?.name ?? '' }, before ? 'edit' : 'add', changes)
+      note(cat, { ...(before ?? ({ id } as PriceItem)), name: patch.name ?? before?.name ?? '' }, build ? (before ? 'build.edit' : 'build.add') : before ? 'edit' : 'add', changes)
       persist()
     },
     async remove(cat, item) {
