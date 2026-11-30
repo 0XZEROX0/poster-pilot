@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { buildCaption, commonTitle, duplicatesOf, formatPrice, maxItems, stageOf, toNumber, whenOf } from '../data/logic'
 import { allowed, backend } from '../data/store'
 import type { Data, NewPost, Post, PostItem, Product } from '../data/types'
-import { t } from '../i18n'
+import { t, tn } from '../i18n'
 import { ProductSearch } from './ProductSearch'
 import { Sheet } from './Sheet'
 import { STORIES_ON, storyByDefault } from './StoryBox'
@@ -11,8 +11,15 @@ import { VersionPicker, type PickedVersion } from './VersionPicker'
 
 /** Start a post: pick 1 to 3 products (or up to 4 versions of one product) by searching the product list, then price, style and time. */
 // Text, photo and video posts are made in the Planner (NewCustomPostSheet), by the people who schedule.
-export function NewPostSheet({ data, onClose }: { data: Data; onClose: () => void }) {
-  const [picked, setPicked] = useState<Product[]>([])
+// From Prices ("Send to Designer", perm 'prices.designer'): `start` holds the ticked products. With more than one, they
+// become one offer each (each with its own prices) or, up to 3, one offer with all of them.
+export function NewPostSheet({ data, onClose, start }: { data: Data; onClose: () => void; start?: Product[] }) {
+  const [picked, setPicked] = useState<Product[]>(start ?? [])
+  const fromPrices = Boolean(start)
+  // One offer for each ticked product, or one offer with them all (only up to 3).
+  const [each, setEach] = useState((start?.length ?? 0) > 1)
+  // Each offer's own prices in "one offer each", by product name. Price before starts as the list price.
+  const [eachPrice, setEachPrice] = useState<Record<string, { before?: string; after?: string }>>({})
   // Versions of one product (colours, switches...): one name and one price on the poster, up to 4 items.
   const [variants, setVariants] = useState(false)
   const [title, setTitle] = useState('')
@@ -59,18 +66,74 @@ export function NewPostSheet({ data, onClose }: { data: Data; onClose: () => voi
     if (stage === 'scheduled') return when ? `${t('Scheduled')} ${dayLabel(when.date)}` : t('Approved')
     return t(stage === 'review' ? 'To review' : stage === 'fix' ? 'Needs fixing' : stage === 'skipped' ? 'Skipped' : 'Being built')
   }
+  const eachOn = each && picked.length > 1
+  const eachDraft = (p: Product): NewPost => ({
+    items: [{ category: p.category, name: p.name, manualPhoto: '', nextPhoto: false }],
+    company: p.company,
+    priceBefore: eachPrice[p.name]?.before ?? (toNumber(p.price) ? String(toNumber(p.price)) : ''),
+    priceAfter: eachPrice[p.name]?.after ?? '',
+    style, details, captionStyle, postDate: '', postTime: '',
+    ...(STORIES_ON && story ? { story: 'fb+ig' as const } : {}),
+  })
+  const setEachField = (name: string, field: 'before' | 'after', value: string) => setEachPrice({ ...eachPrice, [name]: { ...eachPrice[name], [field]: value } })
+  const [busy, setBusy] = useState(false)
   async function create() {
     if (!picked.length) return setError(t('Pick at least one product.'))
+    if (eachOn) {
+      setBusy(true)
+      let made = 0
+      try {
+        // One after the other, so the engine gets them in the order they were ticked.
+        for (const p of picked) { await backend.addPost(eachDraft(p)); made++ }
+        showToast(tn('%n offers sent to Designer', { n: made }))
+        onClose()
+      } catch {
+        showToast(made ? tn('%n offers sent to Designer', { n: made }) + ` · ${t('not done')}: ${picked.length - made}` : t('Could not save. Check the connection.'))
+        setBusy(false)
+      }
+      return
+    }
     if (variants && items.length < 2) return setError(t(picked.length === 1 ? 'Tap at least 2 versions on the website photos.' : 'Pick at least 2 versions.'))
     if (picked.length > max) return setError(t('Up to 3 products. Tick "Versions of one product" for 4.'))
     await backend.addPost(draft)
-    showToast(t('Post created'))
+    showToast(t(fromPrices ? 'Offer sent to Designer' : 'Post created'))
     onClose()
   }
+  const createLabel = eachOn ? tn('Send %n offers', { n: picked.length }) : fromPrices ? t(dup.same.length ? 'Send anyway' : 'Send to Designer') : t(dup.same.length ? 'Create anyway' : 'Create offer')
 
   return (
-    <Sheet title={t('New offer')} onClose={onClose} footer={<button className="btn btn-primary" onClick={create}><Icon name="plus" size={18} />{t(dup.same.length ? 'Create anyway' : 'Create offer')}</button>}>
+    <Sheet title={t(fromPrices ? 'Send to Designer' : 'New offer')} onClose={onClose} footer={<button className="btn btn-primary" disabled={busy} onClick={create}><Icon name={fromPrices ? 'offer' : 'plus'} size={18} />{createLabel}</button>}>
       <div className="form narrow">
+        {fromPrices && picked.length > 1 && (
+          <div className="send-mode">
+            <div className="seg" role="group" aria-label={t('How to send them')}>
+              <button className={each ? 'on' : ''} aria-pressed={each} onClick={() => { setEach(true); setError('') }}>{t('One offer for each')}</button>
+              <button className={!each ? 'on' : ''} aria-pressed={!each} disabled={picked.length > maxItems(true)} title={picked.length > maxItems(true) ? t('Up to 4 products in one offer') : undefined} onClick={() => { setEach(false); setError('') }}>{t('One offer with all')}</button>
+            </div>
+            <p className="hint">{t(each ? 'Every product gets its own offer and design.' : 'All of them on one poster, with one price.')}</p>
+          </div>
+        )}
+        {eachOn ? (
+          <div className="each-list">
+            {picked.map((p) => {
+              const d = eachDraft(p)
+              const had = duplicatesOf([p.name], data.posts).same.length > 0
+              return (
+                <div key={p.name} className="each-row">
+                  <div className="each-name">
+                    <span dir="auto">{p.name}</span>
+                    {had && <span className="muted small"><Icon name="fix" size={14} /> {t('Already has a post')}</span>}
+                    <button className="icon-btn" onClick={() => setPicked(picked.filter((x) => x !== p))} aria-label={t('Delete')}><Icon name="close" size={16} /></button>
+                  </div>
+                  <div className="two">
+                    <label><span>{t('Price before')}</span><input inputMode="numeric" dir="ltr" value={d.priceBefore} onChange={(e) => setEachField(p.name, 'before', e.target.value)} /></label>
+                    <label><span>{t('Offer price (optional)')}</span><input inputMode="numeric" dir="ltr" value={d.priceAfter} onChange={(e) => setEachField(p.name, 'after', e.target.value)} /></label>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        ) : <>
         <label>
           <span>{t('Products')}</span>
           {picked.length > 0 && (
@@ -110,6 +173,7 @@ export function NewPostSheet({ data, onClose }: { data: Data; onClose: () => voi
           <label><span>{t('Price before')}</span><input inputMode="numeric" dir="ltr" value={before} onChange={(e) => setPriceBefore(e.target.value)} /></label>
           <label><span>{t('Offer price (optional)')}</span><input inputMode="numeric" dir="ltr" value={priceAfter} onChange={(e) => setPriceAfter(e.target.value)} /></label>
         </div>
+        </>}
         <div className="two">
           <label><span>{t('Style')}</span>
             <select value={style} onChange={(e) => setStyle(e.target.value)}>{data.styles.map((s) => <option key={s}>{s}</option>)}</select>
@@ -122,11 +186,13 @@ export function NewPostSheet({ data, onClose }: { data: Data; onClose: () => voi
           </label>
         </div>
         <label><span>{t('Details')}</span><input dir="auto" value={details} onChange={(e) => setDetails(e.target.value)} /></label>
+        {!eachOn && <>
         <div className="two">
           <label><span>{t('Date')}</span><input type="date" value={postDate} onChange={(e) => setPostDate(e.target.value)} /></label>
           <label><span>{t('Time')}</span><input type="time" value={postTime} onChange={(e) => setPostTime(e.target.value)} /></label>
         </div>
         <p className="hint">{t('A post goes out only when it has a date and a time. You can also set them in the Planner.')}</p>
+        </>}
         {STORIES_ON && allowed('schedule') && (
           <label className="check">
             <input type="checkbox" checked={story} onChange={(e) => setStory(e.target.checked)} />
@@ -136,7 +202,7 @@ export function NewPostSheet({ data, onClose }: { data: Data; onClose: () => voi
         {picked.length > 0 && (
           <label>
             <span>{t('Caption preview')}</span>
-            <pre className="caption-preview" dir="auto">{buildCaption(draft, data.templates)}</pre>
+            <pre className="caption-preview" dir="auto">{buildCaption(eachOn ? eachDraft(picked[0]) : draft, data.templates)}</pre>
           </label>
         )}
       </div>

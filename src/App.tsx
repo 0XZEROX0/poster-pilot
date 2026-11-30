@@ -204,7 +204,7 @@ export default function App() {
   ) : tab === 'home' || tab === 'dashboard' ? (
     <HomeView data={data} go={go} onOpen={open} desktop={desktop} />
   ) : tab === 'prices' ? (
-    <PricesView />
+    <PricesView data={data} />
   ) : tab === 'builder' ? (
     <BuilderView />
   ) : tab === 'offers' ? (

@@ -81,6 +81,8 @@ export const ACTIVITY_TEXT: Record<string, string> = {
   'price.add': 'Product added',
   'price.remove': 'Product deleted',
   'price.bulk': 'Changed by %',
+  'price.bulk.edit': 'Changed together',
+  'price.bulk.remove': 'Deleted together',
   'price.cat.add': 'Category added',
   'price.cat.rename': 'Category renamed',
   'price.cat.remove': 'Category deleted',
