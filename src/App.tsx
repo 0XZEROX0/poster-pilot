@@ -45,7 +45,7 @@ const ALL_TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'builder', label: 'Builder', icon: 'builder' },
   { id: 'maintenance', label: 'Maintenance', icon: 'wrench' },
   { id: 'orders', label: 'Orders', icon: 'cart' },
-  { id: 'offers', label: OFFERS_APP, icon: 'offer' },
+  { id: 'offers', label: OFFERS_APP, icon: 'designer' },
   { id: 'fix', label: 'Fix', icon: 'fix' },
   { id: 'calendar', label: 'Planner', icon: 'calendar' },
   { id: 'brainstorm', label: 'Brainstorm', icon: 'idea' },

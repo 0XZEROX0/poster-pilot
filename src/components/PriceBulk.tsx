@@ -44,7 +44,7 @@ export function PriceBulkBar({ n, total, onAll, onNone, onEdit, onDelete, onSend
       <span className="bulk-count"><b>{n}</b> {t('selected')}</span>
       <button className="link" onClick={n < total ? onAll : onNone}>{n < total ? `${t('Select all')} (${total})` : t('Select none')}</button>
       <span className="bulk-actions">
-        {onSend && <button className="btn btn-small btn-primary" disabled={busy} onClick={onSend}><Icon name="offer" size={16} />{t('Send to Designer')}</button>}
+        {onSend && <button className="btn btn-small btn-primary" disabled={busy} onClick={onSend}><Icon name="designer" size={16} />{t('Send to Designer')}</button>}
         {onEdit && <button className="btn btn-small" disabled={busy} onClick={onEdit}><Icon name="edit" size={16} />{t('Edit')}</button>}
         {onDelete && <button className="btn btn-small btn-danger" disabled={busy} onClick={del}><Icon name="trash" size={16} />{asking ? tn('Yes, delete %n', { n }) : t('Delete')}</button>}
       </span>
