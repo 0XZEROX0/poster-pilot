@@ -8,8 +8,9 @@ import { MarketLine, MarketPanel, MarketSheet, type PriceCellFn } from './PriceM
 import { CompetitorShopsSheet } from './CompetitorShops'
 import { isCheaperElsewhere, mktOf } from '../data/priceMarket'
 import { Sheet } from './Sheet'
-import { Chip, Empty, Icon, SearchBox, showToast } from './ui'
+import { Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
 import { useKept } from '../data/kept'
+import { useDesktop } from './useDesktop'
 
 /** How many rows are drawn before "Show all": a long list of number fields is slow on a phone. */
 const PAGE = 120
@@ -43,6 +44,7 @@ export function PricesView() {
   // The product window is only for people who can change something in it (prices, website link, cost).
   const canOpen = canEdit || canCost
   const showCost = useCostShown() && canCost
+  const wide = useDesktop('(min-width: 900px)')
   const [cat, setCat] = useKept('prices.cat', '')
   const [search, setSearch] = useKept('prices.search', '')
   const [hidden, setHidden] = useKept('prices.hidden', false)
@@ -92,32 +94,16 @@ export function PricesView() {
   return (
     <div className="view prices">
       <div className="prices-layout">
-        <nav className="cat-rail" aria-label={t('Category')} onWheel={(e) => {
-          // A mouse wheel moves the row of categories sideways when they do not fit.
-          const el = e.currentTarget
-          if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) el.scrollLeft += e.deltaY
-        }}>
+        {/* Wide screens list the categories down the side; narrow ones pick from the Category drop-down. */}
+        {wide && <nav className="cat-rail" aria-label={t('Category')}>
           <button className={cat === '' ? 'cat on' : 'cat'} aria-pressed={cat === ''} onClick={() => setCat('')}><span>{t('All')}</span><i>{total}</i></button>
           {cats.map((c) => (
             <button key={c.id} className={cat === c.id ? 'cat on' : 'cat'} aria-pressed={cat === c.id} onClick={() => setCat(c.id)}><span>{c.name}</span><i>{c.items.length}</i></button>
           ))}
-        </nav>
+        </nav>}
         <div className="prices-main">
           <div className="review-bar tools">
             <SearchBox value={search} onChange={setSearch} placeholder={t('Search name, company, socket…')} />
-            <select className="sort-pick" value={stock} aria-label={t('Stock')} onChange={(e) => setStock(e.target.value as typeof stock)}>
-              <option value="">{t('All stock')}</option>
-              <option value="in">{t('In stock')}</option>
-              <option value="out">{t('Out of stock')}</option>
-            </select>
-            <select className="sort-pick" value={webF} aria-label={t('Website')} onChange={(e) => setWebF(e.target.value as typeof webF)}>
-              <option value="">{t('Website: all')}</option>
-              <option value="check">{t('Website link to check')}{toCheck ? ` (${toCheck})` : ''}</option>
-              <option value="names">{t('Name differs on the website')}{nameDiffs ? ` (${nameDiffs})` : ''}</option>
-              <option value="linked">{t('On the website')}</option>
-              <option value="none">{t('Not on the website')}</option>
-              {canMkt && <option value="cheaper">{t('Cheaper at a competitor')}{cheaperCount ? ` (${cheaperCount})` : ''}</option>}
-            </select>
             <div className="seg" role="group" aria-label={t('View')}>
               <button className={view === 'list' ? 'on' : ''} aria-pressed={view === 'list'} title={t('List')} onClick={() => pickView('list')}><Icon name="rows" size={18} /></button>
               <button className={view === 'grid' ? 'on' : ''} aria-pressed={view === 'grid'} title={t('Cards')} onClick={() => pickView('grid')}><Icon name="cards" size={18} /></button>
@@ -128,6 +114,20 @@ export function PricesView() {
             {canEdit && current && <button className="link" onClick={() => setBulk(true)}><Icon name="edit" size={16} />{t('Change all by %')}</button>}
             {canEdit && <button className="btn btn-primary" onClick={() => setOpen({ cat: current?.id ?? cats[0].id, item: null })}><Icon name="plus" size={18} />{t('Product')}</button>}
           </div>
+          <FilterBar>
+            {!wide && <FilterPick label={t('Category')} value={cat} onChange={setCat} options={[{ value: '', label: t('All categories'), count: total }, ...cats.map((c) => ({ value: c.id, label: c.name, count: c.items.length }))]} />}
+            <FilterPick label={t('Stock')} value={stock} onChange={(v) => setStock(v as typeof stock)}
+              options={[{ value: '', label: t('All stock') }, { value: 'in', label: t('In stock') }, { value: 'out', label: t('Out of stock') }]} />
+            <FilterPick label={t('Website')} value={webF} onChange={(v) => setWebF(v as typeof webF)}
+              options={[
+                { value: '', label: t('All') },
+                { value: 'check', label: t('Website link to check'), count: toCheck || undefined },
+                { value: 'names', label: t('Name differs on the website'), count: nameDiffs || undefined },
+                { value: 'linked', label: t('On the website') },
+                { value: 'none', label: t('Not on the website') },
+                ...(canMkt ? [{ value: 'cheaper', label: t('Cheaper at a competitor'), count: cheaperCount || undefined }] : []),
+              ]} />
+          </FilterBar>
           {hiddenCount > 0 && (
             <label className="check-line"><input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> {t('Show hidden products')} ({hiddenCount})</label>
           )}

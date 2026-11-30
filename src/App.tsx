@@ -1,6 +1,5 @@
-import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { PlannerView } from './components/PlannerView'
-import { BrainstormView } from './components/BrainstormView'
 import { FixView } from './components/FixView'
 import { HomeView, type Tab } from './components/HomeView'
 import { JoinScreen } from './components/JoinScreen'
@@ -8,7 +7,6 @@ import { NewPostSheet } from './components/NewPostSheet'
 import { OffersView } from './components/OffersView'
 import { PostedView } from './components/PostedView'
 import { PricesView } from './components/PricesView'
-import { BuilderView } from './components/BuilderView'
 import { PostSheet } from './components/PostSheet'
 import { agoLabel, SettingsSheet } from './components/SettingsSheet'
 import { Avatar, Icon, showToast, Toast } from './components/ui'
@@ -17,13 +15,8 @@ import { AppsMenu, usePins } from './components/AppsMenu'
 import { useDesktop } from './components/useDesktop'
 import { cairoNow, offerOf, stageOf } from './data/logic'
 import { applyEditToStored, builderOpen, edits } from './data/builder'
-import { DatabaseView } from './components/DatabaseView'
-import { ActivityView } from './components/ActivityView'
-import { HealthView } from './components/HealthView'
 import { HEALTH_URL, spanLabel, useHealth, watchHealth } from './data/health'
 import { firestore } from './data/firebase'
-import { MaintenanceView } from './components/MaintenanceView'
-import { OrdersView } from './components/OrdersView'
 import { HrView } from './components/HrView'
 import { ClockPrompt } from './components/ClockPrompt'
 import { allowed, isOwner, myId, ownOffer, postWork, seesPage, signIn, signOutNow, useSession } from './data/store'
@@ -32,6 +25,15 @@ import { locale, t, tn, useLang } from './i18n'
 import { useEngineSignal } from './data/nudge'
 import { APP_GROUPS, AppIcon, Launcher } from './components/Launcher'
 import { useLayout } from './layout'
+
+// Apps opened less often load the first time they are opened, so the home screen starts faster.
+const BrainstormView = lazy(() => import('./components/BrainstormView').then((m) => ({ default: m.BrainstormView })))
+const BuilderView = lazy(() => import('./components/BuilderView').then((m) => ({ default: m.BuilderView })))
+const DatabaseView = lazy(() => import('./components/DatabaseView').then((m) => ({ default: m.DatabaseView })))
+const ActivityView = lazy(() => import('./components/ActivityView').then((m) => ({ default: m.ActivityView })))
+const HealthView = lazy(() => import('./components/HealthView').then((m) => ({ default: m.HealthView })))
+const MaintenanceView = lazy(() => import('./components/MaintenanceView').then((m) => ({ default: m.MaintenanceView })))
+const OrdersView = lazy(() => import('./components/OrdersView').then((m) => ({ default: m.OrdersView })))
 
 /** What a tab needs. A tab the person's role cannot use is not shown. */
 const NEEDS: Partial<Record<Tab, Perm>> = { fix: 'fix', calendar: 'schedule', activity: 'activity.view', health: 'health.view', brainstorm: 'brainstorm', maintenance: 'tickets', orders: 'orders' }
@@ -195,7 +197,7 @@ export default function App() {
       {session.error && <p className="banner banner-bad" dir="ltr">{session.error}</p>}
     </>
   )
-  const page = !data.loaded ? (
+  const page = <Suspense fallback={<div className="splash">{t('Loading…')}</div>}>{!data.loaded ? (
     <div className="splash">{t('Loading…')}</div>
   ) : tab === 'home' && solo ? (
     <Launcher items={TABS.filter((x) => x.id !== 'home')} counts={counts} alerts={serverDown || (hs.state === 'ok' && Object.values(hs.report?.tiles ?? {}).some((x) => x.state === 'bad')) ? ['health'] : []} name={myNameFor(session.user)} uid={session.user?.uid} photo={session.user?.photoURL ?? ''} onGo={(id) => go(id as Tab)} onSettings={() => setOverlay({ kind: 'settings' })} />
@@ -227,7 +229,7 @@ export default function App() {
     <ActivityView data={data} onOpen={open} />
   ) : (
     <PostedView data={data} onOpen={open} />
-  )
+  )}</Suspense>
   const overlays = (
     <>
       {openPost && <PostSheet key={openPost.id} post={openPost} data={data} onClose={close} />}

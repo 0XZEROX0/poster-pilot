@@ -6,7 +6,7 @@ import { BulkBar, BulkToggle, Pick, useBulk, type BulkAction } from './Bulk'
 import { CardSize } from './CardSize'
 import { DeletedHistory } from './History'
 import { PostCard } from './PostRow'
-import { CategoryChips, categoryOn, Empty, Icon, SearchBox, StyleChips, styleOn } from './ui'
+import { CategoryPick, categoryOn, Empty, FilterBar, FilterPick, Icon, SearchBox, StylePick, styleOn } from './ui'
 import { useKept } from '../data/kept'
 
 const STAGES = ['review', 'fix', 'scheduled', 'posted'] as const
@@ -38,19 +38,17 @@ export function DatabaseView({ data, onOpen }: { data: Data; onOpen: (id: string
   const count = (s: string) => all.filter((p) => stageOf(p) === s).length
   return (
     <div className="view">
-      <div className="filters" role="group" aria-label={t('Stage')}>
-        <button className={stage === '' ? 'filter on' : 'filter'} onClick={() => setStage('')}>{t('All')} <i>{all.length}</i></button>
-        {STAGES.filter((s) => count(s) > 0).map((s) => (
-          <button key={s} className={stage === s ? 'filter on' : 'filter'} onClick={() => setStage(s)}>{t(STAGE_LABEL[s])} <i>{count(s)}</i></button>
-        ))}
-      </div>
-      <CategoryChips posts={inStage} value={category} onChange={setCategory} />
-      <StyleChips posts={byStage} value={style} onChange={setStyle} />
       <div className="review-bar tools">
         <SearchBox value={query} onChange={setQuery} />
         {actions.length > 0 && <BulkToggle bulk={bulk} />}
         <CardSize />
       </div>
+      <FilterBar>
+        <FilterPick label={t('Stage')} value={stage} onChange={setStage}
+          options={[{ value: '', label: t('All stages'), count: all.length }, ...STAGES.filter((s) => count(s) > 0).map((s) => ({ value: s, label: t(STAGE_LABEL[s]), count: count(s) }))]} />
+        <CategoryPick posts={inStage} value={category} onChange={setCategory} />
+        <StylePick posts={byStage} value={style} onChange={setStyle} />
+      </FilterBar>
       {gone}
       {actions.length > 0 && <p className="hint">{t('Deleting removes the post from the app and moves its poster to the Google Drive bin. Facebook and Instagram are not touched.')}</p>}
       {shown.length === 0 ? <Empty icon="search" text={t('Nothing matches.')} /> : (

@@ -12,7 +12,7 @@ import {
 import { locale, t, tn } from '../i18n'
 import { Sheet } from './Sheet'
 import { useDesktop } from './useDesktop'
-import { Empty, Icon, SearchBox, showToast } from './ui'
+import { Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
 import { useKept } from '../data/kept'
 
 type Filter = 'open' | Stage
@@ -128,17 +128,13 @@ export function MaintenanceView() {
   return (
     <div className="mt">
       <div className="mt-top">
-        <div className="filters">
-          {(['open', ...STAGES] as Filter[]).map((f) => (
-            <button key={f} className={`filter${filter === f && !search.trim() ? ' on' : ''}`} onClick={() => { setFilter(f); setSearch('') }}>
-              {t(f === 'open' ? 'Open' : STAGE_LABEL[f])}
-              {f !== 'closed' && counts[f] ? <i>{counts[f]}</i> : null}
-            </button>
-          ))}
-        </div>
+        <SearchBox value={search} onChange={setSearch} placeholder={t('Search name, phone, product, serial, ticket number')} />
         <button className="btn btn-primary" onClick={() => setForm({})}><Icon name="plus" size={20} />{t('New ticket')}</button>
       </div>
-      <SearchBox value={search} onChange={setSearch} placeholder={t('Search name, phone, product, serial, ticket number')} />
+      <FilterBar>
+        <FilterPick label={t('Show')} value={filter} onChange={(v) => { setFilter(v as Filter); setSearch('') }}
+          options={(['open', ...STAGES] as Filter[]).map((f) => ({ value: f, label: t(f === 'open' ? 'Open' : STAGE_LABEL[f]), count: f !== 'closed' && counts[f] ? counts[f] : undefined }))} />
+      </FilterBar>
       {late > 0 && <p className="banner banner-bad mt-late">{tn(late === 1 ? '%n ticket is past its %d working days.' : '%n tickets are past their %d working days.', { n: late, d: TICKET_DAYS })}</p>}
       {error && <p className="banner banner-bad mt-late" dir="ltr">{/permission/i.test(error) ? t('Your role does not allow this. Make sure the latest rules are published in Firebase.') : error}</p>}
       <div className={desktop ? 'mt-split' : ''}>

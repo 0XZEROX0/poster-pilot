@@ -200,11 +200,26 @@ section h2 { font-size: 0.8125rem; font-weight: 600; color: var(--muted); text-t
 .actions .btn-primary { flex: 1; }
 
 /* Card variations: style filter, problems, small cards */
-.filters { display: flex; gap: 8px; overflow-x: auto; padding: 2px; margin: -2px; scrollbar-width: none; }
-.filter { flex: none; min-height: 40px; padding: 0 14px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow); font-weight: 600; font-size: 0.875rem; color: var(--text-2); display: inline-flex; align-items: center; gap: 8px; }
-.filter i { font-style: normal; font-size: 0.75rem; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); }
-.filter.on { background: var(--accent); color: var(--on-accent); }
-.filter.on i { background: color-mix(in srgb, var(--on-accent) 22%, transparent); color: inherit; }
+/* Filters: the same labelled drop-downs on every page (FilterBar / FilterPick in ui.tsx).
+   Side by side on wide screens, two to a row on the phone, so no choice hides off screen. */
+.fbar { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 230px)); gap: 10px 12px; align-items: end; }
+.fbar:empty { display: none; }
+.ff { display: grid; gap: 4px; min-width: 0; }
+.ff > span { font-size: 0.72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ff select, .ff input, .sort-pick { width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--border); background-color: var(--surface); color: var(--text); font: inherit; font-weight: 600; font-size: 0.9rem; box-shadow: 0 1px 2px rgba(14, 21, 36, 0.04); transition: border-color 0.15s; }
+.ff input { font-weight: 500; }
+.ff select, .sort-pick { appearance: none; -webkit-appearance: none; cursor: pointer; padding-inline-end: 34px; text-overflow: ellipsis; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+[dir='rtl'] .ff select, [dir='rtl'] .sort-pick { background-position: 13px 50%, 18px 50%; }
+.ff select:hover:not(:disabled), .sort-pick:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.ff select:focus-visible, .ff input:focus-visible, .sort-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ff select:disabled { opacity: 0.6; cursor: default; }
+@media (max-width: 520px) { .fbar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tray .fbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Sections inside one app (HR): one row of tabs that wraps instead of hiding tabs off screen. */
+.sections { display: flex; flex-wrap: wrap; gap: 4px; background: var(--surface-2); border-radius: 14px; padding: 4px; }
+.sections button { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 0 14px; border-radius: 10px; font-weight: 600; font-size: 0.875rem; color: var(--text-2); white-space: nowrap; }
+.sections button:hover { color: var(--text); }
+.sections button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
 .card-problem { border-top: 3px solid var(--bad); }
 .problem-raw { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .card-problem .actions { flex-wrap: wrap; }
@@ -437,7 +452,6 @@ section h2 { font-size: 0.8125rem; font-weight: 600; color: var(--muted); text-t
 
 /* Review: bar and swipe deck */
 .review-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.review-bar .filters { flex: 1; min-width: 0; }
 .deck { display: flex; flex-direction: column; align-items: center; gap: 12px; overflow-x: clip; }
 .deck-stack { position: relative; width: min(100%, 420px, calc(100dvh - 400px)); min-width: 250px; }
 .deck-card { position: relative; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; will-change: transform; }
@@ -453,7 +467,6 @@ section h2 { font-size: 0.8125rem; font-weight: 600; color: var(--muted); text-t
 [dir='rtl'] .deck-actions .icon { transform: scaleX(-1); }
 .deck-hint { text-align: center; max-width: 420px; }
 .stamp-left { inset-inline-start: auto; inset-inline-end: 22px; transform: rotate(6deg); }
-.review-bar .filters { flex: 1 1 260px; }
 .deck-actions .btn { white-space: normal; line-height: 1.2; min-height: 52px; font-size: 0.875rem; text-align: center; }
 .search { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); color: var(--muted); max-width: 460px; }
 .search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; min-height: 42px; color: var(--text); }
@@ -482,8 +495,6 @@ section h2 { font-size: 0.8125rem; font-weight: 600; color: var(--muted); text-t
 .person-main { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; }
 .person-main > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person .btn { min-height: 38px; padding: 0 12px; font-size: 0.875rem; }
-.tray-filters { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; gap: 6px; }
-.tray-filters .filter { min-height: 36px; padding: 0 12px; }
 .role { border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin: 10px 0; display: grid; gap: 8px; }
 .perm { align-items: flex-start; }
 .perm span { display: grid; gap: 1px; }
@@ -515,6 +526,7 @@ section h2 { font-size: 0.8125rem; font-weight: 600; color: var(--muted); text-t
 .size .icon-btn { width: 36px; height: 36px; }
 .size .icon-btn:disabled { opacity: 0.35; }
 .tools { justify-content: flex-end; }
+.tools > .search:first-child { flex: 1 1 240px; margin-inline-end: auto; }
 .review-bar h2 { flex: 1; min-width: 0; margin: 0; }
 
 /* Selecting several cards. */
@@ -584,7 +596,6 @@ section h2 { font-size: 0.8125rem; font-weight: 600; color: var(--muted); text-t
 .offer-price { font-size: 0.875rem; }
 .offer-price b { font-size: 1.375rem; font-weight: 800; color: var(--text); letter-spacing: -0.01em; }
 .offer-price s { color: var(--muted); }
-.sort-pick { min-height: 40px; padding: 6px 10px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); max-width: 190px; }
 
 /* Prices: a compact table that is also the edit form. */
 /* Prices: categories in a column on wide screens, a sideways row on narrow ones */
@@ -1087,12 +1098,11 @@ button.stock:hover { filter: brightness(1.15); }
 
 /* Brainstorm: a week of days to plan approved posts on. Only a plan, nothing is scheduled. */
 .bs-weeks { display: flex; flex-direction: column; gap: 10px; }
+.bs-weeks .fbar { grid-template-columns: minmax(0, 340px); }
+@media (max-width: 520px) { .bs-weeks .fbar { grid-template-columns: minmax(0, 1fr); } }
 .bs-month { display: flex; align-items: center; justify-content: space-between; gap: 4px; background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); padding: 2px; }
 .bs-month b { text-align: center; }
 [dir='rtl'] .bs-month .icon { transform: scaleX(-1); }
-.bs-week-chips .filter { position: relative; font-variant-numeric: tabular-nums; }
-.bs-week-chips .filter.on { background: var(--accent); color: #fff; }
-.bs-now { width: 7px; height: 7px; padding: 0 !important; border-radius: 50%; background: var(--warn) !important; }
 .bs-note { display: flex; align-items: center; gap: 6px; margin: 0; }
 .bs-days { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 8px 10px 10px; min-width: 0; }
 .bs-days-head { display: flex; align-items: center; gap: 10px; padding: 4px 2px 8px; }
@@ -1140,10 +1150,6 @@ button.stock:hover { filter: brightness(1.15); }
   .bs-post { flex-basis: 100%; max-width: none; }
 }
 /* Activity: the log of the whole app */
-.activity .act-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
-.activity .act-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.activity .act-filters label, .activity .act-dates label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.activity .act-filters span, .activity .act-dates span { font-size: 0.8125rem; color: var(--muted); font-weight: 600; }
 .act-day { display: flex; flex-direction: column; gap: 4px; }
 .act-day-title { font-size: 0.9375rem; display: flex; align-items: baseline; gap: 8px; }
 .act-meta { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1216,7 +1222,7 @@ button.stock:hover { filter: brightness(1.15); }
 main > .mt, main > .hr { padding-inline: 0; }
 .page-maintenance .mt { padding: 0; }
 .mt-top { display: flex; align-items: center; gap: 12px; }
-.mt-top .filters { flex: 1; min-width: 0; }
+.mt-top .search { flex: 1; min-width: 0; max-width: none; }
 .mt-top > .btn { flex: none; }
 .mt .mt-late { margin: 0; }
 .mt-when { white-space: nowrap; }
@@ -1550,17 +1556,8 @@ main > .mt, main > .hr { padding-inline: 0; }
 .os-unit-head { display: none; }
 .os .form { max-width: 420px; }
 .os-tiles .tile b { font-size: 1.6rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-/* Orders > Sales: period and category drop-downs in one row. */
-.os-bar { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 240px)); gap: 10px; }
-.os-field { display: grid; gap: 4px; min-width: 0; }
-.os-field > span { font-size: 0.78rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-.os-field select, .os-field input { width: 100%; min-height: 44px; padding: 8px 36px 8px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(14, 21, 36, 0.04); }
-.os-field input { padding-inline-end: 12px; font-weight: 500; }
-.os-field select { appearance: none; -webkit-appearance: none; cursor: pointer; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
-[dir="rtl"] .os-field select { padding: 8px 12px 8px 36px; background-position: 13px 50%, 18px 50%; }
-.os-field select:focus-visible, .os-field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .os-note { margin: -4px 0 0; }
-@media (max-width: 520px) { .os-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.os-field { display: grid; gap: 4px; min-width: 0; }
 .os-range { color: var(--text); font-weight: 600; }
 /* Sales insights (SalesChart.tsx): one measure at a time, accent bars, text in the text inks. */
 .sc { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 12px 14px; min-width: 0; }
@@ -1633,11 +1630,6 @@ main > .mt, main > .hr { padding-inline: 0; }
 .os-fix-foot .bad { color: var(--bad); }
 
 /* Orders: search with the sort beside it (wraps under it on a phone). */
-.or-searchrow { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
-.or-searchrow > :first-child { flex: 1 1 260px; min-width: 0; }
-@media (max-width: 600px) { .or-sort { width: 100%; } .or-sort select { flex: 1; } }
-.or-sort { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
-.or-sort select { min-height: 44px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
 
 /* Planner: "New post" (text, photo or video) */
 .planner-new { display: flex; justify-content: flex-end; }
@@ -1957,3 +1949,4 @@ button.hr-person:hover { background: var(--surface-2); }
 .shop-help { margin-top: 14px; }
 .shop-help summary { cursor: pointer; font-weight: 600; font-size: 0.875rem; }
 @media (max-width: 759px) { .shop-row { grid-template-columns: minmax(0, 1fr); } .shop-state { align-items: flex-start; text-align: start; flex-direction: row; flex-wrap: wrap; gap: 6px; } }
+@media (max-width: 520px) { .tools { justify-content: flex-start; } .tools > .search:first-child { flex-basis: 100%; max-width: none; } }
