@@ -132,11 +132,19 @@ export function OrdersView() {
     if (extra && !byId.has(extra.id)) byId.set(extra.id, extra)
     return [...byId.values()]
   }, [open, closed, extra, placed, days?.from, days?.to]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Status numbers follow the Pickup or delivery choice, so each one counts what picking it would list.
   const counts = useMemo(() => {
     const c: Record<string, number> = { open: 0 }
-    for (const x of open ?? []) { c[x.status] = (c[x.status] ?? 0) + 1; if (!x.closed) c.open++ }
+    for (const x of open ?? []) { if (how && x.delivery !== how) continue; c[x.status] = (c[x.status] ?? 0) + 1; if (!x.closed) c.open++ }
     return c
-  }, [open])
+  }, [open, how])
+  const byStatus = useMemo(() => (days && placed ? periodSummary(how ? all.filter((x) => x.delivery === how) : all) : null), [all, days, placed, how])
+  /** Pickup and delivery numbers follow the Status choice (no number until the orders it needs are loaded). */
+  const howCount = (h: '' | 'pickup' | 'delivery') => {
+    if (!days && (filter === 'all' || filter === 'completed' || filter === 'cancelled') && !closed) return undefined
+    if (days && !placed) return undefined
+    return all.filter((x) => (!h || x.delivery === h) && (filter === 'all' || (filter === 'open' ? !x.closed : groupOf(x.status) === filter))).length
+  }
   /** Totals for the picked days (every status), shown above the list. */
   const summary = useMemo(() => (days && placed ? periodSummary(all) : null), [all, days, placed])
   const today2 = (open ?? []).filter((x) => x.date === today).length
@@ -205,12 +213,12 @@ export function OrdersView() {
         <FilterPick label={t('Status')} value={filter} onChange={(v) => { setFilter(v as Filter); setSearch('') }}
           options={FILTERS.map((f) => {
             // With days picked, every status shows how many of those days' orders it has.
-            const n = days ? (summary ? (f === 'all' ? summary.all.n : f === 'open' ? summary.new.n + summary.confirmed.n : summary[f].n) : 0)
+            const n = days ? (byStatus ? (f === 'all' ? byStatus.all.n : f === 'open' ? byStatus.new.n + byStatus.confirmed.n : byStatus[f].n) : 0)
               : (f === 'open' || f === 'new' || f === 'confirmed') ? counts[f] : 0
             return { value: f, label: t(FILTER_LABEL[f]), count: n || undefined }
           })} />
         <FilterPick label={t('Pickup or delivery')} value={how} onChange={(v) => setHow(v as '' | 'pickup' | 'delivery')}
-          options={[{ value: '', label: t('Both') }, { value: 'pickup', label: t('Store pickup') }, { value: 'delivery', label: t('Home delivery') }]} />
+          options={[{ value: '', label: t('Both'), count: howCount('') }, { value: 'pickup', label: t('Store pickup'), count: howCount('pickup') }, { value: 'delivery', label: t('Home delivery'), count: howCount('delivery') }]} />
         <FilterPick label={t('Sort')} value={sort} onChange={(v) => setSort(v as Sort)}
           options={[{ value: 'newest', label: t('Newest first') }, { value: 'due', label: t('Pickup / delivery day') }]} />
         {period === 'custom' && (

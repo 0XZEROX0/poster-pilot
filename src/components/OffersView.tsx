@@ -220,13 +220,14 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
   const sorted = want !== null && order === 'list'
     ? found.slice().sort((a, b) => Math.abs(toNumber(priceOf(a)) - want) - Math.abs(toNumber(priceOf(b)) - want))
     : sortOffers(found, order)
-  const lists: Record<Exclude<Show, ''>, Post[]> = {
-    offers: sorted.filter((p) => stageOf(p) === 'offer' && offerOf(p) === 'waiting'),
-    designs: sorted.filter((p) => designsAll.includes(p)),
-    back: sorted.filter((p) => stageOf(p) === 'offer' && offerOf(p) === 'rejected'),
-    later: sorted.filter((p) => laterAll.includes(p)),
-    skipped: sorted.filter((p) => skippedAll.includes(p)),
+  const inGroup: Record<Exclude<Show, ''>, (p: Post) => boolean> = {
+    offers: (p) => stageOf(p) === 'offer' && offerOf(p) === 'waiting',
+    designs: (p) => designsAll.includes(p),
+    back: (p) => stageOf(p) === 'offer' && offerOf(p) === 'rejected',
+    later: (p) => laterAll.includes(p),
+    skipped: (p) => skippedAll.includes(p),
   }
+  const lists = Object.fromEntries(Object.entries(inGroup).map(([k, f]) => [k, sorted.filter(f)])) as Record<Exclude<Show, ''>, Post[]>
   const totals: Record<Exclude<Show, ''>, number> = {
     offers: pending.filter((p) => offerOf(p) === 'waiting').length, designs: designsAll.length,
     back: pending.filter((p) => offerOf(p) === 'rejected').length, later: laterAll.length, skipped: skippedAll.length,
@@ -235,6 +236,8 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
   const active: Show = show && totals[show] ? show : ''
   const listed = active ? lists[active] : sorted.filter((p) => !skippedAll.includes(p))
   const swipe = active === 'designs' && mode === 'swipe'
+  // Category numbers follow the Show choice and the search, so they count what picking them would list.
+  const forCategory = all.filter((p) => matchesOffer(p, query) && (active ? inGroup[active](p) : !skippedAll.includes(p)))
   const bulk = useBulk(swipe ? [] : listed.map((p) => p.id))
   if (!all.length) return <Empty icon="offer" text={t('Nothing is waiting. A new offer shows up here with its design until it is approved.')} />
   const post = (id: string) => listed.find((p) => p.id === id)
@@ -288,9 +291,9 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
       <FilterBar>
         {chips.length > 1 && (
           <FilterPick label={t('Show')} value={active || ''} onChange={(v) => setShow(v as Show)}
-            options={[{ value: '', label: t('All'), count: all.length - skippedAll.length }, ...chips.map((x) => ({ value: x.id, label: t(x.label), count: totals[x.id] }))]} />
+            options={[{ value: '', label: t('All'), count: sorted.filter((p) => !skippedAll.includes(p)).length }, ...chips.map((x) => ({ value: x.id, label: t(x.label), count: lists[x.id].length }))]} />
         )}
-        <CategoryPick posts={all} value={category} onChange={setCategory} />
+        <CategoryPick posts={forCategory} from={all} value={category} onChange={setCategory} />
         <FilterPick label={t('Sort')} value={order} onChange={(v) => setOrder(v as Order)} options={ORDERS.map((o) => ({ value: o.id, label: t(o.label) }))} />
       </FilterBar>
       {(!active || active === 'offers') && <MissingPrices data={{ ...data, posts: pending }} onOpen={onOpen} open />}

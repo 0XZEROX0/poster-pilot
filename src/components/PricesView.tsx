@@ -73,9 +73,23 @@ export function PricesView() {
     for (const c of current ? [current] : cats) for (const item of c.items) if ((hidden || !item.hidden) && (!stock || (stock === 'out') === Boolean(item.out)) && webOk(item, webF) && matches(item, search)) out.push({ cat: c, item })
     return out
   }, [cats, current, search, hidden, stock, webF])
-  const toCheck = useMemo(() => cats.reduce((n, c) => n + c.items.filter((i) => i.web && (!i.web.ok || webNeedsOption(i))).length, 0), [cats])
-  const cheaperCount = useMemo(() => (canMkt ? cats.reduce((n, c) => n + c.items.filter((i) => !i.hidden && isCheaperElsewhere(i)).length, 0) : 0), [cats, canMkt])
-  const nameDiffs = useMemo(() => cats.reduce((n, c) => n + c.items.filter((i) => i.web?.ok && webNameDiff(i)).length, 0), [cats])
+  // The numbers beside every filter choice count what the other filters leave: with In stock picked,
+  // each category counts only its in-stock products, and so on for every filter.
+  const counts = useMemo(() => {
+    type Skip = 'cat' | 'stock' | 'web' | 'hidden'
+    const keep = (c: PriceCategory, i: PriceItem, skip: Skip) => (skip === 'cat' || !current || c.id === current.id)
+      && (skip === 'hidden' || hidden || !i.hidden) && (skip === 'stock' || !stock || (stock === 'out') === Boolean(i.out))
+      && (skip === 'web' || webOk(i, webF)) && matches(i, search)
+    const n = (skip: Skip, test: (i: PriceItem, c: PriceCategory) => boolean) => cats.reduce((sum, c) => sum + c.items.filter((i) => keep(c, i, skip) && test(i, c)).length, 0)
+    const byCat = new Map(cats.map((c) => [c.id, c.items.filter((i) => keep(c, i, 'cat')).length]))
+    return {
+      byCat,
+      total: [...byCat.values()].reduce((a, b) => a + b, 0),
+      stock: { '': n('stock', () => true), in: n('stock', (i) => !i.out), out: n('stock', (i) => Boolean(i.out)) },
+      web: Object.fromEntries((['', 'check', 'names', 'linked', 'none', 'cheaper'] as WebFilter[]).map((f) => [f, n('web', (i) => webOk(i, f))])) as Record<WebFilter, number>,
+      hidden: n('hidden', (i) => Boolean(i.hidden)),
+    }
+  }, [cats, current, search, hidden, stock, webF])
 
   if (!loaded) return <div className="splash">{t('Loading…')}</div>
   if (error) return <p className="banner banner-bad" dir="ltr">{error}</p>
@@ -97,8 +111,8 @@ export function PricesView() {
     const groupHead = item.group && (catHead || item.group !== prev?.item.group) ? item.group : ''
     return { catHead, groupHead }
   })
-  const hiddenCount = (current ? [current] : cats).reduce((n, c) => n + c.items.filter((i) => i.hidden).length, 0)
-  const total = cats.reduce((n, c) => n + c.items.length, 0)
+  const hiddenCount = counts.hidden
+  const total = counts.total
   return (
     <div className="view prices">
       <div className="prices-layout">
@@ -106,7 +120,7 @@ export function PricesView() {
         {wide && <nav className="cat-rail" aria-label={t('Category')}>
           <button className={cat === '' ? 'cat on' : 'cat'} aria-pressed={cat === ''} onClick={() => setCat('')}><span>{t('All')}</span><i>{total}</i></button>
           {cats.map((c) => (
-            <button key={c.id} className={cat === c.id ? 'cat on' : 'cat'} aria-pressed={cat === c.id} onClick={() => setCat(c.id)}><span>{c.name}</span><i>{c.items.length}</i></button>
+            <button key={c.id} className={cat === c.id ? 'cat on' : 'cat'} aria-pressed={cat === c.id} onClick={() => setCat(c.id)}><span>{c.name}</span><i>{counts.byCat.get(c.id) ?? 0}</i></button>
           ))}
         </nav>}
         <div className="prices-main">
@@ -125,17 +139,17 @@ export function PricesView() {
             {canEdit && <button className="btn btn-primary" onClick={() => setOpen({ cat: current?.id ?? cats[0].id, item: null })}><Icon name="plus" size={18} />{t('Product')}</button>}
           </div>
           <FilterBar>
-            {!wide && <FilterPick label={t('Category')} value={cat} onChange={setCat} options={[{ value: '', label: t('All categories'), count: total }, ...cats.map((c) => ({ value: c.id, label: c.name, count: c.items.length }))]} />}
+            {!wide && <FilterPick label={t('Category')} value={cat} onChange={setCat} options={[{ value: '', label: t('All categories'), count: total }, ...cats.map((c) => ({ value: c.id, label: c.name, count: counts.byCat.get(c.id) ?? 0 }))]} />}
             <FilterPick label={t('Stock')} value={stock} onChange={(v) => setStock(v as typeof stock)}
-              options={[{ value: '', label: t('All stock') }, { value: 'in', label: t('In stock') }, { value: 'out', label: t('Out of stock') }]} />
+              options={[{ value: '', label: t('All stock'), count: counts.stock[''] }, { value: 'in', label: t('In stock'), count: counts.stock.in }, { value: 'out', label: t('Out of stock'), count: counts.stock.out }]} />
             <FilterPick label={t('Website')} value={webF} onChange={(v) => setWebF(v as typeof webF)}
               options={[
-                { value: '', label: t('All') },
-                { value: 'check', label: t('Website link to check'), count: toCheck || undefined },
-                { value: 'names', label: t('Name differs on the website'), count: nameDiffs || undefined },
-                { value: 'linked', label: t('On the website') },
-                { value: 'none', label: t('Not on the website') },
-                ...(canMkt ? [{ value: 'cheaper', label: t('Cheaper at a competitor'), count: cheaperCount || undefined }] : []),
+                { value: '', label: t('All'), count: counts.web[''] },
+                { value: 'check', label: t('Website link to check'), count: counts.web.check },
+                { value: 'names', label: t('Name differs on the website'), count: counts.web.names },
+                { value: 'linked', label: t('On the website'), count: counts.web.linked },
+                { value: 'none', label: t('Not on the website'), count: counts.web.none },
+                ...(canMkt ? [{ value: 'cheaper', label: t('Cheaper at a competitor'), count: counts.web.cheaper }] : []),
               ]} />
           </FilterBar>
           {hiddenCount > 0 && (
