@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { useKept } from '../data/kept'
 import { nameOf, useProfiles } from '../data/profiles'
 import { createPortal } from 'react-dom'
 import { builderOpen, chosen, complete, DRAFT_KEY, edits, emptyLine, fresh, grants, live, shape, type Grant, LIVE_IDLE_MS, misfit, newBuild, pick, quoteLabel, quotes, type LiveBuild, SHOP, slotOf, SLOTS, START_SLOTS, totals, type Build, type Line, type SavedQuote } from '../data/builder'
@@ -47,7 +48,7 @@ export function BuilderView() {
   const [sure, setSure] = useState(false)
   const [watching, setWatching] = useState(false)
   // The search over every part in the price list, at the top of the Builder.
-  const [find, setFind] = useState('')
+  const [find, setFind] = useKept('builder.find', '')
   const lastShared = useRef('')
   // An extra discount someone gave on this quote from Live quotes. It counts until the quote is saved or cleared.
   const [grant, setGrant] = useState<Grant | null>(null)
@@ -616,8 +617,8 @@ export function PickSheet({ cats, line, others, onPick, onClear, onClose }: { ca
 function SavedSheet({ onOpen, onClose }: { onOpen: (q: SavedQuote) => void; onClose: () => void }) {
   const [list, setList] = useState<SavedQuote[] | null>(null)
   const [max, setMax] = useState(30)
-  const [search, setSearch] = useState('')
-  const [person, setPerson] = useState('')
+  const [search, setSearch] = useKept('builder.quotes.search', '')
+  const [person, setPerson] = useKept('builder.quotes.person', '')
   const everyone = allowed('quotes.all')
   const mine = (q: SavedQuote) => q.by === myId() || q.by === 'demo-you'
   useEffect(() => {

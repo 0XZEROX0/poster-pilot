@@ -23,8 +23,8 @@ const HIDDEN = '••••'
 export function OrderStats({ onOpen }: { onOpen: (o: Order) => void }) {
   const today = cairoNow().date
   const [period, setPeriod] = useKept<Period>('sales.period', 'month')
-  const [from, setFrom] = useState(today)
-  const [to, setTo] = useState(today)
+  const [from, setFrom] = useKept('sales.from', today, (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v))
+  const [to, setTo] = useKept('sales.to', today, (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v))
   const days = periodDays(period, today, from, to)
   const [list, setList] = useState<Order[] | null>(null)
   const [error, setError] = useState('')
@@ -294,11 +294,11 @@ const cleanNum = (v: string) => { const n = Number(v.replace(/[^\d.]/g, '')); re
  */
 function CostFix({ lines, kit }: { lines: OrderLine[]; kit: Kit }) {
   const { onSaved } = kit
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useKept('sales.fix.all', false)
   const [max, setMax] = useState(PAGE)
   const [sure, setSure] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [find, setFind] = useState('')
+  const [find, setFind] = useKept('sales.fix.find', '')
   const hit = (l: OrderLine) => !find.trim() || matchesOrder(l.o, find) || l.o.items.some((x) => plainName(x.name).includes(plainName(find)))
   const missing = lines.filter((l) => l.missing > 0 && hit(l))
   const pool = all ? lines.filter(hit) : missing
