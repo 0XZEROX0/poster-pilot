@@ -11,7 +11,8 @@ import {
 import { locale, t, tn } from '../i18n'
 import { Sheet } from './Sheet'
 import { useDesktop } from './useDesktop'
-import { LeaveBoard, StaffFiles, useLeaves } from './HrRecords'
+import { Balances, LeaveBoard, StaffFiles, useLeaves } from './HrRecords'
+import { balanceOf, leaveRules, DEFAULT_RULES, type LeaveRules } from '../data/leave'
 import { LeaveWhy, locate, locateError, punchNow, type PunchResult } from './HrClock'
 import { Avatar, Empty, Icon, showToast } from './ui'
 
@@ -38,9 +39,12 @@ export function HrView() {
   const canFix = manager || allowed('hr.fix')
   // 'Attendance device': which employee each person on the face/fingerprint machine is, and whether it syncs.
   const canDevice = manager || allowed('hr.device') || allowed('hr.staff')
-  const sections: Section[] = [...(clocks ? ['me' as const] : []), ...(manager ? ['today', 'leave', 'shifts', 'report', 'files', 'setup'] as const : [...(canFix ? ['today', 'report'] as const : []), ...(clocks ? ['leave' as const] : [])]), ...(canDevice ? ['device' as const] : [])]
-  const [section, setSection] = useKept<Section>('hr.section', canFix ? 'today' : clocks ? 'me' : 'device', (v) => sections.includes(v as Section))
+  // 'Leave balances and rules': yearly days of each kind, notice, when the leave year starts.
+  const canRules = allowed('hr.leave')
+  const sections: Section[] = [...(clocks ? ['me' as const] : []), ...(manager ? ['today', 'leave', 'shifts', 'report', 'files', 'setup'] as const : [...(canFix ? ['today', 'report'] as const : []), ...(clocks || canRules ? ['leave' as const] : [])]), ...(canDevice ? ['device' as const] : [])]
+  const [section, setSection] = useKept<Section>('hr.section', canFix ? 'today' : clocks ? 'me' : canRules ? 'leave' : 'device', (v) => sections.includes(v as Section))
   const [settings, setSettings] = useState<HrSettings | null>(null)
+  const [rules, setRules] = useState<LeaveRules | null>(null)
   const [shifts, setShifts] = useState<Shifts | null>(null)
   const [people, setPeople] = useState<{ uid: string; name: string }[]>([])
   const [error, setError] = useState('')
@@ -52,6 +56,8 @@ export function HrView() {
   const reload = () => {
     hr.loadSettings().then(setSettings, (e) => { setSettings(DEFAULT_SETTINGS); setError(String(e)) })
     hr.loadShifts().then(setShifts, (e) => { setShifts({}); setError(String(e)) })
+    // Older rules (before leave balances) refuse hr/leave: the shop's default numbers are used until they are published.
+    leaveRules.load().then(setRules, () => setRules(DEFAULT_RULES))
   }
   useEffect(reload, [])
   useEffect(() => { if (canFix || canDevice) hr.loadPeople().then(setPeople, () => setPeople([])) }, [canFix, canDevice])
@@ -67,9 +73,9 @@ export function HrView() {
 
   const pending = all && settings && shifts && watchMonth === thisMonth ? leaveRequests(all, shifts, settings.grace).length : 0
   // Days-off requests: HR watches this year's (a handful of documents, for the badge); others only their own, on the Days off page.
-  const leaves = useLeaves(manager, section === 'leave')
+  const leaves = useLeaves(manager, section === 'leave' || section === 'me', rules?.yearStart ?? null)
   const waitingLeaves = (leaves.all ?? []).filter((l) => l.state === 'pending').length
-  if (!settings || !shifts) return <div className="hr"><p className="muted">{t('Loading…')}</p></div>
+  if (!settings || !shifts || !rules) return <div className="hr"><p className="muted">{t('Loading…')}</p></div>
   return (
     <div className="hr">
       {sections.length > 1 && (
@@ -78,19 +84,19 @@ export function HrView() {
         </div>
       )}
       {(error || leaves.error) && <p className="banner banner-bad hr-banner" dir="ltr">{/permission/i.test(error || leaves.error) ? t('Your role does not allow this. Make sure the latest rules are published in Firebase.') : error || leaves.error}</p>}
-      {section === 'me' && <MyAttendance settings={settings} person={shifts[myUid()]} mine={mine} />}
+      {section === 'me' && <MyAttendance settings={settings} person={shifts[myUid()]} mine={mine} leave={leaves.mine ? balanceOf(leaves.mine, myUid(), rules, cairoNow().date) : null} onLeave={() => setSection('leave')} />}
       {section === 'today' && <TodayBoard settings={settings} shifts={shifts} months={all} people={people} manager={manager} />}
       {section === 'shifts' && <ShiftsBoard shifts={shifts} people={people} onSaved={(changed) => setShifts({ ...shifts, ...changed })} />}
       {section === 'report' && <Report settings={settings} shifts={shifts} months={all} month={month} setMonth={setMonth} people={people} manager={manager} />}
-      {section === 'leave' && <LeaveBoard manager={manager} canAsk={clocks} all={leaves.all} mine={leaves.mine} shifts={shifts} onShiftsSaved={(changed) => setShifts({ ...shifts, ...changed })} />}
-      {section === 'files' && <StaffFiles people={peopleOf(shifts, null, people)} all={leaves.all} shifts={shifts} grace={settings.grace} />}
+      {section === 'leave' && <LeaveBoard manager={manager} canAsk={clocks} canRules={canRules} all={leaves.all} mine={leaves.mine} shifts={shifts} rules={rules} onRules={setRules} people={peopleOf(shifts, null, people)} onShiftsSaved={(changed) => setShifts({ ...shifts, ...changed })} />}
+      {section === 'files' && <StaffFiles people={peopleOf(shifts, null, people)} all={leaves.all} shifts={shifts} grace={settings.grace} rules={rules} />}
       {section === 'setup' && <Setup settings={settings} onSaved={setSettings} />}
       {section === 'device' && <DeviceBoard people={[...peopleOf(shifts, null), ...people.filter((p) => !shifts[p.uid])]} onStaff={(uid, name) => setShifts({ ...shifts, [uid]: { name, plans: [], dates: {}, noAccount: true } })} />}
     </div>
   )
 }
 
-function MyAttendance({ settings, person, mine }: { settings: HrSettings; person?: Person; mine?: Month }) {
+function MyAttendance({ settings, person, mine, leave, onLeave }: { settings: HrSettings; person?: Person; mine?: Month; leave: ReturnType<typeof balanceOf> | null; onLeave: () => void }) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 20_000); return () => clearInterval(id) }, [])
   const today = cairoNow(new Date(now)).date
@@ -141,6 +147,12 @@ function MyAttendance({ settings, person, mine }: { settings: HrSettings; person
           <p className="hint" dir="auto">{[windowText(settings.inFrom, settings.inTo) && `${t('Clock in')} ${windowText(settings.inFrom, settings.inTo)}`, windowText(settings.outFrom, settings.outTo) && `${t('Clock out')} ${windowText(settings.outFrom, settings.outTo)}`].filter(Boolean).join(' · ')}</p>
         )}
       </section>
+      {leave && (
+        <section className="hr-off-box">
+          <div className="hr-bar"><h3>{t('My leave balance')}</h3><button className="btn btn-small btn-ghost" onClick={onLeave}>{t('Ask for days off')}</button></div>
+          <Balances bal={leave} compact />
+        </section>
+      )}
       <TotalsTiles totals={month.totals} />
       <MonthDays days={month.days} />
       {mine && mine.pens.length > 0 && <Penalties list={mine.pens} />}

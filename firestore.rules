@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'hr.device', 'hr.staff'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'hr.device', 'hr.staff', 'hr.leave'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -325,6 +325,7 @@ service cloud.firestore {
           || (d.app == 'hr' && d.act == 'hr.fixed' && can('hr.fix'))
           || (d.app == 'hr' && d.act == 'hr.device' && canAny(['hr', 'hr.device']))
           || (d.app == 'hr' && d.act == 'hr.staff' && canAny(['hr', 'hr.staff']))
+          || (d.app == 'hr' && d.act == 'hr.leave_rules' && can('hr.leave'))
           || (d.app == 'hr' && d.act in ['hr.settings', 'hr.shifts', 'hr.fixed', 'hr.penalty', 'hr.penalty_removed', 'hr.file', 'hr.note', 'hr.leave_ok', 'hr.leave_no', 'hr.review'] && can('hr')));
     }
     match /activity/{id} {
@@ -659,6 +660,17 @@ service cloud.firestore {
       return id is string && id.matches('staff_[a-z0-9]{6,20}') && p.keys().hasOnly(['name', 'plans', 'dates', 'noAccount'])
         && p.name is string && p.name.size() > 0 && p.name.size() <= 200 && p.noAccount == true;
     }
+    function bankOk(v) {
+      return v is int && v >= 0 && v <= 365;
+    }
+    function leaveRulesOk(d) {
+      return d.keys().hasOnly(['annual', 'casual', 'sick', 'casualNotice', 'annualNotice', 'yearStart', 'people'])
+        && bankOk(d.annual) && bankOk(d.casual) && bankOk(d.sick)
+        && d.casualNotice is int && d.casualNotice >= 0 && d.casualNotice <= 60
+        && d.annualNotice is int && d.annualNotice >= 0 && d.annualNotice <= 60
+        && d.yearStart is string && d.yearStart.matches('(0[1-9]|1[0-2])-(0[1-9]|1[0-9]|2[0-8])')
+        && d.people is map && d.people.size() <= 300;
+    }
     function canClock() {
       let role = myRole();
       return isMember() && ('hr.clock' in permsOf(role) || 'hr' in permsOf(role));
@@ -669,7 +681,10 @@ service cloud.firestore {
         && d.get('outFrom', '').matches('([0-9]{2}:[0-9]{2})?') && d.get('outTo', '').matches('([0-9]{2}:[0-9]{2})?');
     }
     match /hr/{id} {
-      allow read: if canClock() || canAny(['hr', 'hr.fix', 'hr.device']);
+      allow read: if canClock() || canAny(['hr', 'hr.fix', 'hr.device', 'hr.leave']);
+      // hr/leave: yearly annual/casual/sick days, notice for casual and annual, when the leave year starts, and
+      // anyone's own numbers. Only 'Leave balances and rules' changes it.
+      allow create, update: if id == 'leave' && can('hr.leave') && leaveRulesOk(request.resource.data);
       // hr/device: the attendance machine's users, sync status (both written by n8n) and which employee each one is (`map`,
       // set in the app by 'Attendance device' or 'Manage HR'). The app changes only `map`.
       allow create, update: if id == 'device' && canAny(['hr', 'hr.device'])
@@ -781,30 +796,56 @@ service cloud.firestore {
         && request.resource.data.get('notes', []) is list && request.resource.data.get('notes', []).size() <= 200;
       allow delete: if isOwner();
     }
-    // Leave requests: leaves/{id} { uid, name, from, to, kind, why, state, at, byName, decidedAt, answer }.
+    // Leave requests: leaves/{id} { uid, name, from, to, kind, days, why, state, at, byName, decidedAt, answer }.
     // A person who clocks in asks for days off for themselves (pending) and can cancel while it waits.
-    // 'Manage HR' sees everyone's and accepts or declines (or cancels an accepted one). Nobody sets it back to waiting.
+    // 'Manage HR' sees everyone's and accepts or declines (or cancels an accepted one), and may count it as
+    // another kind when accepting. Nobody sets it back to waiting.
+    // Notice (hr/leave, set by 'Leave balances and rules'): casual and unpaid need casualNotice days, annual needs
+    // annualNotice days, sick needs none and can cover the last 7 days. Balances are checked in the app.
     function dateOk(v) {
       return v is string && v.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
+    }
+    // Midnight UTC of a date; Cairo's midnight is 2 (winter) or 3 (summer) hours before it.
+    function dateAt(v) {
+      return timestamp.date(int(v[0:4]), int(v[5:7]), int(v[8:10]));
+    }
+    function leaveRule(key, def) {
+      let path = /databases/$(database)/documents/hr/leave;
+      return exists(path) ? get(path).data.get(key, def) : def;
+    }
+    // The request is sent before Cairo's day `notice` days ahead of its first day starts (a request today for
+    // tomorrow is 1 day of notice). Taken against UTC+2, so summer time gives an hour more at most.
+    function noticeOk(kind, from) {
+      return kind == 'sick'
+        ? request.time < dateAt(from) + duration.value(8 * 24 - 2, 'h')
+        : request.time < dateAt(from) - duration.value(2, 'h') - duration.value((kind == 'annual' ? leaveRule('annualNotice', 7) : leaveRule('casualNotice', 1)) * 24 - 24, 'h');
+    }
+    function leaveDaysOk(d) {
+      return d.days is int && d.days >= 0 && d.days <= 60
+        && d.days <= (dateAt(d.to) - dateAt(d.from)).seconds() / 86400 + 1;
     }
     match /leaves/{id} {
       allow read: if can('hr') || (canClock() && resource.data.uid == request.auth.uid);
       allow create: if canClock()
-        && request.resource.data.keys().hasOnly(['uid', 'name', 'from', 'to', 'kind', 'why', 'state', 'at'])
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'from', 'to', 'kind', 'days', 'why', 'state', 'at'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.state == 'pending'
         && request.resource.data.name is string && request.resource.data.name.size() <= 200
         && dateOk(request.resource.data.from) && dateOk(request.resource.data.to)
         && request.resource.data.from <= request.resource.data.to
-        && request.resource.data.kind in ['annual', 'sick', 'unpaid', 'other']
+        && request.resource.data.kind in ['casual', 'annual', 'sick', 'unpaid']
+        && leaveDaysOk(request.resource.data)
+        && noticeOk(request.resource.data.kind, request.resource.data.from)
         && request.resource.data.why is string && request.resource.data.why.size() <= 500
         && request.resource.data.at is number;
       allow update: if (canClock() && resource.data.uid == request.auth.uid && resource.data.state == 'pending'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state'])
           && request.resource.data.state == 'cancelled')
         || (can('hr')
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'byName', 'decidedAt', 'answer'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'byName', 'decidedAt', 'answer', 'kind', 'days'])
           && request.resource.data.state in ['ok', 'no', 'cancelled']
+          && request.resource.data.kind in ['casual', 'annual', 'sick', 'unpaid', 'other']
+          && (!('days' in request.resource.data) || leaveDaysOk(request.resource.data))
           && request.resource.data.get('answer', '') is string && request.resource.data.get('answer', '').size() <= 500);
       allow delete: if isOwner();
     }
