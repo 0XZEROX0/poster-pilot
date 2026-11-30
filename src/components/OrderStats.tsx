@@ -37,14 +37,19 @@ export function OrderStats({ onOpen }: { onOpen: (o: Order) => void }) {
     return (o: Order) => orderCategory(o, web, names)
   }, [cats])
   const [category, setCategory] = useKept('sales.category', '')
+  // Store pickup or home delivery, the same filter as on the orders list.
+  const [how, setHow] = useKept<'' | 'pickup' | 'delivery'>('sales.delivery', '')
+  const byHow = useMemo(() => (list && how ? list.filter((o) => o.delivery === how) : list), [list, how])
+  // Each filter's numbers follow the other filter.
   const counts = useMemo(() => {
     const m = new Map<string, number>()
-    for (const o of list ?? []) m.set(catOf(o), (m.get(catOf(o)) ?? 0) + 1)
+    for (const o of byHow ?? []) m.set(catOf(o), (m.get(catOf(o)) ?? 0) + 1)
     return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  }, [list, catOf])
+  }, [byHow, catOf])
   // A category with no orders in this period falls back to all of them.
   const active = counts.some(([c]) => c === category) ? category : ''
-  const shown = useMemo(() => (list && active ? list.filter((o) => catOf(o) === active) : list), [list, active, catOf])
+  const shown = useMemo(() => (byHow && active ? byHow.filter((o) => catOf(o) === active) : byHow), [byHow, active, catOf])
+  const howCount = (h: '' | 'pickup' | 'delivery') => (list ?? []).filter((o) => (!h || o.delivery === h) && (!active || catOf(o) === active)).length
 
   useEffect(() => {
     let live = true
@@ -60,7 +65,9 @@ export function OrderStats({ onOpen }: { onOpen: (o: Order) => void }) {
       <FilterBar>
         <FilterPick label={t('Period')} value={period} onChange={(v) => setPeriod(v as Period)} options={PERIODS.map((p) => ({ value: p, label: t(PERIOD_LABEL[p]) }))} />
         <FilterPick label={t('Category')} value={active} onChange={setCategory} disabled={!counts.length}
-          options={[{ value: '', label: t('All categories'), count: list?.length ?? 0 }, ...counts.map(([c, n]) => ({ value: c, label: t(c), count: n }))]} />
+          options={[{ value: '', label: t('All categories'), count: byHow?.length ?? 0 }, ...counts.map(([c, n]) => ({ value: c, label: t(c), count: n }))]} />
+        <FilterPick label={t('Pickup or delivery')} value={how} onChange={(v) => setHow(v as '' | 'pickup' | 'delivery')}
+          options={[{ value: '', label: t('Both'), count: howCount('') }, { value: 'pickup', label: t('Store pickup'), count: howCount('pickup') }, { value: 'delivery', label: t('Home delivery'), count: howCount('delivery') }]} />
         {period === 'custom' && (
           <>
             <FilterDate label={t('From')} value={from} max={today} onChange={setFrom} />
