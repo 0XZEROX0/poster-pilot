@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
+import { useKept } from '../data/kept'
 import { checkHealth, HEALTH_URL, overall, spanLabel, useHealth, type HealthReport, type HealthState, type Level } from '../data/health'
 import { locale, t, tn, useLang } from '../i18n'
 import { Icon } from './ui'
@@ -173,9 +174,9 @@ function Events({ h }: { h: HealthState }) {
 export function HealthView() {
   useLang()
   const h = useHealth()
-  const [range, setRange] = useState<'24h' | '7d'>(h.report?.range ?? '24h')
-  // Fresh numbers when the page opens (the app-wide check may be a few minutes old).
-  useEffect(() => { if (Date.now() - h.checkedAt > 30_000) void checkHealth() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const [range, setRange] = useKept<'24h' | '7d'>('health.range', h.report?.range ?? '24h', (v) => v === '24h' || v === '7d')
+  // Fresh numbers when the page opens (the app-wide check may be a few minutes old), for the range picked last time.
+  useEffect(() => { if (Date.now() - h.checkedAt > 30_000 || (h.report && h.report.range !== range)) void checkHealth(range) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (x: '24h' | '7d') => { setRange(x); void checkHealth(x) }
   if (!HEALTH_URL && !h.report) return <p className="hint hl-empty">{t('This copy of the app has no engine address, so it cannot check the system.')}</p>
   const tiles = tilesFor(h)

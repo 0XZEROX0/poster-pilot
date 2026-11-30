@@ -37,8 +37,8 @@ type Drag = { id: string; x: number; y: number; over: string | null }
  */
 export function BrainstormView({ data, onOpen }: { data: Data; onOpen: (id: string) => void }) {
   const today = cairoNow().date
-  const [week, setWeek] = useState(() => weekStart(today))
-  const [month, setMonth] = useState(today.slice(0, 7))
+  const [week, setWeek] = useKept('brainstorm.week', weekStart(today), (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v))
+  const [month, setMonth] = useKept('brainstorm.month', today.slice(0, 7), (v) => typeof v === 'string' && /^\d{4}-\d{2}$/.test(v))
   const [plan, setPlan] = useState<WeekPlan>({})
   const [loaded, setLoaded] = useState('')
   const [picked, setPicked] = useState<string | null>(null)
@@ -49,7 +49,7 @@ export function BrainstormView({ data, onOpen }: { data: Data; onOpen: (id: stri
   const [clearing, setClearing] = useState(false)
   const justDragged = useRef(false)
   const desktop = useDesktop()
-  const [filters, setFilters] = useState(false)
+  const [filters, setFilters] = useKept('brainstorm.filtersOpen', false)
 
   useEffect(() => {
     return plans.watch(week, (info) => { setPlan(info.plan); setLoaded(week) })

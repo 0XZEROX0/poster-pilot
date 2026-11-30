@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useKept } from '../data/kept'
 import { createPortal } from 'react-dom'
 import { track } from '../data/activity'
 import { addDays, cairoNow } from '../data/logic'
@@ -46,13 +47,13 @@ export function HrView() {
   // 'Fix clock-ins and clock-outs' without Manage HR: Today and Report, to add or correct someone's times.
   const canFix = manager || allowed('hr.fix')
   const sections: Section[] = [...(clocks ? ['me' as const] : []), ...(manager ? ['today', 'leave', 'shifts', 'report', 'files', 'setup'] as const : [...(canFix ? ['today', 'report'] as const : []), ...(clocks ? ['leave' as const] : [])])]
-  const [section, setSection] = useState<Section>(canFix ? 'today' : 'me')
+  const [section, setSection] = useKept<Section>('hr.section', canFix ? 'today' : 'me', (v) => sections.includes(v as Section))
   const [settings, setSettings] = useState<HrSettings | null>(null)
   const [shifts, setShifts] = useState<Shifts | null>(null)
   const [people, setPeople] = useState<{ uid: string; name: string }[]>([])
   const [error, setError] = useState('')
   const thisMonth = monthOf(cairoNow().date)
-  const [month, setMonth] = useState(thisMonth)
+  const [month, setMonth] = useKept('hr.month', thisMonth, (v) => typeof v === 'string' && /^\d{4}-\d{2}$/.test(v))
   const [mine, setMine] = useState<Month | undefined>()
   const [all, setAll] = useState<Month[] | null>(null)
 
@@ -480,7 +481,7 @@ const offText = (off: number[]) => (off.length ? tn('%d off', { d: off.map((d) =
 function ShiftsBoard({ shifts, people, onSaved }: { shifts: Shifts; people: { uid: string; name: string }[]; onSaved: (all: Shifts) => void }) {
   const today = cairoNow().date
   // The week starts on Saturday.
-  const [start, setStart] = useState(() => addDays(today, -((weekdayOf(today) + 1) % 7)))
+  const [start, setStart] = useKept('hr.shifts.week', addDays(today, -((weekdayOf(today) + 1) % 7)), (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v))
   const dates = Array.from({ length: 7 }, (_, i) => addDays(start, i))
   const [editing, setEditing] = useState<{ uid: string; name: string } | null>(null)
   const [adding, setAdding] = useState('')
