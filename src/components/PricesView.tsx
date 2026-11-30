@@ -7,6 +7,7 @@ import { locale, t, tn } from '../i18n'
 import { MarketLine, MarketPanel, MarketSheet, type PriceCellFn } from './PriceMarket'
 import { CompetitorShopsSheet } from './CompetitorShops'
 import { CategoriesSheet } from './PriceCategories'
+import { BundleSheet } from './BundleSheet'
 import { isCheaperElsewhere, mktOf } from '../data/priceMarket'
 import { Sheet } from './Sheet'
 import { Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
@@ -62,6 +63,10 @@ export function PricesView() {
   const [shopsOpen, setShopsOpen] = useState(false)
   const [catsOpen, setCatsOpen] = useState(false)
   const canCats = allowed('prices.categories')
+  // Builds and bundles with a fixed price ('Add builds and bundles', together with 'Edit prices').
+  const canBuilds = canEdit && allowed('prices.builds')
+  const [bundle, setBundle] = useState<{ cat?: string; item: PriceItem | null } | null>(null)
+  const openItem = (c: PriceCategory, item: PriceItem) => (item.kind && canBuilds ? setBundle({ cat: c.id, item }) : setOpen({ cat: c.id, item }))
   const current = cats.find((c) => c.id === cat)
   const rows = useMemo(() => {
     const out: { cat: PriceCategory; item: PriceItem }[] = []
@@ -116,6 +121,7 @@ export function PricesView() {
             {canEdit && <button className="link" onClick={() => setShopsOpen(true)} title={t('Which shops prices are compared with')}><Icon name="globe" size={16} />{t('Competitor shops')}</button>}
             {canCats && <button className="link" onClick={() => setCatsOpen(true)} title={t('Add, rename or delete categories')}><Icon name="edit" size={16} />{t('Categories')}</button>}
             {canEdit && current && <button className="link" onClick={() => setBulk(true)}><Icon name="edit" size={16} />{t('Change all by %')}</button>}
+            {canBuilds && <button className="btn" onClick={() => setBundle({ cat: current?.id, item: null })} title={t('Make a PC build or a bundle with a fixed price')}><Icon name="builder" size={18} />{t('Build / bundle')}</button>}
             {canEdit && <button className="btn btn-primary" onClick={() => setOpen({ cat: current?.id ?? cats[0].id, item: null })}><Icon name="plus" size={18} />{t('Product')}</button>}
           </div>
           <FilterBar>
@@ -152,13 +158,13 @@ export function PricesView() {
                 {showCost && <span role="columnheader" className="ptable-num ptable-cost">{t('Cost')}</span>}
               </div>
               {shown.map(({ cat: c, item }, i) => (
-                <ListRow key={`${c.id}/${item.id}`} cat={c} item={item} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => setOpen({ cat: c.id, item }) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
+                <ListRow key={`${c.id}/${item.id}`} cat={c} item={item} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
               ))}
             </div>
           ) : (
             <div className="pgrid">
               {shown.map(({ cat: c, item }, i) => (
-                <PriceCard key={`${c.id}/${item.id}`} cat={c} item={item} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => setOpen({ cat: c.id, item }) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
+                <PriceCard key={`${c.id}/${item.id}`} cat={c} item={item} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
               ))}
             </div>
           )}
@@ -172,6 +178,7 @@ export function PricesView() {
         const item = c?.items.find((i) => i.id === mkt.id)
         return c && item ? <MarketSheet cat={c} item={item} cell={priceCell} onClose={() => setMkt(null)} /> : null
       })()}
+      {bundle && <BundleSheet cats={cats} cat={bundle.cat} item={bundle.item} onClose={() => setBundle(null)} onSaved={(c) => { if (cat && cat !== c) setCat(c) }} />}
       {catsOpen && <CategoriesSheet cats={cats} onClose={() => setCatsOpen(false)} onAdded={setCat} />}
       {changes && <ChangesSheet cats={cats} withCost={canCost} onClose={() => setChanges(false)} />}
       {bulk && current && <BulkSheet cat={current} onClose={() => setBulk(false)} />}
@@ -240,6 +247,13 @@ const webOk = (item: PriceItem, f: WebFilter) =>
   !f || (f === 'cheaper' ? isCheaperElsewhere(item) : f === 'check' ? Boolean(item.web && (!item.web.ok || webNeedsOption(item))) : f === 'names' ? Boolean(item.web?.ok && webNameDiff(item)) : f === 'linked' ? Boolean(item.web?.ok) : !item.web?.ok)
 
 /** Where the product stands with the website, as a small chip next to its name. */
+/** "PC build · 7 parts" on a build or bundle, with its parts on hover. */
+function KindChip({ item }: { item: PriceItem }) {
+  if (!item.kind) return null
+  const n = (item.parts ?? []).reduce((a, p) => a + p.qty, 0)
+  return <span title={(item.parts ?? []).map((p) => (p.qty > 1 ? `${p.qty}x ${p.name}` : p.name)).join('\n')}><Chip tone="info"><Icon name="lock" size={12} /> {item.kind === 'build' ? t('PC build') : t('Bundle')} · {tn('%n parts', { n })}</Chip></span>
+}
+
 function WebChip({ item }: { item: PriceItem }) {
   const w = item.web
   if (!w) return null
@@ -267,6 +281,7 @@ function ListRow({ cat, item, canEdit, cost, catHead, groupHead, onOpen, onMkt }
             {item.company && <span dir="auto">{item.company}</span>}
             {item.warranty ? <span>{tn('%n y', { n: item.warranty })}</span> : null}
             {item.hidden && <Chip tone="warn">{t('Hidden')}</Chip>}
+            <KindChip item={item} />
             <WebChip item={item} />
           </span>
         </Opener>
@@ -304,6 +319,7 @@ function PriceCard({ cat, item, canEdit, cost, catHead, groupHead, onOpen, onMkt
             {specsOf(item).map((s) => <Chip key={s} tone="info">{s}</Chip>)}
             {item.warranty ? <Chip>{tn('%n y', { n: item.warranty })}</Chip> : null}
             {item.hidden && <Chip tone="warn">{t('Hidden')}</Chip>}
+            <KindChip item={item} />
             <WebChip item={item} />
           </span>
         </Opener>
@@ -450,7 +466,7 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, cos
         // Moving to another category: add it there, then take it out of the old one. Its cost follows.
         const keep = live(cats, startCat, item)
         const id = newProductId()
-        await prices.save(cat, id, { online: keep.online, onlineSale: keep.onlineSale, web: keep.web && (JSON.parse(JSON.stringify(keep.web)) as typeof keep.web), ...patch }, null)
+        await prices.save(cat, id, { online: keep.online, onlineSale: keep.onlineSale, web: keep.web && (JSON.parse(JSON.stringify(keep.web)) as typeof keep.web), kind: keep.kind, parts: keep.parts, ...patch }, null)
         await prices.remove(startCat, item)
         if (cost0 !== null) await costs.move({ cat: startCat, pid: item.id }, { cat, pid: id }, cost0)
         if (canCost && costNow !== cost0) await costs.save(cat, id, patch.name!, costNow, cost0)
@@ -496,6 +512,12 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, cos
           <select value={cat} disabled={ro} onChange={(e) => setCat(e.target.value)}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         </label>
         <label><span>{t('Name')}</span><input dir="auto" value={name} readOnly={ro} onChange={(e) => setName(e.target.value)} /></label>
+        {item?.kind && (
+          <div className="bk-parts">
+            <p className="hint"><Icon name="lock" size={14} /> {item.kind === 'build' ? t('A PC build with a fixed price: it does not follow its parts’ prices.') : t('A bundle with a fixed price: it does not follow its products’ prices.')}</p>
+            <ul>{(item.parts ?? []).map((p, i) => <li key={i} dir="auto">{p.qty > 1 ? `${p.qty} × ` : ''}{p.name}</li>)}</ul>
+          </div>
+        )}
         <div className="form-row two">
           <label><span>{t('In build')}</span><input inputMode="numeric" value={inb} readOnly={ro} onChange={(e) => setIn(e.target.value)} /></label>
           <label><span>{t('Alone')}</span><input inputMode="numeric" value={alone} readOnly={ro} onChange={(e) => setAlone(e.target.value)} /></label>
