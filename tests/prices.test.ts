@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bulkPatches, categoryOf, diff, matches, money, parseMoney, roundTo, webPending, type PriceItem } from '../src/data/prices'
+import { bulkPatches, categoryOf, diff, movedItem, matches, money, parseMoney, roundTo, webPending, type PriceItem } from '../src/data/prices'
 
 const item = (over: Partial<PriceItem> = {}): PriceItem => ({ id: 'a1', name: 'Asus Prime B850M-K', in: 5500, alone: 5700, warranty: 3, company: 'Asus Prime', specs: { socket: 'AM5', memory: 'DDR5' }, ...over })
 
@@ -54,5 +54,13 @@ describe('webPending', () => {
   })
   it('still sends a real sale', () => {
     expect(webPending(linked({ online: 8900, onlineSale: 7999 }, { price: 8900, sale: null }))).toEqual(['sale'])
+  })
+  it('moves a product to another category with everything it has, the change on top', () => {
+    const moved = movedItem(item({ at: 5, byName: 'Ali', out: true, hidden: undefined }), { warranty: 2, out: undefined })
+    expect(moved).toEqual({ name: 'Asus Prime B850M-K', in: 5500, alone: 5700, warranty: 2, company: 'Asus Prime', specs: { socket: 'AM5', memory: 'DDR5' } })
+  })
+  it('keeps the first name of a category made in the app', () => {
+    expect(categoryOf('c1', { name: 'Chairs 2', tab: 'Chairs', order: 3, items: {} }).tab).toBe('Chairs')
+    expect(categoryOf('cpu', { name: 'CPU', order: 1, items: {} }).tab).toBeUndefined()
   })
 })

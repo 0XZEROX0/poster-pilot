@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { nameOf } from '../data/profiles'
-import { bulkPatches, casePsu, fieldLabel, loadWebProducts, matches, money, newProductId, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, usePrices, webNameDiff, webNeedsOption, webPending, type ItemPatch, type PriceCategory, type PriceChange, type PriceItem, type WebOption, type WebProduct } from '../data/prices'
+import { bulkPatches, casePsu, productOf, fieldLabel, loadWebProducts, matches, money, newProductId, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, usePrices, webNameDiff, webNeedsOption, webPending, type ItemPatch, type PriceCategory, type PriceChange, type PriceItem, type WebOption, type WebProduct } from '../data/prices'
 import { costKey, costs, lowestPrice, profitOf, profitText, setCostShown, useCosts, useCostShown, type CostMap } from '../data/costs'
 import { allowed } from '../data/store'
 import { locale, t, tn } from '../i18n'
@@ -12,6 +12,9 @@ import { isCheaperElsewhere, mktOf } from '../data/priceMarket'
 import { Sheet } from './Sheet'
 import { Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
 import { useKept } from '../data/kept'
+import type { Data } from '../data/types'
+import { deleteTicked, ManyEditSheet, PriceBulkBar, TickBox, tickId } from './PriceBulk'
+import { NewPostSheet } from './NewPostSheet'
 import { useDesktop } from './useDesktop'
 
 /** How many rows are drawn before "Show all": a long list of number fields is slow on a phone. */
@@ -34,7 +37,7 @@ const seeWeb = () => allowed('prices.web')
 const WEB_FIELDS = ['online', 'onlineSale']
 
 /** The price list: find a product, change a price where it is shown, and see who changed what. */
-export function PricesView() {
+export function PricesView({ data }: { data: Data }) {
   const { loaded, cats, error } = usePrices()
   const canEdit = allowed('prices.edit')
   // Competitor prices are compared with the website price, so they show to people who may edit prices and see website prices.
@@ -67,6 +70,13 @@ export function PricesView() {
   const canBuilds = canEdit && allowed('prices.builds')
   const [bundle, setBundle] = useState<{ cat?: string; item: PriceItem | null } | null>(null)
   const openItem = (c: PriceCategory, item: PriceItem) => (item.kind && canBuilds ? setBundle({ cat: c.id, item }) : setOpen({ cat: c.id, item }))
+  // Ticking products: to change or delete many at once ('prices.bulk'), or send them to Designer ('prices.designer').
+  const canMany = canEdit && allowed('prices.bulk')
+  const canSend = allowed('prices.designer') && allowed('offers.create')
+  const canTick = canMany || canSend
+  const [ticked, setTicked] = useState<Set<string>>(new Set())
+  const [manyOpen, setManyOpen] = useState(false)
+  const [sendOpen, setSendOpen] = useState(false)
   const current = cats.find((c) => c.id === cat)
   const rows = useMemo(() => {
     const out: { cat: PriceCategory; item: PriceItem }[] = []
@@ -104,6 +114,16 @@ export function PricesView() {
     }
   }
   const shown = all ? rows : rows.slice(0, PAGE)
+  // Only the ticked products the filters still show count, so a product that left the list is never changed by surprise.
+  const tickedRows = canTick ? rows.filter((r) => ticked.has(tickId(r.cat, r.item))) : []
+  const allTicked = rows.length > 0 && tickedRows.length === rows.length
+  const tickAll = () => setTicked(new Set(rows.map((r) => tickId(r.cat, r.item))))
+  const tickNone = () => setTicked(new Set())
+  const tick = (c: PriceCategory, item: PriceItem) => {
+    const id = tickId(c, item)
+    setTicked((s) => { const next = new Set(s); if (next.has(id)) next.delete(id); else next.add(id); return next })
+  }
+  const tickOf = (c: PriceCategory, item: PriceItem) => (canTick ? { on: ticked.has(tickId(c, item)), onToggle: () => tick(c, item) } : undefined)
   // A heading where the category (on "All") or the group (AIR, Liquid…) changes.
   const heads = shown.map(({ cat: c, item }, i) => {
     const prev = shown[i - 1]
@@ -152,8 +172,11 @@ export function PricesView() {
                 ...(canMkt ? [{ value: 'cheaper', label: t('Cheaper at a competitor'), count: counts.web.cheaper }] : []),
               ]} />
           </FilterBar>
-          {hiddenCount > 0 && (
-            <label className="check-line"><input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> {t('Show hidden products')} ({hiddenCount})</label>
+          {(hiddenCount > 0 || (canTick && rows.length > 0)) && (
+            <div className="prices-checks">
+              {canTick && rows.length > 0 && <label className="check-line"><input type="checkbox" checked={allTicked} ref={(el) => { if (el) el.indeterminate = tickedRows.length > 0 && !allTicked }} onChange={() => (allTicked ? tickNone() : tickAll())} /> {t('Select all')} ({rows.length})</label>}
+              {hiddenCount > 0 && <label className="check-line"><input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> {t('Show hidden products')} ({hiddenCount})</label>}
+            </div>
           )}
           {rows.length === 0 ? <Empty icon="search" text={t('Nothing matches.')} /> : view === 'list' ? (
             <div className={`ptable${showCost ? ' with-cost' : ''}${seeWeb() ? '' : ' no-web'}`} role="table">
@@ -172,13 +195,13 @@ export function PricesView() {
                 {showCost && <span role="columnheader" className="ptable-num ptable-cost">{t('Cost')}</span>}
               </div>
               {shown.map(({ cat: c, item }, i) => (
-                <ListRow key={`${c.id}/${item.id}`} cat={c} item={item} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
+                <ListRow key={`${c.id}/${item.id}`} cat={c} item={item} tick={tickOf(c, item)} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
               ))}
             </div>
           ) : (
             <div className="pgrid">
               {shown.map(({ cat: c, item }, i) => (
-                <PriceCard key={`${c.id}/${item.id}`} cat={c} item={item} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
+                <PriceCard key={`${c.id}/${item.id}`} cat={c} item={item} tick={tickOf(c, item)} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
               ))}
             </div>
           )}
@@ -197,12 +220,20 @@ export function PricesView() {
       {changes && <ChangesSheet cats={cats} withCost={canCost} onClose={() => setChanges(false)} />}
       {bulk && current && <BulkSheet cat={current} onClose={() => setBulk(false)} />}
       {shopsOpen && <CompetitorShopsSheet onClose={() => setShopsOpen(false)} />}
+      {canTick && !manyOpen && !sendOpen && (
+        <PriceBulkBar n={tickedRows.length} total={rows.length} onAll={tickAll} onNone={tickNone}
+          onSend={canSend ? () => setSendOpen(true) : undefined}
+          onEdit={canMany ? () => setManyOpen(true) : undefined}
+          onDelete={canMany ? async () => { if (await deleteTicked(tickedRows, canCost ? costMap : null)) tickNone() } : undefined} />
+      )}
+      {manyOpen && tickedRows.length > 0 && <ManyEditSheet list={tickedRows} cats={cats} costMap={canCost ? costMap : null} onClose={() => setManyOpen(false)} onDone={() => { setManyOpen(false); tickNone() }} />}
+      {sendOpen && tickedRows.length > 0 && <NewPostSheet data={data} start={tickedRows.map((r) => productOf(r.cat, r.item, data.products))} onClose={() => { setSendOpen(false); tickNone() }} />}
     </div>
   )
 }
 
 /** cost: the costs when they are on screen, else null. onMkt: opens the competitor prices (only for those who may see them). */
-type RowProps = { cat: PriceCategory; item: PriceItem; canEdit: boolean; cost: CostMap | null; catHead: string; groupHead: string; onOpen?: () => void; onMkt?: () => void }
+type RowProps = { cat: PriceCategory; item: PriceItem; tick?: { on: boolean; onToggle: () => void }; canEdit: boolean; cost: CostMap | null; catHead: string; groupHead: string; onOpen?: () => void; onMkt?: () => void }
 
 /**
  * The name part of a row or card. Not a <button>, so the product name can be selected and copied.
@@ -281,15 +312,16 @@ function WebChip({ item }: { item: PriceItem }) {
 const saver = (cat: PriceCategory, item: PriceItem) => (field: 'in' | 'alone' | 'online' | 'onlineSale', value: number | null) => prices.save(cat.id, item.id, { [field]: value }, item).catch(fail)
 
 /** One line of the table: name and company, specs, then the two prices you can type into. */
-function ListRow({ cat, item, canEdit, cost, catHead, groupHead, onOpen, onMkt }: RowProps) {
+function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt }: RowProps) {
   const save = saver(cat, item)
   const red = Boolean(onMkt) && isCheaperElsewhere(item)
   return (
     <>
       {catHead && <div className="ptable-cat" role="row"><span role="cell">{catHead}</span></div>}
       {groupHead && <div className="ptable-group" role="row"><span role="cell">{groupHead}</span></div>}
-      <div className={`ptable-row${item.hidden ? ' price-hidden' : ''}${red ? ' ptable-cheaper' : ''}`} role="row">
-        <Opener className="ptable-name" role="cell" onOpen={onOpen}>
+      <div className={`ptable-row${item.hidden ? ' price-hidden' : ''}${red ? ' ptable-cheaper' : ''}${tick?.on ? ' ticked' : ''}`} role="row">
+        <Opener className={`ptable-name${tick ? ' with-tick' : ''}`} role="cell" onOpen={onOpen}>
+          {tick && <TickBox on={tick.on} onToggle={tick.onToggle} name={item.name} />}
           <span className="row-title" dir="auto">{item.name || t('(no name)')}</span>
           <span className="ptable-meta">
             {item.company && <span dir="auto">{item.company}</span>}
@@ -317,14 +349,15 @@ function ListRow({ cat, item, canEdit, cost, catHead, groupHead, onOpen, onMkt }
 }
 
 /** The same product as a card: tap the top to open it, type into either price at the bottom. */
-function PriceCard({ cat, item, canEdit, cost, catHead, groupHead, onOpen, onMkt }: RowProps) {
+function PriceCard({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt }: RowProps) {
   const save = saver(cat, item)
   const red = Boolean(onMkt) && isCheaperElsewhere(item)
   return (
     <>
       {catHead && <h3 className="pgrid-head">{catHead}</h3>}
       {groupHead && <h4 className="pgrid-group">{groupHead}</h4>}
-      <article className={`pcard${item.hidden ? ' price-hidden' : ''}${item.out ? ' pcard-out' : ''}${red ? ' pcard-cheaper' : ''}`}>
+      <article className={`pcard${item.hidden ? ' price-hidden' : ''}${item.out ? ' pcard-out' : ''}${red ? ' pcard-cheaper' : ''}${tick ? ' with-tick' : ''}${tick?.on ? ' ticked' : ''}`}>
+        {tick && <span className="pcard-tick"><TickBox on={tick.on} onToggle={tick.onToggle} name={item.name} /></span>}
         <span className="pcard-stock"><StockToggle cat={cat} item={item} canEdit={canEdit} /></span>
         <Opener className="pcard-top" onOpen={onOpen}>
           <span className="pcard-company" dir="auto">{item.company || cat.name}</span>
@@ -817,12 +850,12 @@ function ChoiceField({ label, value, options, more = [], moreLabel, readOnly, on
 function ChangeList({ log, cats }: { log: PriceChange[]; cats?: PriceCategory[] }) {
   // Cost lines only show the numbers while the cost eye is open.
   const costOn = useCostShown()
-  const ACT: Record<string, string> = { add: 'Added', remove: 'Deleted', bulk: 'Changed all by %', cost: 'Cost', 'cat.add': 'Category added', 'cat.rename': 'Category renamed', 'cat.remove': 'Category deleted' }
+  const ACT: Record<string, string> = { add: 'Added', remove: 'Deleted', bulk: 'Changed all by %', 'bulk.edit': 'Changed together', 'bulk.remove': 'Deleted together', cost: 'Cost', 'cat.add': 'Category added', 'cat.rename': 'Category renamed', 'cat.remove': 'Category deleted' }
   // Without 'See website prices' the Price before / after changes are left out, and a line with nothing else goes.
   const web = seeWeb()
   const shown = web ? log : log.flatMap((l) => {
     const changes = l.changes.filter((c) => !WEB_FIELDS.includes(c.f))
-    return changes.length || !l.changes.length || l.act === 'add' || l.act === 'remove' ? [{ ...l, changes }] : []
+    return changes.length || !l.changes.length || l.act === 'add' || l.act === 'remove' || l.act === 'bulk.remove' ? [{ ...l, changes }] : []
   })
   return (
     <ul className="changes">
@@ -835,7 +868,7 @@ function ChangeList({ log, cats }: { log: PriceChange[]; cats?: PriceCategory[] 
             {cats && !l.act.startsWith('cat.') && <Chip>{cats.find((c) => c.id === l.cat)?.name ?? l.cat}</Chip>}
           </div>
           {cats && <div dir="auto">{l.name}</div>}
-          {l.act !== 'remove' && l.act !== 'add' && (
+          {l.act !== 'remove' && l.act !== 'add' && !(l.act === 'bulk.remove' && l.changes[0]?.f === 'name') && (
             <div className="muted">{l.changes.map((c) => { const v = (x: string) => (c.f === 'cost' && !costOn ? (x ? '•••••' : '—') : (c.f === 'out' ? t(x) : x) || '—'); return `${t(fieldLabel(c.f))}: ${v(c.from)} → ${v(c.to)}` }).join(' · ')}</div>
           )}
         </li>

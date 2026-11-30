@@ -12,7 +12,7 @@ import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, onSnapsh
 //   roles/{id}       { name, perms, pages }                    the roles the owner made, and what each may do
 
 /** What a role may do. The same list is in firestore.rules, which is what really enforces it. */
-export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds'] as const
+export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer'] as const
 export type Perm = (typeof PERMS)[number]
 export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.view': ['See offers', 'See the Offers page and the price comparison, without approving or changing anything.'],
@@ -30,6 +30,8 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   'prices.edit': ['Edit prices', 'Change prices, add, hide and delete products in the price list.'],
   'prices.categories': ['Manage price categories', 'Add a new category to the price list, rename one, and delete an empty one (Prices, Categories).'],
   'prices.builds': ['Add builds and bundles', 'Make a PC build or a bundle from price-list products and save it in the price list with its own fixed price (Prices, Build / bundle). Needs Edit prices too.'],
+  'prices.bulk': ['Change many products at once', 'Tick several products in Prices (or all of them) and delete them, or change their category, stock, company, warranty, group or prices together. Needs Edit prices too.'],
+  'prices.designer': ['Send products to Designer', 'Tick products in Prices and send them to Designer as offers, choosing the design and caption there, one offer for each product or one offer with all of them. Needs Create offers too.'],
   'prices.web': ['See website prices', 'See Price before and Price after (the static-eg.com prices) in Prices, the product form and the price changes. Hidden from everyone else. The owner always sees them.'],
   cost: ['See and edit cost', 'See and change what each product costs the shop, in Prices and in the Builder, with the profit. Hidden from everyone else.'],
   'quotes.all': ["See everyone's quotes", "Watch the quote each person is building, live, and see everyone's saved quotes with who made them. Without it, people see only their own."],
@@ -54,15 +56,15 @@ export const PAGES = ['prices', 'builder', 'offers', 'review', 'fix', 'calendar'
 export type Page = (typeof PAGES)[number]
 /** The pages that show posts. Which of them a role sees decides which posts it may read. */
 export const POST_PAGES: Page[] = ['offers', 'review', 'fix', 'calendar', 'posted', 'database']
-/** The app where offers and their designs are approved (it was Offers and Review). */
-export const OFFERS_APP = 'Offers & Approvals'
+/** The app where offers and their designs are approved (it was Offers and Review, then Offers & Approvals). */
+export const OFFERS_APP = 'Designer'
 export const PAGE_LABEL: Record<Page, string> = { prices: 'Prices', builder: 'Builder', offers: 'Offers', review: 'Designs', fix: 'Fix', calendar: 'Planner', posted: 'Posted', database: 'Database' }
 /**
  * How Settings > Roles groups the tick boxes, by the part of the app they belong to. Every permission must be in a
  * group, or nobody can be given it. permPages: pages switched on by a permission alone; they show among the page pills.
  */
 export const PERM_GROUPS: { title: string; hint: string; pages: Page[]; perms: Perm[]; permPages?: { perm: Perm; label: string }[] }[] = [
-  { title: 'Shop', hint: 'Prices, the PC builder, website orders and maintenance tickets.', pages: ['prices', 'builder'], perms: ['prices.edit', 'prices.categories', 'prices.builds', 'prices.web', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'tickets', 'tickets.edit'], permPages: [{ perm: 'orders', label: 'Orders' }, { perm: 'tickets', label: 'Maintenance' }] },
+  { title: 'Shop', hint: 'Prices, the PC builder, website orders and maintenance tickets.', pages: ['prices', 'builder'], perms: ['prices.edit', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.web', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'tickets', 'tickets.edit'], permPages: [{ perm: 'orders', label: 'Orders' }, { perm: 'tickets', label: 'Maintenance' }] },
   { title: 'Posters', hint: 'Offers, posters, the schedule and Facebook.', pages: ['offers', 'review', 'fix', 'calendar', 'posted', 'database'], perms: ['offers.view', 'offers.create', 'offers.approve', 'offers.manage', 'designs.approve', 'fix', 'schedule', 'brainstorm', 'delete', 'social.delete', 'templates.edit'], permPages: [{ perm: 'brainstorm', label: 'Brainstorm' }] },
   { title: 'People', hint: 'Who is in the system, what everyone did, and how the system is doing.', pages: [], perms: ['people', 'activity.view', 'health.view'] },
   { title: 'HR', hint: 'Clocking in at the shop, shifts, late minutes and penalties.', pages: [], perms: ['hr.clock', 'hr.fix', 'hr'], permPages: [{ perm: 'hr.clock', label: 'HR' }] },
@@ -81,7 +83,7 @@ export type RoleDef = { id: string; name: string; perms: Perm[]; pages: Page[] }
 /** The two roles every system starts with. The owner can change what they may do. */
 export const BUILT_IN: RoleDef[] = [
   { id: 'admin', name: 'Admin', perms: [...PERMS], pages: [...PAGES] },
-  { id: 'member', name: 'Member', perms: PERMS.filter((p) => p !== 'people' && p !== 'cost' && p !== 'activity.view' && p !== 'quotes.all' && p !== 'quotes.discount' && p !== 'quotes.edit' && p !== 'tickets.edit' && p !== 'social.delete' && p !== 'orders' && p !== 'orders.edit' && p !== 'orders.change' && p !== 'orders.delete' && p !== 'hr.clock' && p !== 'hr.fix' && p !== 'hr' && p !== 'health.view' && p !== 'offers.manage' && p !== 'prices.categories' && p !== 'prices.builds'), pages: [...PAGES] },
+  { id: 'member', name: 'Member', perms: PERMS.filter((p) => p !== 'people' && p !== 'cost' && p !== 'activity.view' && p !== 'quotes.all' && p !== 'quotes.discount' && p !== 'quotes.edit' && p !== 'tickets.edit' && p !== 'social.delete' && p !== 'orders' && p !== 'orders.edit' && p !== 'orders.change' && p !== 'orders.delete' && p !== 'hr.clock' && p !== 'hr.fix' && p !== 'hr' && p !== 'health.view' && p !== 'offers.manage' && p !== 'prices.categories' && p !== 'prices.builds' && p !== 'prices.bulk'), pages: [...PAGES] },
 ]
 export type Member = { uid: string; email: string; name: string; role: Role; joinedAt: number }
 export type JoinRequest = { uid: string; email: string; name: string; createdAt: number }

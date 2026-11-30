@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -31,7 +31,7 @@ service cloud.firestore {
       return role == 'owner' ? allPerms()
         : exists(rolePath(role)) ? get(rolePath(role)).data.perms
         : role == 'admin' ? allPerms()
-        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets']
+        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer']
         : [];
     }
     // Pages a role is shown. A role only reads the posts that belong to its pages: every post carries
@@ -418,6 +418,8 @@ service cloud.firestore {
       // Builds and bundles ('Add builds and bundles') are saved from their own window, which needs Edit prices as well.
       allow create: if (request.resource.data.act in ['cat.add', 'cat.rename', 'cat.remove'] ? can('prices.categories')
           : request.resource.data.act in ['build.add', 'build.edit'] ? (can('prices.edit') && can('prices.builds'))
+          // Several ticked products changed or deleted together ('Change many products at once').
+          : request.resource.data.act in ['bulk.edit', 'bulk.remove'] ? (can('prices.edit') && can('prices.bulk'))
           : can('prices.edit'))
         && request.resource.data.keys().hasOnly(['cat', 'pid', 'name', 'act', 'changes', 'at', 'by', 'byName'])
         && request.resource.data.by == request.auth.uid
@@ -426,7 +428,7 @@ service cloud.firestore {
         && request.resource.data.pid is string && request.resource.data.pid.size() <= 40
         && request.resource.data.name is string && request.resource.data.name.size() <= 400
         && request.resource.data.byName is string && request.resource.data.byName.size() <= 200
-        && request.resource.data.act in ['edit', 'add', 'remove', 'bulk', 'cat.add', 'cat.rename', 'cat.remove', 'build.add', 'build.edit']
+        && request.resource.data.act in ['edit', 'add', 'remove', 'bulk', 'cat.add', 'cat.rename', 'cat.remove', 'build.add', 'build.edit', 'bulk.edit', 'bulk.remove']
         && request.resource.data.changes is list && request.resource.data.changes.size() <= 12;
       allow update, delete: if false;
     }

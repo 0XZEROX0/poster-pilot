@@ -1967,3 +1967,24 @@ button.hr-person:hover { background: var(--surface-2); }
   .bk { grid-template-columns: minmax(0, 1fr) 320px; }
   .bk-sum { position: sticky; top: 0; }
 }
+
+/* Prices: tick boxes to change, delete or send many products at once (PriceBulk.tsx). */
+.tick { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; flex: none; }
+.prices-checks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.ptable-name.with-tick { display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 10px; align-items: start; }
+.ptable-name.with-tick > .tick { grid-row: span 2; margin-top: 2px; }
+.ptable-name.with-tick > :not(.tick) { grid-column: 2; }
+.ptable-row.ticked { background: var(--accent-soft); }
+.pcard-tick { position: absolute; z-index: 1; top: 10px; inset-inline-start: 12px; display: flex; }
+.pcard.with-tick .pcard-company { padding-inline-start: 26px; }
+.pcard.ticked { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+.view.prices:has(.bulk-bar) { padding-bottom: 150px; }
+.send-mode { display: grid; gap: 6px; }
+.send-mode .seg { justify-self: start; flex-wrap: wrap; }
+.send-mode .seg button:disabled { opacity: 0.45; cursor: not-allowed; }
+.each-list { display: grid; gap: 10px; }
+.each-row { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.each-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; }
+.each-name > span:first-child { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.each-name .muted { display: inline-flex; align-items: center; gap: 4px; font-weight: 400; }
+.many-list li { font-size: 0.875rem; }

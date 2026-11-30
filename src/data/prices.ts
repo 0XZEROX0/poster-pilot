@@ -1,3 +1,4 @@
+import type { Product } from './types'
 import { getAuth } from 'firebase/auth'
 import { myNameFor } from './profiles'
 import { collection, deleteField, doc, getDoc, getDocs, increment, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where, writeBatch, type DocumentData, type Firestore } from 'firebase/firestore'
@@ -159,10 +160,11 @@ export function webNameDiff(item: PriceItem): string | null {
   return there && !sameName(there, item.name) ? there : null
 }
 
-export type PriceCategory = { id: string; name: string; order: number; items: PriceItem[] }
+/** tab: the first name of a category made in the app; offers keep using it as the product category (see engine-lists.js). */
+export type PriceCategory = { id: string; name: string; order: number; items: PriceItem[]; tab?: string }
 
 export type FieldChange = { f: string; from: string; to: string }
-export type PriceChange = { id: string; cat: string; pid: string; name: string; act: 'edit' | 'add' | 'remove' | 'bulk' | 'cost' | 'cat.add' | 'cat.rename' | 'cat.remove' | 'build.add' | 'build.edit'; changes: FieldChange[]; at: number; by: string; byName: string }
+export type PriceChange = { id: string; cat: string; pid: string; name: string; act: 'edit' | 'add' | 'remove' | 'bulk' | 'bulk.edit' | 'bulk.remove' | 'cost' | 'cat.add' | 'cat.rename' | 'cat.remove' | 'build.add' | 'build.edit'; changes: FieldChange[]; at: number; by: string; byName: string }
 
 /** What can be changed on a product. */
 export type ItemPatch = Partial<Omit<PriceItem, 'id' | 'at' | 'byName'>>
@@ -307,7 +309,7 @@ export function categoryOf(id: string, d: DocumentData): PriceCategory {
     .map(([pid, v]) => ({ n: typeof v.n === 'number' ? v.n : Number.MAX_SAFE_INTEGER, at: millis(v.at), item: { id: pid, name: String(v.name ?? ''), in: num(v.in), alone: num(v.alone), online: num(v.online) ?? undefined, onlineSale: num(v.onlineSale) ?? undefined, web: webOf(v.web), warranty: num(v.warranty), company: String(v.company ?? ''), group: v.group ? String(v.group) : undefined, specs: v.specs ?? undefined, hidden: v.hidden === true || undefined, out: v.out === true || undefined, at: millis(v.at) || undefined, byName: v.byName || undefined, mkt: mktFrom(v.mkt), mktAsk: typeof v.mktAsk === 'number' ? v.mktAsk : undefined, mktIgnore: ignoreFrom(v.mktIgnore), kind: v.kind === 'build' || v.kind === 'bundle' ? v.kind : undefined, parts: partsOf(v.parts) } as PriceItem }))
     .sort((a, b) => a.n - b.n || a.at - b.at || a.item.name.localeCompare(b.item.name))
     .map((x) => x.item)
-  return { id, name: String(d.name ?? id), order: typeof d.order === 'number' ? d.order : 99, items }
+  return { id, name: String(d.name ?? id), order: typeof d.order === 'number' ? d.order : 99, items, ...(d.tab ? { tab: String(d.tab) } : {}) }
 }
 
 /** A category name as typed: spaces tidied, at most 40 letters. */
@@ -324,6 +326,21 @@ export function categoryNameProblem(name: string, cats: PriceCategory[], self?: 
 /** An id for a new category: never changes, safe as a document id, and never one of the old sheet ids. */
 export const newCategoryId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 4)}`
 
+/**
+ * One ticked product in a "change many" step. `patch`: what changes. `move`: into another category (under a new id,
+ * like moving it in the product window). `remove`: deleted.
+ */
+export type ManyStep = { cat: string; item: PriceItem; patch?: ItemPatch; move?: { cat: string; catName: string; fromName: string; id: string }; remove?: boolean }
+
+/** The product as it is saved in another category: everything it has, with the patch on top, without its id and stamp. */
+export function movedItem(item: PriceItem, patch: ItemPatch = {}): Record<string, unknown> {
+  const { id: _id, at: _at, byName: _by, ...rest } = item
+  void _id; void _at; void _by
+  const out = JSON.parse(JSON.stringify({ ...rest, ...patch })) as Record<string, unknown>
+  for (const [k, v] of Object.entries(patch)) if (v === undefined) delete out[k]
+  return out
+}
+
 export interface PriceBackend {
   /** Categories (perm 'prices.categories'). A category can only be deleted when it has no products. */
   addCategory(name: string, order: number): Promise<string>
@@ -334,6 +351,8 @@ export interface PriceBackend {
   save(cat: string, id: string, patch: ItemPatch, before: PriceItem | null, build?: boolean): Promise<void>
   remove(cat: string, item: PriceItem): Promise<void>
   bulk(cat: string, list: { item: PriceItem; patch: ItemPatch }[]): Promise<void>
+  /** Several ticked products at once (perm 'prices.bulk'): change, move to another category, or delete. */
+  many(list: ManyStep[]): Promise<void>
   /**
    * Competitor price marks on a product: Check again (mktAsk) or Ignore (mktIgnore, undefined = stop ignoring).
    * Not a price change: no history line, no new version, the website is not touched.
@@ -417,6 +436,28 @@ function firestorePrices(db: Firestore): PriceBackend {
     async bulk(cat, list) {
       const { byName } = who()
       await commit(cat, list.map(({ item, patch }) => ({ id: item.id, name: item.name, act: 'bulk' as const, changes: diff(item, patch), fields: fieldsFor(item.id, patch, byName) })))
+    },
+    async many(list) {
+      const { byName } = who()
+      type Row = Parameters<typeof commit>[1][number]
+      const adds = new Map<string, Row[]>()
+      const drops = new Map<string, Row[]>()
+      const put = (m: Map<string, Row[]>, cat: string, r: Row) => m.set(cat, [...(m.get(cat) ?? []), r])
+      for (const x of list) {
+        const name = x.patch?.name ?? x.item.name
+        if (x.remove) put(drops, x.cat, { id: x.item.id, name: x.item.name, act: 'bulk.remove', changes: [{ f: 'name', from: x.item.name, to: '' }], fields: { [`items.${x.item.id}`]: deleteField() } })
+        else if (x.move) {
+          const moved = { f: 'category', from: x.move.fromName, to: x.move.catName }
+          put(adds, x.move.cat, { id: x.move.id, name, act: 'bulk.edit', changes: [moved, ...diff(x.item, x.patch ?? {})], fields: { [`items.${x.move.id}`]: { ...movedItem(x.item, x.patch), at: serverTimestamp(), byName } } })
+          put(drops, x.cat, { id: x.item.id, name: x.item.name, act: 'bulk.remove', changes: [moved], fields: { [`items.${x.item.id}`]: deleteField() } })
+        } else if (x.patch) {
+          const changes = diff(x.item, x.patch)
+          if (changes.length) put(adds, x.cat, { id: x.item.id, name, act: 'bulk.edit', changes, fields: fieldsFor(x.item.id, x.patch, byName) })
+        }
+      }
+      // Moved products are added to their new category before they leave the old one, so nothing is lost on a bad connection.
+      for (const [cat, rows] of adds) await commit(cat, rows)
+      for (const [cat, rows] of drops) await commit(cat, rows)
     },
     async mark(cat, id, patch) {
       const fields: Record<string, unknown> = {}
@@ -546,6 +587,27 @@ function localPrices(): PriceBackend {
       for (const { item, patch } of list) note(cat, item, 'bulk', diff(item, patch))
       persist()
     },
+    async many(list) {
+      for (const x of list) {
+        if (x.remove) {
+          edit(x.cat, (items) => items.filter((i) => i.id !== x.item.id))
+          note(x.cat, x.item, 'bulk.remove', [{ f: 'name', from: x.item.name, to: '' }])
+        } else if (x.move) {
+          const to = x.move
+          const next = { ...(movedItem(x.item, x.patch) as Omit<PriceItem, 'id'>), id: to.id }
+          edit(to.cat, (items) => [...items, next])
+          edit(x.cat, (items) => items.filter((i) => i.id !== x.item.id))
+          note(to.cat, next, 'bulk.edit', [{ f: 'category', from: to.fromName, to: to.catName }, ...diff(x.item, x.patch ?? {})])
+        } else if (x.patch) {
+          const changes = diff(x.item, x.patch)
+          if (!changes.length) continue
+          const patch = x.patch
+          edit(x.cat, (items) => items.map((i) => (i.id === x.item.id ? apply(i, patch) : i)))
+          note(x.cat, x.item, 'bulk.edit', changes)
+        }
+      }
+      persist()
+    },
     async mark(cat, id, patch) {
       edit(cat, (items) => items.map((i) => {
         if (i.id !== id) return i
@@ -596,4 +658,17 @@ function hold() {
 export function usePrices(): PriceState {
   useEffect(hold, [])
   return useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), () => state)
+}
+
+// Category ids of the first price list (the sheet's tabs): offers keep using those names. Same table as engine-lists.js.
+const TAB_OF: Record<string, string> = { mb: 'MB', cpu: 'CPU', vga: 'VGA', ssd: 'SSD', ram: 'RAM', cooler: 'Cooler', fans: 'Case Fans', psu: 'PSU', monitor: 'Monitor', case: 'Case', acc: 'Acc', keyboard: 'Acc', mouse: 'Acc', pad: 'Acc', gamepad: 'Acc', stand: 'Acc', speaker: 'Acc', headset: 'Acc', laptop: 'Laptop', accfan: 'ACC FAN', paste: 'Thermalpaste' }
+const cleanName = (s: string) => s.replace(/\s+/g, ' ').trim()
+
+/** A price list product as the offer form's product: the engine's product list entry when there is one, else made the same way. */
+export function productOf(cat: PriceCategory, item: PriceItem, products: Product[]): Product {
+  const name = cleanName(item.name)
+  const category = TAB_OF[cat.id] || cleanName(cat.tab ?? '') || cleanName(cat.name) || cat.id
+  const found = products.find((p) => p.name === name && p.category === category) ?? products.find((p) => p.name === name)
+  if (found) return found
+  return { category, name, price: item.alone === null || item.alone === undefined ? '' : item.alone.toLocaleString('en-US'), company: cleanName(item.company) }
 }
