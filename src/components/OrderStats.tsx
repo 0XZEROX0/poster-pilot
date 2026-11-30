@@ -22,7 +22,7 @@ const HIDDEN = '••••'
 
 export function OrderStats({ onOpen }: { onOpen: (o: Order) => void }) {
   const today = cairoNow().date
-  const [period, setPeriod] = useState<Period>('month')
+  const [period, setPeriod] = useKept<Period>('sales.period', 'month')
   const [from, setFrom] = useState(today)
   const [to, setTo] = useState(today)
   const days = periodDays(period, today, from, to)
@@ -56,23 +56,30 @@ export function OrderStats({ onOpen }: { onOpen: (o: Order) => void }) {
 
   return (
     <div className="os">
-      <div className="filters">
-        {PERIODS.map((p) => <button key={p} className={`filter${period === p ? ' on' : ''}`} onClick={() => setPeriod(p)}>{t(PERIOD_LABEL[p])}</button>)}
+      {/* One tidy row: the period and the category as drop-downs, the two dates beside them for "Pick dates". */}
+      <div className="os-bar">
+        <label className="os-field">
+          <span>{t('Period')}</span>
+          <select value={period} onChange={(e) => setPeriod(e.target.value as Period)}>
+            {PERIODS.map((p) => <option key={p} value={p}>{t(PERIOD_LABEL[p])}</option>)}
+          </select>
+        </label>
+        <label className="os-field">
+          <span>{t('Category')}</span>
+          <select value={active} onChange={(e) => setCategory(e.target.value)} disabled={!counts.length}>
+            <option value="">{`${t('All categories')} (${list?.length ?? 0})`}</option>
+            {counts.map(([c, n]) => <option key={c} value={c}>{`${t(c)} (${n})`}</option>)}
+          </select>
+        </label>
+        {period === 'custom' && (
+          <>
+            <label className="os-field"><span>{t('From')}</span><input type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label className="os-field"><span>{t('To')}</span><input type="date" value={to} max={today} onChange={(e) => setTo(e.target.value)} /></label>
+          </>
+        )}
       </div>
-      {period === 'custom' && (
-        <div className="form"><div className="two">
-          <label><span>{t('From')}</span><input type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)} /></label>
-          <label><span>{t('To')}</span><input type="date" value={to} max={today} onChange={(e) => setTo(e.target.value)} /></label>
-        </div></div>
-      )}
-      {counts.length > 1 && (
-        <div className="filters" role="group" aria-label={t('Category')}>
-          <button className={`filter${active ? '' : ' on'}`} aria-pressed={!active} onClick={() => setCategory('')}>{t('All categories')} <i>{list?.length ?? 0}</i></button>
-          {counts.map(([c, n]) => <button key={c} className={`filter${active === c ? ' on' : ''}`} aria-pressed={active === c} onClick={() => setCategory(c)}><span dir="auto">{t(c)}</span> <i>{n}</i></button>)}
-        </div>
-      )}
-      <p className="small t2">
-        {days.from === days.to ? dayLabel(days.from) : `${dayLabel(days.from)} – ${dayLabel(days.to)}`} · {t('Orders count on the day they were placed. Sales are completed orders only.')}
+      <p className="small muted os-note">
+        <b className="os-range">{days.from === days.to ? dayLabel(days.from) : `${dayLabel(days.from)} – ${dayLabel(days.to)}`}</b> · {t('Orders count on the day they were placed. Sales are completed orders only.')}
       </p>
       {error && <p className="banner banner-bad" dir="ltr">{/permission/i.test(error) ? t('Your role does not allow this. Make sure the latest rules are published in Firebase.') : error}</p>}
       {list === null && !error ? <p className="muted">{t('Loading…')}</p>
@@ -468,7 +475,7 @@ function ProductPick({ line, i, kit, onDone }: { line: OrderLine; i: number; kit
     </button>
   )
   return (
-    <div className="os-pick">
+    <div className="os-field">
       {likely.length > 0 && !q.trim() && <><small className="muted">{t('Looks like')}</small>{likely.map((m) => row(m.item, m.score))}</>}
       <SearchBox value={q} onChange={setQ} placeholder={t('Search the price list')} />
       {found.map((p) => row(p))}
