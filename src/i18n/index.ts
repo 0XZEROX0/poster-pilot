@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react'
-import { ar } from './ar'
 
 export type Lang = 'en' | 'ar'
 const KEY = 'posterpilot.lang'
@@ -15,6 +14,12 @@ function cached(): Lang {
 }
 
 let lang: Lang = cached()
+// The Arabic texts are a big file: they load only for someone who uses Arabic, before the first screen.
+let ar: Record<string, string> = {}
+let arLoading: Promise<void> | null = null
+const loadArabic = () => (arLoading ??= import('./ar').then((m) => { ar = m.ar }))
+/** Ready to show the current language. The app waits for this before its first screen. */
+export const langReady = (): Promise<void> => (lang === 'ar' ? loadArabic().catch(() => {}) : Promise.resolve())
 const listeners = new Set<() => void>()
 
 function apply() {
@@ -23,7 +28,8 @@ function apply() {
 }
 apply()
 
-export function setLang(next: Lang) {
+export async function setLang(next: Lang) {
+  if (next === 'ar') await loadArabic().catch(() => {})
   lang = next
   try {
     localStorage.setItem(KEY, next)

@@ -200,3 +200,11 @@ export function Avatar({ uid, name, photo, size, title }: { uid?: string; name: 
     </span>
   )
 }
+
+/** "5 min ago", "2 h ago". */
+export function agoLabel(ms: number): string {
+  const min = Math.round((Date.now() - ms) / 60000)
+  if (min < 1) return t('just now')
+  if (min < 60) return `${min} ${t('min ago')}`
+  return `${Math.round(min / 60)} ${t('h ago')}`
+}

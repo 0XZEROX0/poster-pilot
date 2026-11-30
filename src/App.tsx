@@ -1,15 +1,7 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useState } from 'react'
-import { PlannerView } from './components/PlannerView'
-import { FixView } from './components/FixView'
 import { HomeView, type Tab } from './components/HomeView'
 import { JoinScreen } from './components/JoinScreen'
-import { NewPostSheet } from './components/NewPostSheet'
-import { OffersView } from './components/OffersView'
-import { PostedView } from './components/PostedView'
-import { PricesView } from './components/PricesView'
-import { PostSheet } from './components/PostSheet'
-import { agoLabel, SettingsSheet } from './components/SettingsSheet'
-import { Avatar, Icon, showToast, Toast } from './components/ui'
+import { agoLabel, Avatar, Icon, showToast, Toast } from './components/ui'
 import { myNameFor, useProfiles } from './data/profiles'
 import { AppsMenu, usePins } from './components/AppsMenu'
 import { useDesktop } from './components/useDesktop'
@@ -17,7 +9,6 @@ import { cairoNow, offerOf, stageOf } from './data/logic'
 import { applyEditToStored, builderOpen, edits } from './data/builder'
 import { HEALTH_URL, spanLabel, useHealth, watchHealth } from './data/health'
 import { firestore } from './data/firebase'
-import { HrView } from './components/HrView'
 import { ClockPrompt } from './components/ClockPrompt'
 import { allowed, isOwner, myId, ownOffer, postWork, seesPage, signIn, signOutNow, useSession } from './data/store'
 import { OFFERS_APP, type Perm } from './data/team'
@@ -26,14 +17,57 @@ import { useEngineSignal } from './data/nudge'
 import { APP_GROUPS, AppIcon, Launcher } from './components/Launcher'
 import { useLayout } from './layout'
 
-// Apps opened less often load the first time they are opened, so the home screen starts faster.
-const BrainstormView = lazy(() => import('./components/BrainstormView').then((m) => ({ default: m.BrainstormView })))
-const BuilderView = lazy(() => import('./components/BuilderView').then((m) => ({ default: m.BuilderView })))
-const DatabaseView = lazy(() => import('./components/DatabaseView').then((m) => ({ default: m.DatabaseView })))
-const ActivityView = lazy(() => import('./components/ActivityView').then((m) => ({ default: m.ActivityView })))
-const HealthView = lazy(() => import('./components/HealthView').then((m) => ({ default: m.HealthView })))
-const MaintenanceView = lazy(() => import('./components/MaintenanceView').then((m) => ({ default: m.MaintenanceView })))
-const OrdersView = lazy(() => import('./components/OrdersView').then((m) => ({ default: m.OrdersView })))
+// Each app is its own download, fetched the first time it is opened, so the home screen starts with only what it needs.
+// The app in the address (a reload inside Prices) starts downloading at once, alongside the sign-in, and once the
+// first screen is up the rest are fetched quietly in the background, so opening any of them later is instant.
+const LOADERS = {
+  brainstorm: () => import('./components/BrainstormView').then((m) => ({ default: m.BrainstormView })),
+  builder: () => import('./components/BuilderView').then((m) => ({ default: m.BuilderView })),
+  database: () => import('./components/DatabaseView').then((m) => ({ default: m.DatabaseView })),
+  activity: () => import('./components/ActivityView').then((m) => ({ default: m.ActivityView })),
+  health: () => import('./components/HealthView').then((m) => ({ default: m.HealthView })),
+  maintenance: () => import('./components/MaintenanceView').then((m) => ({ default: m.MaintenanceView })),
+  orders: () => import('./components/OrdersView').then((m) => ({ default: m.OrdersView })),
+  prices: () => import('./components/PricesView').then((m) => ({ default: m.PricesView })),
+  hr: () => import('./components/HrView').then((m) => ({ default: m.HrView })),
+  offers: () => import('./components/OffersView').then((m) => ({ default: m.OffersView })),
+  fix: () => import('./components/FixView').then((m) => ({ default: m.FixView })),
+  calendar: () => import('./components/PlannerView').then((m) => ({ default: m.PlannerView })),
+  posted: () => import('./components/PostedView').then((m) => ({ default: m.PostedView })),
+  post: () => import('./components/PostSheet').then((m) => ({ default: m.PostSheet })),
+  newPost: () => import('./components/NewPostSheet').then((m) => ({ default: m.NewPostSheet })),
+  settings: () => import('./components/SettingsSheet').then((m) => ({ default: m.SettingsSheet })),
+}
+const BrainstormView = lazy(LOADERS.brainstorm)
+const BuilderView = lazy(LOADERS.builder)
+const DatabaseView = lazy(LOADERS.database)
+const ActivityView = lazy(LOADERS.activity)
+const HealthView = lazy(LOADERS.health)
+const MaintenanceView = lazy(LOADERS.maintenance)
+const OrdersView = lazy(LOADERS.orders)
+const PricesView = lazy(LOADERS.prices)
+const HrView = lazy(LOADERS.hr)
+const OffersView = lazy(LOADERS.offers)
+const FixView = lazy(LOADERS.fix)
+const PlannerView = lazy(LOADERS.calendar)
+const PostedView = lazy(LOADERS.posted)
+const PostSheet = lazy(LOADERS.post)
+const NewPostSheet = lazy(LOADERS.newPost)
+const SettingsSheet = lazy(LOADERS.settings)
+/** Starts downloading an app (a second call reuses the first download). */
+const fetchApp = (id: string) => void (LOADERS as Record<string, (() => Promise<unknown>) | undefined>)[id]?.().catch(() => {})
+// The app in the address, and an open review link (#/review), start downloading with the rest of the start-up.
+fetchApp(location.hash.startsWith('#/review') ? 'offers' : location.hash.replace(/^#\/([a-z]+).*/, '$1'))
+let fetchedAll = false
+/** After the first screen: every other app, one after another while the browser is idle. */
+function fetchAllLater() {
+  if (fetchedAll) return
+  fetchedAll = true
+  const idle = (go: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(go, { timeout: 4000 }) : setTimeout(go, 1500))
+  const ids = Object.keys(LOADERS)
+  const next = () => { const id = ids.shift(); if (id) { fetchApp(id); idle(next) } }
+  idle(next)
+}
 
 /** What a tab needs. A tab the person's role cannot use is not shown. */
 const NEEDS: Partial<Record<Tab, Perm>> = { fix: 'fix', calendar: 'schedule', activity: 'activity.view', health: 'health.view', brainstorm: 'brainstorm', maintenance: 'tickets', orders: 'orders' }
@@ -68,6 +102,9 @@ const groupOf = (id: string) => (id === 'home' ? '' : id === 'prices' || id === 
 /** The engine is "quiet" when it has not written its sign of life for this long. */
 // The engine's timed run (which writes the heartbeat) is now hourly; the app's signals start everything else.
 const QUIET_MS = 75 * 60 * 1000
+
+/** The start-up screen: the same one index.html shows before the app has loaded, so nothing jumps. */
+const Booting = () => <div className="splash"><img className="splash-logo" src={`${import.meta.env.BASE_URL}static-logo.png`} alt="Static" /><p>{t('Loading…')}</p></div>
 
 export default function App() {
   useLang()
@@ -137,7 +174,10 @@ export default function App() {
     setOverlay({ kind: 'post', id })
   }
 
-  if (session.mode === 'cloud' && session.user === undefined) return <div className="splash">{t('Loading…')}</div>
+  // Once the first screen has its data, the other apps download quietly so they open at once later.
+  useEffect(() => { if (session.data.loaded) fetchAllLater() }, [session.data.loaded])
+
+  if (session.mode === 'cloud' && session.user === undefined) return <Booting />
   if (session.mode === 'cloud' && !session.user) {
     return (
       <div className="splash">
@@ -149,7 +189,7 @@ export default function App() {
       </div>
     )
   }
-  if (session.mode === 'cloud' && session.access === 'checking') return <div className="splash">{session.error ? <p className="bad">{session.error}</p> : t('Loading…')}</div>
+  if (session.mode === 'cloud' && session.access === 'checking') return session.error ? <div className="splash"><p className="bad">{session.error}</p></div> : <Booting />
   if (session.mode === 'cloud' && (session.access === 'outside' || session.access === 'waiting')) return <JoinScreen session={session} />
   if (session.mode === 'cloud' && /permission|insufficient/i.test(session.error)) {
     return (
@@ -232,9 +272,11 @@ export default function App() {
   )}</Suspense>
   const overlays = (
     <>
-      {openPost && <PostSheet key={openPost.id} post={openPost} data={data} onClose={close} />}
-      {overlay?.kind === 'new' && <NewPostSheet data={data} onClose={close} />}
-      {overlay?.kind === 'settings' && <SettingsSheet session={session} onClose={close} />}
+      <Suspense fallback={null}>
+        {openPost && <PostSheet key={openPost.id} post={openPost} data={data} onClose={close} />}
+        {overlay?.kind === 'new' && <NewPostSheet data={data} onClose={close} />}
+        {overlay?.kind === 'settings' && <SettingsSheet session={session} onClose={close} />}
+      </Suspense>
       {(session.mode === 'demo' || session.access === 'in') && (allowed('hr.clock') || allowed('hr')) && <ClockPrompt />}
       <Toast />
     </>

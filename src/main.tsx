@@ -4,6 +4,7 @@ import './index.css'
 import './theme'
 import App from './App.tsx'
 import { catchAppErrors } from './data/health'
+import { langReady } from './i18n'
 
 // Crashes anywhere in the app go to System health (App errors), so they are seen even when nobody reports them.
 catchAppErrors()
@@ -20,8 +21,11 @@ import('virtual:pwa-register').then(({ registerSW }) =>
   }),
 )
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+// Arabic texts load first for someone who uses Arabic (nothing to wait for in English).
+void langReady().then(() =>
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  ),
 )

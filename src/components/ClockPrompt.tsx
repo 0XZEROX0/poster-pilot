@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { cairoNow } from '../data/logic'
 import { clock12, h12, hr, myUid, openDay, promptFor, shiftOn, type HrSettings, type Month, type Shifts } from '../data/hr'
 import { t, tn } from '../i18n'
-import { LeaveWhy, punchNow, type PunchResult } from './HrView'
+import { LeaveWhy, punchNow, type PunchResult } from './HrClock'
 import { Icon } from './ui'
 import { backdropClose } from './backdrop'
 

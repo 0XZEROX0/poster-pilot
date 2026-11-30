@@ -9,18 +9,11 @@ import { setLang, t, useLang } from '../i18n'
 import { PeoplePanel, RolesPanel, useTeam } from './MembersSection'
 import { Sheet } from './Sheet'
 import { STORIES_ON, setStoryByDefault, storyByDefault } from './StoryBox'
-import { Avatar, Chip, Icon, showToast } from './ui'
+import { agoLabel, Avatar, Chip, Icon, showToast } from './ui'
 import { backToGoogleName, backToGooglePhoto, myNameFor, removeMyPhoto, setMyName, setMyPhoto, useProfiles } from '../data/profiles'
 import type { User } from 'firebase/auth'
 
 /** "5 min ago" for the engine's last sign of life. */
-export function agoLabel(ms: number): string {
-  const min = Math.round((Date.now() - ms) / 60000)
-  if (min < 1) return t('just now')
-  if (min < 60) return `${min} ${t('min ago')}`
-  return `${Math.round(min / 60)} ${t('h ago')}`
-}
-
 type Tab = 'general' | 'people' | 'roles' | 'posters'
 const TAB_KEY = 'posterpilot.settings.tab'
 const THEME_LABEL: Record<Theme, string> = { light: 'Light', dark: 'Dark', auto: 'Auto' }

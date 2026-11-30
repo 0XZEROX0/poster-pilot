@@ -6,7 +6,7 @@ import type { Data } from '../data/types'
 import { locale, t, tn, useLang } from '../i18n'
 import { useCostShown } from '../data/costs'
 import { allowed } from '../data/store'
-import { CostEye } from './PricesView'
+import { CostEye } from './CostEye'
 import { Avatar, Chip, Empty, FilterBar, FilterDate, FilterPick, Icon, SearchBox } from './ui'
 import { useKept } from '../data/kept'
 
