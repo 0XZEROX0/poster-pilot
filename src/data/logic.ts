@@ -353,8 +353,11 @@ export function duplicatesOf(names: string[], posts: Post[]): { same: Post[]; pa
   return { same, partly }
 }
 
-/** A post's category: its item's category from the product list, or Bundle when it holds more than one item. */
-export const categoryOf = (p: Pick<Post, 'items'>) => (p.items.length > 1 ? 'Bundle' : p.items[0]?.category.trim() || 'Other')
+/**
+ * A post's category: its item's category from the product list, or Bundle when it holds more than one product.
+ * Versions of one product (colours of one keyboard) keep that product's category.
+ */
+export const categoryOf = (p: Pick<Post, 'items'> & Partial<Pick<Post, 'variants'>>) => (p.items.length > 1 && !p.variants ? 'Bundle' : p.items[0]?.category.trim() || 'Other')
 
 /** How far from the typed price an offer may be and still be found. */
 export const PRICE_RANGE = 500

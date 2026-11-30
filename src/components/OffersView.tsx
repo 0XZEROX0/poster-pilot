@@ -2,14 +2,14 @@ import { BulkBar, BulkToggle, Pick, useBulk, type BulkAction } from './Bulk'
 import { nameOf, useProfiles } from '../data/profiles'
 import { CardSize } from './CardSize'
 import { useState } from 'react'
-import { formatPrice, hasOffer, isBusy, isRedo, marketOf, matchesOffer, offerOf, priceIssues, priceOf, priceQuery, stageOf, titleOf, toNumber } from '../data/logic'
+import { categoryOf, formatPrice, hasOffer, isBusy, isRedo, marketOf, matchesOffer, offerOf, priceIssues, priceOf, priceQuery, stageOf, titleOf, toNumber } from '../data/logic'
 import { allowed, backend, isOwner, myId, myName, ownOffer } from '../data/store'
 import type { Data, MarketHit, Post } from '../data/types'
 import { t } from '../i18n'
 import { MissingPrices } from './PriceCheck'
 import { Poster } from './Poster'
 import { StageChip } from './PostRow'
-import { Chip, Empty, Icon, SearchBox, showToast } from './ui'
+import { CategoryChips, categoryOn, Chip, Empty, Icon, SearchBox, showToast } from './ui'
 import { useKept } from '../data/kept'
 
 const egp = (n: number) => `${n.toLocaleString('en-US')} EGP`
@@ -183,7 +183,9 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
       // The choice then lasts until the page is closed.
     }
   }
-  const found = all.filter((p) => matchesOffer(p, query))
+  // Category chips (Monitors, CPUs, Bundle...) from the items' price list categories, like the Planner.
+  const [category, setCategory] = useKept('offers.category', '')
+  const found = all.filter((p) => (!categoryOn(all, category) || categoryOf(p) === category) && matchesOffer(p, query))
   // A price search in the list order shows the closest price first.
   const want = priceQuery(query)
   const offers = want !== null && order === 'list'
@@ -221,6 +223,7 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
         {actions.length > 0 && <BulkToggle bulk={bulk} />}
         <CardSize />
       </div>
+      <CategoryChips posts={all} value={category} onChange={setCategory} />
       <MissingPrices data={{ ...data, posts: pending }} onOpen={onOpen} open />
       {waiting.length > 0 && (
         <section>

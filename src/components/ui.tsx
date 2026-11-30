@@ -142,10 +142,10 @@ export function StyleChips({ posts, value, onChange, className = '' }: { posts: 
 }
 
 /** Whether the category filter applies: the chosen category still has posts in the list. */
-export const categoryOn = (posts: Pick<Post, 'items'>[], category: string) => category !== '' && posts.some((p) => categoryOf(p) === category)
+export const categoryOn = (posts: (Pick<Post, 'items'> & Partial<Pick<Post, 'variants'>>)[], category: string) => category !== '' && posts.some((p) => categoryOf(p) === category)
 
 /** Filter chips by category, with Bundle last. Hidden when the posts are all of one category. */
-export function CategoryChips({ posts, value, onChange, className = '' }: { posts: Pick<Post, 'items'>[]; value: string; onChange: (category: string) => void; className?: string }) {
+export function CategoryChips({ posts, value, onChange, className = '' }: { posts: (Pick<Post, 'items'> & Partial<Pick<Post, 'variants'>>)[]; value: string; onChange: (category: string) => void; className?: string }) {
   const counts = new Map<string, number>()
   for (const p of posts) counts.set(categoryOf(p), (counts.get(categoryOf(p)) ?? 0) + 1)
   if (counts.size < 2) return null
