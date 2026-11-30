@@ -503,3 +503,64 @@ export function webStateOf(p: Pick<Post, 'webAdd' | 'webAt' | 'webNote' | 'webLi
     default: return null
   }
 }
+
+/** Brands for the Brand filter, taken from the price list's Company column, so a new brand shows up by itself. */
+export type BrandIndex = { byProduct: Map<string, string>; byName: Map<string, string>; known: { key: string; name: string }[] }
+const brandKey = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase()
+
+/** One spelling per brand ("asus", "ASUS" and "Asus" are one brand): the one most products use, a capital first on a tie. */
+export function brandIndex(products: Product[]): BrandIndex {
+  const spellings = new Map<string, Map<string, number>>()
+  for (const p of products) {
+    const name = p.company.trim().replace(/\s+/g, ' ')
+    if (!name) continue
+    const k = brandKey(name)
+    const m = spellings.get(k) ?? new Map<string, number>()
+    m.set(name, (m.get(name) ?? 0) + 1)
+    spellings.set(k, m)
+  }
+  const pick = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1] || Number(/^\p{Lu}/u.test(b[0])) - Number(/^\p{Lu}/u.test(a[0])) || a[0].localeCompare(b[0]))[0][0]
+  // Product lines share their brand: "Asus Prime" and "Asus Tuf" are both Asus. Companies whose first word is
+  // shared by another company (or is a company by itself) fold into that first word; "Cooler Master" alone stays whole.
+  const groups = new Map<string, string[]>()
+  for (const k of spellings.keys()) { const w = k.split(' ')[0]; groups.set(w, [...(groups.get(w) ?? []), k]) }
+  const display = new Map<string, string>()
+  for (const [w, keys] of groups) {
+    if (keys.length === 1) { display.set(keys[0], pick(spellings.get(keys[0])!)); continue }
+    // The brand's spelling: the bare company if there is one, else the first word as most products write it.
+    const words = new Map<string, number>()
+    for (const k of keys) for (const [name, n] of spellings.get(k)!) { const first = name.split(' ')[0]; words.set(first, (words.get(first) ?? 0) + n) }
+    const name = spellings.has(w) ? pick(spellings.get(w)!) : pick(words)
+    for (const k of keys) display.set(k, name)
+  }
+  const byProduct = new Map<string, string>()
+  const byName = new Map<string, string>()
+  for (const p of products) {
+    const b = display.get(brandKey(p.company))
+    if (!b) continue
+    byProduct.set(`${brandKey(p.category)}|${brandKey(p.name)}`, b)
+    if (!byName.has(brandKey(p.name))) byName.set(brandKey(p.name), b)
+  }
+  // Longest first, so "Cooler Master" wins over a shorter brand inside it.
+  const known = [...display].map(([key, name]) => ({ key, name })).concat([...new Set(display.values())].map((name) => ({ key: brandKey(name), name }))).sort((a, b) => b.key.length - a.key.length)
+  return { byProduct, byName, known }
+}
+
+/**
+ * The brands of a post's items: the price list product's Company, else a known brand named in the item's name
+ * ("MSI MAG B650" is MSI). An item with neither counts as Other.
+ */
+export function brandsOf(post: Pick<Post, 'items'>, idx: BrandIndex): string[] {
+  const out = new Set<string>()
+  for (const it of post.items) {
+    const name = brandKey(it.name)
+    if (!name) continue
+    let b = idx.byProduct.get(`${brandKey(it.category)}|${name}`) ?? idx.byName.get(name)
+    if (!b) {
+      const words = ` ${name.replace(/[^\p{L}\p{N}]+/gu, ' ')} `
+      b = idx.known.find((x) => words.includes(` ${x.key.replace(/[^\p{L}\p{N}]+/gu, ' ')} `))?.name
+    }
+    out.add(b ?? 'Other')
+  }
+  return [...out]
+}
