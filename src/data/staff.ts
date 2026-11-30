@@ -7,8 +7,9 @@ import { myself } from './hr'
 //
 //   staff/{uid}   { name, title, phone, nationalId, address, startDate, salary, emergency, annualDays, notes: Note[] }
 //                 the employee file: only HR reads and writes it (salary and ID numbers are private)
-//   leaves/{id}   { uid, name, from, to, kind, why, state, at, byName?, decidedAt?, answer? }
+//   leaves/{id}   { uid, name, from, to, kind, days, why, state, at, byName?, decidedAt?, answer? }
 //                 a day-off request: the employee asks, HR accepts or declines. Accepted days become days off in the shifts.
+//                 `days` is the working days it covers (worked out when sent); balances are in leave.ts.
 
 export type NoteKind = 'note' | 'warning' | 'praise'
 export const NOTE_KINDS: NoteKind[] = ['note', 'warning', 'praise']
@@ -37,10 +38,10 @@ export function overallOf(scores: Partial<Record<Criterion, number>>): number {
 /** A review in place of the one for the same quarter, newest quarter first. */
 export const withReview = (list: Review[], r: Review) => [...list.filter((x) => x.q !== r.q), r].sort((a, b) => (a.q < b.q ? 1 : -1))
 
-export type LeaveKind = 'annual' | 'sick' | 'unpaid' | 'other'
-export const LEAVE_KINDS: LeaveKind[] = ['annual', 'sick', 'unpaid', 'other']
+export type LeaveKind = 'casual' | 'annual' | 'sick' | 'unpaid' | 'other'
+export const LEAVE_KINDS: LeaveKind[] = ['casual', 'annual', 'sick', 'unpaid', 'other']
 export type LeaveState = 'pending' | 'ok' | 'no' | 'cancelled'
-export type Leave = { id: string; uid: string; name: string; from: string; to: string; kind: LeaveKind; why: string; state: LeaveState; at: number; byName?: string; decidedAt?: number; answer?: string }
+export type Leave = { id: string; uid: string; name: string; from: string; to: string; kind: LeaveKind; days?: number; why: string; state: LeaveState; at: number; byName?: string; decidedAt?: number; answer?: string }
 
 const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.slice(0, max) : '')
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
@@ -59,6 +60,7 @@ export function toLeave(id: string, d: DocumentData): Leave {
   return {
     id, uid: str(d.uid, 128), name: str(d.name), from: str(d.from, 10), to: str(d.to, 10),
     kind: (LEAVE_KINDS as string[]).includes(str(d.kind)) ? (d.kind as LeaveKind) : 'other',
+    days: typeof d.days === 'number' && Number.isFinite(d.days) ? Math.max(0, Math.round(d.days)) : undefined,
     why: str(d.why, 500), state: (['pending', 'ok', 'no', 'cancelled'] as string[]).includes(str(d.state)) ? (d.state as LeaveState) : 'pending',
     at: num(d.at), byName: str(d.byName) || undefined, decidedAt: num(d.decidedAt) || undefined, answer: str(d.answer, 500) || undefined,
   }
@@ -94,10 +96,10 @@ export type StaffBackend = {
   watchMyLeaves(on: (l: Leave[]) => void, onError: (e: unknown) => void): () => void
   /** HR: every request from a date on (a year is a handful of documents). */
   watchLeaves(fromDate: string, on: (l: Leave[]) => void, onError: (e: unknown) => void): () => void
-  askLeave(l: Pick<Leave, 'from' | 'to' | 'kind' | 'why'>): Promise<void>
+  askLeave(l: Pick<Leave, 'from' | 'to' | 'kind' | 'why'> & { days: number }): Promise<void>
   cancelLeave(id: string): Promise<void>
-  /** HR: accept, decline, or cancel an accepted request. */
-  decideLeave(id: string, state: 'ok' | 'no' | 'cancelled', answer: string): Promise<void>
+  /** HR: accept, decline, or cancel an accepted request; when accepting, HR may change its kind or days. */
+  decideLeave(id: string, state: 'ok' | 'no' | 'cancelled', answer: string, change?: { kind: LeaveKind; days: number }): Promise<void>
 }
 
 const sortLeaves = (l: Leave[]) => l.sort((a, b) => (a.from < b.from ? 1 : a.from > b.from ? -1 : b.at - a.at))
@@ -131,11 +133,11 @@ function firestoreStaff(fs: NonNullable<typeof firestore>): StaffBackend {
     },
     async askLeave(l) {
       const m = myself()
-      await setDoc(doc(leaves), { uid: m.uid, name: m.name.slice(0, 200), from: l.from, to: l.to, kind: l.kind, why: l.why.trim().slice(0, 500), state: 'pending', at: Date.now() })
+      await setDoc(doc(leaves), { uid: m.uid, name: m.name.slice(0, 200), from: l.from, to: l.to, kind: l.kind, days: Math.max(0, Math.min(60, Math.round(l.days))), why: l.why.trim().slice(0, 500), state: 'pending', at: Date.now() })
     },
     async cancelLeave(id) { await updateDoc(doc(leaves, id), { state: 'cancelled' }) },
-    async decideLeave(id, state, answer) {
-      await updateDoc(doc(leaves, id), { state, byName: myself().name.slice(0, 200), decidedAt: Date.now(), answer: answer.trim().slice(0, 500) })
+    async decideLeave(id, state, answer, change) {
+      await updateDoc(doc(leaves, id), { state, byName: myself().name.slice(0, 200), decidedAt: Date.now(), answer: answer.trim().slice(0, 500), ...(change ? { kind: change.kind, days: Math.max(0, Math.min(60, Math.round(change.days))) } : {}) })
     },
   }
 }
@@ -153,9 +155,9 @@ function demo(): Local {
       mona: { name: 'Mona Adel', title: 'Sales', phone: '0100 000 0000', nationalId: '', address: 'Nasr City', startDate: '2024-03-01', salary: 9000, emergency: 'Her brother · 0111 000 0000', annualDays: 21, reviews: [{ q: '2026-Q3', at: Date.now() - 86400_000 * 45, by: 'demo-you', byName: 'You', scores: { attendance: 4, work: 5, customers: 5, team: 4, rules: 4 }, overall: 4.4, good: 'Customers ask for her by name.', improve: 'Come in on time on Saturdays.', goals: 'Learn to assemble PC builds.' }], notes: [{ at: Date.now() - 86400_000 * 9, by: 'demo-you', byName: 'You', kind: 'praise', text: 'Closed the biggest PC build order this month.' }] },
     },
     leaves: [
-      { id: 'l1', uid: 'yousef', name: 'Yousef Kamal', from: addDays(today, 6), to: addDays(today, 7), kind: 'annual', why: 'Family wedding in Alexandria.', state: 'pending', at: Date.now() - 3600_000 },
-      { id: 'l2', uid: 'mona', name: 'Mona Adel', from: addDays(today, -12), to: addDays(today, -11), kind: 'sick', why: 'Flu.', state: 'ok', at: Date.now() - 86400_000 * 13, byName: 'You', decidedAt: Date.now() - 86400_000 * 13 },
-      { id: 'l3', uid: 'demo-you', name: 'You', from: addDays(today, 10), to: addDays(today, 10), kind: 'annual', why: 'Doctor appointment.', state: 'pending', at: Date.now() - 7200_000 },
+      { id: 'l1', uid: 'yousef', name: 'Yousef Kamal', from: addDays(today, 6), to: addDays(today, 7), kind: 'annual', days: 2, why: 'Family wedding in Alexandria.', state: 'pending', at: Date.now() - 3600_000 },
+      { id: 'l2', uid: 'mona', name: 'Mona Adel', from: addDays(today, -12), to: addDays(today, -11), kind: 'sick', days: 2, why: 'Flu.', state: 'ok', at: Date.now() - 86400_000 * 13, byName: 'You', decidedAt: Date.now() - 86400_000 * 13 },
+      { id: 'l3', uid: 'demo-you', name: 'You', from: addDays(today, 10), to: addDays(today, 10), kind: 'casual', days: 1, why: 'Doctor appointment.', state: 'pending', at: Date.now() - 7200_000 },
     ],
   }
 }
@@ -190,7 +192,7 @@ function localStaff(): StaffBackend {
     watchLeaves: (fromDate, on) => watch(() => load().leaves.filter((l) => l.to >= fromDate), on),
     async askLeave(l) { save({ ...load(), leaves: [...load().leaves, { ...l, id: Math.random().toString(36).slice(2), uid: 'demo-you', name: 'You', state: 'pending', at: Date.now() }] }) },
     async cancelLeave(id) { save({ ...load(), leaves: load().leaves.map((l) => (l.id === id ? { ...l, state: 'cancelled' } : l)) }) },
-    async decideLeave(id, state, answer) { save({ ...load(), leaves: load().leaves.map((l) => (l.id === id ? { ...l, state, byName: 'You', decidedAt: Date.now(), answer } : l)) }) },
+    async decideLeave(id, state, answer, change) { save({ ...load(), leaves: load().leaves.map((l) => (l.id === id ? { ...l, ...change, state, byName: 'You', decidedAt: Date.now(), answer } : l)) }) },
   }
 }
 

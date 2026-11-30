@@ -1997,3 +1997,29 @@ button.hr-person:hover { background: var(--surface-2); }
 @media (min-width: 760px) { .hr-device-row { grid-template-columns: minmax(140px, 1fr) minmax(200px, 1.4fr) auto; align-items: center; } }
 .hr-device-facts { margin: 10px 0; padding-inline-start: 18px; display: grid; gap: 4px; font-size: 0.9rem; }
 .hr-device-facts .bad { color: var(--bad); }
+
+/* Leave balances (HR > Days off, My attendance, employee file) */
+.hr-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.hr-bar .hint { margin: 0; flex: 1 1 220px; }
+.hr-bals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.hr-bal { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); min-width: 0; }
+.hr-bal-label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.hr-bal-num { font-size: 1.5rem; line-height: 1.1; }
+.hr-bal-num small { font-size: 0.85rem; font-weight: 500; color: var(--muted); }
+.hr-bal-good { border-color: var(--good); background: var(--good-soft); }
+.hr-bal-good .hr-bal-num { color: var(--good); }
+.hr-bal-warn { border-color: var(--warn); background: var(--warn-soft); }
+.hr-bal-warn .hr-bal-num { color: var(--warn); }
+.hr-bal-bad { border-color: var(--bad); background: var(--bad-soft); }
+.hr-bal-bad .hr-bal-num { color: var(--bad); }
+.hr-bal-hint { font-size: 0.75rem; }
+@media (max-width: 420px) { .hr-bal { padding: 8px; } .hr-bal-num { font-size: 1.25rem; } .hr-bal-hint { display: none; } }
+.hr-warn { color: var(--bad); margin: 0; }
+.hr-own-list { display: flex; flex-direction: column; }
+.hr-own { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; }
+.hr-own + .hr-own { border-top: 1px solid var(--border); }
+.hr-own-who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; flex: 1 1 200px; min-width: 0; }
+.hr-own-who small { flex-basis: 100%; }
+.hr-own-nums { display: flex; gap: 6px; flex: 1 1 220px; }
+.form .hr-own-nums > label { flex: 1 1 0; min-width: 0; }
+.form .hr-own-nums input { width: 100%; }
