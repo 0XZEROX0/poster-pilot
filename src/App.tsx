@@ -10,7 +10,6 @@ import { PostedView } from './components/PostedView'
 import { PricesView } from './components/PricesView'
 import { BuilderView } from './components/BuilderView'
 import { PostSheet } from './components/PostSheet'
-import { ReviewView } from './components/ReviewView'
 import { agoLabel, SettingsSheet } from './components/SettingsSheet'
 import { Avatar, Icon, showToast, Toast } from './components/ui'
 import { myNameFor, useProfiles } from './data/profiles'
@@ -28,14 +27,14 @@ import { OrdersView } from './components/OrdersView'
 import { HrView } from './components/HrView'
 import { ClockPrompt } from './components/ClockPrompt'
 import { allowed, isOwner, myId, ownOffer, postWork, seesPage, signIn, signOutNow, useSession } from './data/store'
-import type { Perm } from './data/team'
+import { OFFERS_APP, type Perm } from './data/team'
 import { locale, t, tn, useLang } from './i18n'
 import { useEngineSignal } from './data/nudge'
 import { APP_GROUPS, AppIcon, Launcher } from './components/Launcher'
 import { useLayout } from './layout'
 
 /** What a tab needs. A tab the person's role cannot use is not shown. */
-const NEEDS: Partial<Record<Tab, Perm>> = { review: 'designs.approve', fix: 'fix', calendar: 'schedule', activity: 'activity.view', health: 'health.view', brainstorm: 'brainstorm', maintenance: 'tickets', orders: 'orders' }
+const NEEDS: Partial<Record<Tab, Perm>> = { fix: 'fix', calendar: 'schedule', activity: 'activity.view', health: 'health.view', brainstorm: 'brainstorm', maintenance: 'tickets', orders: 'orders' }
 
 const ALL_TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
@@ -44,8 +43,7 @@ const ALL_TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'builder', label: 'Builder', icon: 'builder' },
   { id: 'maintenance', label: 'Maintenance', icon: 'wrench' },
   { id: 'orders', label: 'Orders', icon: 'cart' },
-  { id: 'offers', label: 'Offers', icon: 'offer' },
-  { id: 'review', label: 'Review', icon: 'review' },
+  { id: 'offers', label: OFFERS_APP, icon: 'offer' },
   { id: 'fix', label: 'Fix', icon: 'fix' },
   { id: 'calendar', label: 'Planner', icon: 'calendar' },
   { id: 'brainstorm', label: 'Brainstorm', icon: 'idea' },
@@ -59,7 +57,8 @@ const ALL_TABS: { id: Tab; label: string; icon: string }[] = [
 type Overlay = { kind: 'post'; id: string } | { kind: 'new' } | { kind: 'settings' } | { kind: 'apps' } | null
 
 // A tab can carry more after its name (the planner keeps its day there: #/calendar/2026-11-16).
-const tabFromHash = (): Tab => ALL_TABS.find((x) => location.hash === `#/${x.id}` || location.hash.startsWith(`#/${x.id}/`))?.id ?? 'home'
+// Review is part of the offers app now: an old #/review link opens it.
+const tabFromHash = (): Tab => (location.hash.startsWith('#/review') ? 'offers' : ALL_TABS.find((x) => location.hash === `#/${x.id}` || location.hash.startsWith(`#/${x.id}/`))?.id ?? 'home')
 
 /** Sidebar headings: the shop tools, then everything about posters. */
 const groupOf = (id: string) => (id === 'home' ? '' : id === 'prices' || id === 'builder' || id === 'maintenance' || id === 'orders' ? 'Shop' : id === 'activity' || id === 'hr' || id === 'health' ? 'Team' : 'Posters')
@@ -76,7 +75,7 @@ export default function App() {
   const [wanted, setTab] = useState<Tab>(tabFromHash)
   // The app grid (default) or the older sidebar layout, chosen in Settings.
   const solo = useLayout() === 'grid'
-  const TABS = ALL_TABS.filter((x) => (x.id === 'dashboard' ? solo : true)).filter((x) => x.id === 'home' || x.id === 'dashboard' || x.id === 'activity' || x.id === 'health' || x.id === 'brainstorm' || x.id === 'maintenance' || x.id === 'orders' || x.id === 'hr' || seesPage(x.id)).filter((x) => (x.id === 'hr' ? allowed('hr.clock') || allowed('hr.fix') || allowed('hr') : x.id === 'maintenance' ? allowed('tickets') || allowed('tickets.edit') : x.id === 'orders' ? allowed('orders') || allowed('orders.edit') || allowed('orders.change') || allowed('orders.delete') : x.id === 'offers' ? allowed('offers.view') || allowed('offers.approve') || allowed('offers.create') || allowed('offers.manage') : !NEEDS[x.id] || allowed(NEEDS[x.id]!)))
+  const TABS = ALL_TABS.filter((x) => (x.id === 'dashboard' ? solo : true)).filter((x) => x.id === 'home' || x.id === 'dashboard' || x.id === 'activity' || x.id === 'health' || x.id === 'brainstorm' || x.id === 'maintenance' || x.id === 'orders' || x.id === 'hr' || seesPage(x.id) || (x.id === 'offers' && seesPage('review'))).filter((x) => (x.id === 'hr' ? allowed('hr.clock') || allowed('hr.fix') || allowed('hr') : x.id === 'maintenance' ? allowed('tickets') || allowed('tickets.edit') : x.id === 'orders' ? allowed('orders') || allowed('orders.edit') || allowed('orders.change') || allowed('orders.delete') : x.id === 'offers' ? (seesPage('offers') && (allowed('offers.view') || allowed('offers.approve') || allowed('offers.create') || allowed('offers.manage'))) || (seesPage('review') && allowed('designs.approve')) : !NEEDS[x.id] || allowed(NEEDS[x.id]!)))
   const tab = TABS.some((x) => x.id === wanted) ? wanted : 'home'
   const canAdd = allowed('offers.create')
   const [overlay, setOverlay] = useState<Overlay>(null)
@@ -166,8 +165,9 @@ export default function App() {
   const { data } = session
   const counts: Partial<Record<Tab, number>> = {
     // Offers waiting for this person: ones to approve, or their own that were sent back.
-    offers: data.posts.filter((p) => stageOf(p) === 'offer' && (offerOf(p) === 'waiting' ? allowed('offers.approve') && !ownOffer(p) : p.createdBy === myId() || isOwner())).length,
-    review: data.posts.filter((p) => stageOf(p) === 'review').length,
+    // Offers waiting for this person (ones to approve, or their own that were sent back), and designs to approve.
+    offers: data.posts.filter((p) => stageOf(p) === 'offer' && (offerOf(p) === 'waiting' ? allowed('offers.approve') && !ownOffer(p) : p.createdBy === myId() || isOwner())).length
+      + (seesPage('review') && allowed('designs.approve') ? data.posts.filter((p) => stageOf(p) === 'review').length : 0),
     fix: data.posts.filter((p) => stageOf(p) === 'fix').length,
   }
   const openPost = overlay?.kind === 'post' ? data.posts.find((p) => p.id === overlay.id) : undefined
@@ -207,8 +207,6 @@ export default function App() {
     <BuilderView />
   ) : tab === 'offers' ? (
     <OffersView data={data} onOpen={open} />
-  ) : tab === 'review' ? (
-    <ReviewView data={data} onOpen={open} />
   ) : tab === 'fix' ? (
     <FixView data={data} onOpen={open} />
   ) : tab === 'calendar' ? (

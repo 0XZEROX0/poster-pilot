@@ -28,7 +28,7 @@ const COLORS: Record<string, string> = {
 /** Apps that belong together: inside one of them, the others of its group show as a small menu. */
 export const APP_GROUPS: { title: string; ids: string[] }[] = [
   { title: 'Shop', ids: ['prices', 'builder', 'orders', 'maintenance'] },
-  { title: 'Posters', ids: ['dashboard', 'offers', 'review', 'fix', 'calendar', 'brainstorm', 'posted', 'database'] },
+  { title: 'Posters', ids: ['dashboard', 'offers', 'fix', 'calendar', 'brainstorm', 'posted', 'database'] },
   { title: 'Team', ids: ['hr', 'activity', 'health'] },
 ]
 

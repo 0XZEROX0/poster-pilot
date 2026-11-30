@@ -19,7 +19,7 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.create': ['Create offers', 'Make a new post and edit its items, prices and caption.'],
   'offers.approve': ['Approve offers', 'Approve or send back offers made by other people.'],
   'offers.manage': ['Manage all offers', 'For management: edit any offer (products, prices, caption), also after it was approved, and delete it, as long as it is not on the Facebook schedule or posted. Approved offers show in Offers too.'],
-  'designs.approve': ['Approve designs', 'Approve, redo or skip posters in Review.'],
+  'designs.approve': ['Approve designs', 'Approve, redo or skip finished posters (Designs).'],
   fix: ['Fix problems', 'Retry, change photos and ignore errors in Fix.'],
   schedule: ['Schedule', 'Set, move and cancel times in the Planner.'],
   brainstorm: ['Brainstorm posts', 'Use the Brainstorm page: plan which approved post goes out on which day of a week. It is only a plan and never schedules anything.'],
@@ -52,7 +52,9 @@ export const PAGES = ['prices', 'builder', 'offers', 'review', 'fix', 'calendar'
 export type Page = (typeof PAGES)[number]
 /** The pages that show posts. Which of them a role sees decides which posts it may read. */
 export const POST_PAGES: Page[] = ['offers', 'review', 'fix', 'calendar', 'posted', 'database']
-export const PAGE_LABEL: Record<Page, string> = { prices: 'Prices', builder: 'Builder', offers: 'Offers', review: 'Review', fix: 'Fix', calendar: 'Planner', posted: 'Posted', database: 'Database' }
+/** The app where offers and their designs are approved (it was Offers and Review). */
+export const OFFERS_APP = 'Offers & Approvals'
+export const PAGE_LABEL: Record<Page, string> = { prices: 'Prices', builder: 'Builder', offers: 'Offers', review: 'Designs', fix: 'Fix', calendar: 'Planner', posted: 'Posted', database: 'Database' }
 /**
  * How Settings > Roles groups the tick boxes, by the part of the app they belong to. Every permission must be in a
  * group, or nobody can be given it. permPages: pages switched on by a permission alone; they show among the page pills.

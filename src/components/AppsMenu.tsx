@@ -9,7 +9,7 @@ const PINS_KEY = 'posterpilot.navPins'
 /** How many apps fit in the phone bar between Home and Apps. */
 export const MAX_PINS = 3
 /** The bar for someone who has not chosen: the first three of these they can open. */
-const DEFAULT_PINS = ['review', 'prices', 'offers', 'builder', 'fix', 'calendar']
+const DEFAULT_PINS = ['offers', 'prices', 'builder', 'fix', 'calendar']
 
 function savedPins(): string[] | null {
   try {
@@ -39,7 +39,7 @@ export function usePins(available: string[]) {
 /** Sections of the apps menu. */
 const GROUPS: { title: string; ids: string[] }[] = [
   { title: 'Shop', ids: ['prices', 'builder', 'orders', 'maintenance'] },
-  { title: 'Posters', ids: ['offers', 'review', 'fix', 'calendar', 'brainstorm', 'posted', 'database'] },
+  { title: 'Posters', ids: ['offers', 'fix', 'calendar', 'brainstorm', 'posted', 'database'] },
   { title: 'Team', ids: ['hr', 'activity', 'health'] },
 ]
 
