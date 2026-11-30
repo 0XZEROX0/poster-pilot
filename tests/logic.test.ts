@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildCaption, hasOffer, marketKey, marketOf, nextFreeSlot, previewUrl, problemOf, stageOf, whenOf, duplicatesOf, matchesSearch, matchesOffer, priceQuery, choicesFor } from '../src/data/logic'
+import { buildCaption, hasOffer, marketKey, marketOf, nextFreeSlot, previewUrl, problemOf, stageOf, whenOf, duplicatesOf, matchesSearch, matchesOffer, priceQuery, choicesFor, categoryOf } from '../src/data/logic'
 import type { Post } from '../src/data/types'
 
 const post = (over: Partial<Post> = {}): Post => ({
@@ -238,5 +238,15 @@ describe('versions of one product', () => {
   it('uses the versions name in the caption', () => {
     const p = post({ items, variants: true, title: 'Metaphyuni Metapanda PD98 Panda' })
     expect(buildCaption(p, [{ name: 'Default', text: '{name}' }])).toBe('Metaphyuni Metapanda PD98 Panda (Jungle / Hurricane)')
+  })
+})
+
+describe('categoryOf', () => {
+  const item = (category: string, name: string) => ({ slot: 1, category, name, manualPhoto: '', nextPhoto: false })
+  it('uses the item category, Bundle for several products, and the product category for versions of one product', () => {
+    expect(categoryOf({ items: [item('Monitors', 'MSI G27')] })).toBe('Monitors')
+    expect(categoryOf({ items: [item('CPUs', 'Ryzen 5'), item('Motherboards', 'B650')] })).toBe('Bundle')
+    expect(categoryOf({ items: [item('Keyboards', 'PD98 Red'), item('Keyboards', 'PD98 Blue')], variants: true })).toBe('Keyboards')
+    expect(categoryOf({ items: [item(' ', 'Something')] })).toBe('Other')
   })
 })
