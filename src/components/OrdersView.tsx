@@ -8,7 +8,7 @@ import { nudgeEngine } from '../data/nudge'
 import { nameOf } from '../data/profiles'
 import {
   ADDABLE, applyStep, CATEGORIES, DEFAULT_REPS, groupOf, isManual, leftOf, matchesOrder, orderNo, orders, paidOf, PAY_METHODS, periodSummary, priceOf, switchDraft, progressOf, SOURCE_LABEL, STATUS_LABEL, stepBy, timeLabel, undoOf, moves, waMessage, waNumber, WEB_LABEL, whereNow,
-  type Order, type Status, type Step, type StepKind,
+  type Order, type Step, type StepKind,
 } from '../data/orders'
 import { allowed, isOwner } from '../data/store'
 import { locale, t, tn } from '../i18n'
@@ -21,6 +21,8 @@ import { useKept } from '../data/kept'
 
 type Filter = 'all' | 'open' | 'new' | 'confirmed' | 'completed' | 'cancelled'
 const FILTERS: Filter[] = ['all', 'open', 'new', 'confirmed', 'completed', 'cancelled']
+/** The status names in the drop-down, with the website's words for New and Confirmed. */
+const FILTER_LABEL: Record<Filter, string> = { all: 'All', open: 'Open (new + confirmed)', new: 'New (on hold)', confirmed: 'Confirmed (in progress)', completed: 'Completed', cancelled: 'Cancelled' }
 /** Newest placed first (every status mixed), or the soonest pickup / delivery day first. */
 type Sort = 'newest' | 'due'
 
@@ -85,6 +87,7 @@ export function OrdersView() {
   const [filter, setFilter] = useKept<Filter>('orders.filter', 'all')
   const [sort, setSort] = useKept<Sort>('orders.sort', 'newest')
   const [search, setSearch] = useKept('orders.search', '')
+  const [how, setHow] = useKept<'' | 'pickup' | 'delivery'>('orders.delivery', '')
   const [selected, setSelected] = useState<string | null>(null)
   const [view, setView] = useKept<'list' | 'stats'>('orders.view', 'list')
   const [form, setForm] = useState<{ edit?: Order } | null>(null)
@@ -140,6 +143,7 @@ export function OrdersView() {
 
   const list = all
     .filter((x) => {
+      if (how && x.delivery !== how) return false
       if (search.trim()) return matchesOrder(x, search)
       if (filter === 'all') return true
       if (filter === 'open') return !x.closed
@@ -194,16 +198,19 @@ export function OrdersView() {
     <div className="mt">
       {top}
       <SearchBox value={search} onChange={setSearch} placeholder={t('Search name, phone, product, order number')} />
+      {/* Day, status and pickup/delivery as drop-downs in one row, like every page. Status also follows the tiles below. */}
       <FilterBar>
-        <FilterPick label={t('Days')} value={period} onChange={(v) => setPeriod(v as typeof period)}
+        <FilterPick label={t('Day')} value={period} onChange={(v) => setPeriod(v as Period | 'all')}
           options={[{ value: 'all', label: t('Any day') }, ...PERIODS.map((p) => ({ value: p, label: t(PERIOD_LABEL[p]) }))]} />
-        <FilterPick label={t('Show')} value={filter} onChange={(v) => { setFilter(v as Filter); setSearch('') }}
+        <FilterPick label={t('Status')} value={filter} onChange={(v) => { setFilter(v as Filter); setSearch('') }}
           options={FILTERS.map((f) => {
-            // With days picked, every choice shows how many of those days' orders it has.
+            // With days picked, every status shows how many of those days' orders it has.
             const n = days ? (summary ? (f === 'all' ? summary.all.n : f === 'open' ? summary.new.n + summary.confirmed.n : summary[f].n) : 0)
               : (f === 'open' || f === 'new' || f === 'confirmed') ? counts[f] : 0
-            return { value: f, label: t(f === 'all' ? 'All' : f === 'open' ? 'Open' : STATUS_LABEL[f as Status]), count: n || undefined }
+            return { value: f, label: t(FILTER_LABEL[f]), count: n || undefined }
           })} />
+        <FilterPick label={t('Pickup or delivery')} value={how} onChange={(v) => setHow(v as '' | 'pickup' | 'delivery')}
+          options={[{ value: '', label: t('Both') }, { value: 'pickup', label: t('Store pickup') }, { value: 'delivery', label: t('Home delivery') }]} />
         <FilterPick label={t('Sort')} value={sort} onChange={(v) => setSort(v as Sort)}
           options={[{ value: 'newest', label: t('Newest first') }, { value: 'due', label: t('Pickup / delivery day') }]} />
         {period === 'custom' && (
@@ -239,7 +246,7 @@ export function OrdersView() {
                 const left = leftOf(x)
                 return (
                   <button key={x.id} className={`mt-card${current?.id === x.id && desktop ? ' sel' : ''}${!x.closed && x.date && x.date < today ? ' late' : ''}`} onClick={() => setSelected(x.id)}>
-                    <span className="mt-row"><span className="mt-no" dir="ltr">{orderNo(x)}</span><span className="or-chips"><SyncChip o={x} /><StatusChip o={x} /></span></span>
+                    <span className="mt-row">{/* The order number and when the order was placed, as on the order's own page. */}<span className="mt-no" title={t('Ordered on')}><bdi dir="ltr">{orderNo(x)}</bdi> · {when(x.placedAt)}</span><span className="or-chips"><SyncChip o={x} /><StatusChip o={x} /></span></span>
                     <b dir="auto">{x.customer || t('No name')}</b>
                     <span className="t2 or-items" dir="auto">{x.items.map((i) => (i.qty > 1 ? `${i.qty}× ${i.name}` : i.name)).join(' · ')}</span>
                     <span className="mt-row">
