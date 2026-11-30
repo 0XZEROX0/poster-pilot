@@ -1,7 +1,6 @@
 import type { FbResults, IgResults, PostResults, Results } from '../data/types'
 import { t } from '../i18n'
-import { agoLabel } from './SettingsSheet'
-import { Icon } from './ui'
+import { agoLabel, Icon } from './ui'
 
 /** 1234 -> "1,234", 15400 -> "15.4K". */
 export function count(n: number | undefined): string {

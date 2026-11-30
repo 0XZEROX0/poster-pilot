@@ -6,7 +6,7 @@ import { auth, firebaseConfigured, firestore } from './firebase'
 import { createFirestoreBackend } from './firestoreBackend'
 import { createLocalBackend } from './localBackend'
 import { loadProfiles, myNameFor, syncMyProfile } from './profiles'
-import { askToJoin, cancelRequest, findAccess, POST_PAGES, watchMembership, zonesFor, type Access, type Page, type Perm } from './team'
+import { askToJoin, cancelRequest, findAccess, POST_PAGES, watchMembership, zonesFor, type Access, type Page, type Perm, type Standing } from './team'
 import { emptyData, type Data } from './types'
 import { showToast } from '../components/ui'
 import { t } from '../i18n'
@@ -103,22 +103,61 @@ export const isOwner = () => state.mode === 'demo' || state.role === 'owner'
 export const allowed = (perm: Perm) => state.mode === 'demo' || state.access === 'legacy' || state.role === 'owner' || state.perms.includes(perm)
 let stopWaiting = () => {}
 
+// Where the person stood last time, kept on this device so the app opens at once instead of first asking the
+// server (two round trips) on every load. The server is still asked right after, and its answer wins.
+// Only what the screen shows depends on this: the database rules still check every read and change.
+const STANDING_KEY = 'posterpilot.standing'
+type Kept = { uid: string; s: Standing }
+function keptStanding(uid: string): Standing | null {
+  try {
+    const k = JSON.parse(localStorage.getItem(STANDING_KEY) ?? 'null') as Kept | null
+    return k && k.uid === uid && (k.s.access === 'in' || k.s.access === 'legacy') ? k.s : null
+  } catch {
+    return null
+  }
+}
+function keepStanding(uid: string, s: Standing | null) {
+  try {
+    if (s && (s.access === 'in' || s.access === 'legacy')) localStorage.setItem(STANDING_KEY, JSON.stringify({ uid, s } satisfies Kept))
+    else localStorage.removeItem(STANDING_KEY)
+  } catch {
+    // No storage: the app asks the server first, as before.
+  }
+}
+const sameStanding = (a: Standing, b: Standing) => a.access === b.access && a.role === b.role && a.roleName === b.roleName && a.perms.join() === b.perms.join() && a.pages.join() === b.pages.join()
+
 /** Works out whether the person is inside. Only then is any data read. */
 async function enter() {
   const user = state.user
   if (!user || !firestore) return
   stopWaiting()
+  // Opened before on this device: start with what it knew, and check with the server alongside.
+  const known = keptStanding(user.uid)
+  if (known) {
+    set(known)
+    listen()
+    void syncMyProfile(user).then(loadProfiles)
+  }
   try {
     const found = await findAccess(firestore, user)
     if (state.user !== user) return
     const access = found.access
+    // Offline, with nothing more certain: keep going with what this device knew.
+    if (known && access === 'checking') return
+    keepStanding(user.uid, found)
+    if (known && sameStanding(known, found)) return
     set(found)
     if (inside()) {
+      // A changed role can read other kinds of posts: listen again with the new one.
       listen()
-      void syncMyProfile(user).then(loadProfiles)
+      if (!known) void syncMyProfile(user).then(loadProfiles)
+    } else {
+      stop()
+      stop = () => {}
+      set({ data: emptyData })
+      // Someone waiting gets in the moment an owner or admin accepts, without reloading.
+      if (access === 'waiting') stopWaiting = watchMembership(firestore, user.uid, () => { stopWaiting(); void enter() })
     }
-    // Someone waiting gets in the moment an owner or admin accepts, without reloading.
-    else if (access === 'waiting') stopWaiting = watchMembership(firestore, user.uid, () => { stopWaiting(); void enter() })
   } catch (e) {
     set({ error: (e as Error).message })
   }
@@ -155,6 +194,7 @@ export async function signIn() {
 
 export const signOutNow = () => {
   forgetKept()
+  keepStanding('', null)
   return auth ? signOut(auth) : Promise.resolve()
 }
 

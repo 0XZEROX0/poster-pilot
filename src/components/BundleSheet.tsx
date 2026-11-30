@@ -6,7 +6,7 @@ import { casePsu, money, newProductId, parseMoney, photoOf, prices, specChips, t
 import { allowed } from '../data/store'
 import { t, tn } from '../i18n'
 import { FindResults, PART_GROUPS, PickSheet, SHORT, Thumb } from './BuilderView'
-import { CostEye } from './PricesView'
+import { CostEye } from './CostEye'
 import { Sheet } from './Sheet'
 import { Chip, Icon, SearchBox, showToast } from './ui'
 

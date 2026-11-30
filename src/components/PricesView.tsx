@@ -16,6 +16,7 @@ import type { Data } from '../data/types'
 import { deleteTicked, ManyEditSheet, PriceBulkBar, TickBox, tickId } from './PriceBulk'
 import { NewPostSheet } from './NewPostSheet'
 import { useDesktop } from './useDesktop'
+import { CostEye } from './CostEye'
 
 /** How many rows are drawn before "Show all": a long list of number fields is slow on a phone. */
 const PAGE = 120
@@ -252,17 +253,6 @@ function Opener({ className, role, onOpen, children }: { className: string; role
     >
       {children}
     </div>
-  )
-}
-
-/** The eye that shows or hides what products cost, on the Prices page and in the Builder. Hidden each time the app opens. */
-export function CostEye({ compact }: { compact?: boolean }) {
-  const on = useCostShown()
-  const label = on ? t('Hide cost') : t('Show cost')
-  return (
-    <button className={`cost-eye${on ? ' on' : ''}`} aria-pressed={on} title={label} aria-label={label} onClick={() => setCostShown(!on)}>
-      <Icon name={on ? 'eye' : 'eyeOff'} size={18} />{!compact && <span>{t('Cost')}</span>}
-    </button>
   )
 }
 

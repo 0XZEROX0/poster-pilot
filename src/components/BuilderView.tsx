@@ -6,7 +6,7 @@ import { builderOpen, chosen, complete, DRAFT_KEY, edits, emptyLine, fresh, gran
 import { casePsu, matches, photoOf, money, parseMoney, specChips, usePrices, useWebPhotos, type PriceCategory, type PriceItem } from '../data/prices'
 import { buildCost, costKey, profitOf, profitText, useCosts, useCostShown } from '../data/costs'
 import { allowed, isOwner, myId, myName } from '../data/store'
-import { CostEye } from './PricesView'
+import { CostEye } from './CostEye'
 import { locale, t, tn } from '../i18n'
 import { Sheet } from './Sheet'
 import { Avatar, Chip, Empty, Icon, SearchBox, showToast } from './ui'

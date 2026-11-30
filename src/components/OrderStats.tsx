@@ -9,7 +9,7 @@ import { isManual, matchesOrder, orderNo, orders, SOURCE_LABEL, stepBy, type Ord
 import { matches, usePrices, type PriceItem } from '../data/prices'
 import { allowed } from '../data/store'
 import { locale, t, tn } from '../i18n'
-import { CostEye } from './PricesView'
+import { CostEye } from './CostEye'
 import { Empty, FilterBar, FilterDate, FilterPick, SearchBox, showToast } from './ui'
 import { CategoryBars, SalesChart } from './SalesChart'
 import { useKept } from '../data/kept'
