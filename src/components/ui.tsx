@@ -154,9 +154,11 @@ export function FilterDate({ label, value, max, onChange }: { label: string; val
 }
 
 /** A Style drop-down, one choice per style the posts use, each with its count. Hidden when there is only one style. */
-export function StylePick({ posts, value, onChange }: { posts: { style: string }[]; value: string; onChange: (style: string) => void }) {
+export function StylePick({ posts, from = posts, value, onChange }: { posts: { style: string }[]; from?: { style: string }[]; value: string; onChange: (style: string) => void }) {
+  // The choices come from `from` (every post the page shows), the numbers from `posts` (what the other filters leave).
   const counts = new Map<string, number>()
-  for (const p of posts) if (p.style) counts.set(p.style, (counts.get(p.style) ?? 0) + 1)
+  for (const p of from) if (p.style) counts.set(p.style, 0)
+  for (const p of posts) if (p.style && counts.has(p.style)) counts.set(p.style, counts.get(p.style)! + 1)
   if (counts.size < 2) return null
   const options = [...counts].sort((a, b) => a[0].localeCompare(b[0])).map(([name, n]) => ({ value: name, label: name, count: n }))
   return <FilterPick label={t('Style')} value={counts.has(value) ? value : ''} onChange={onChange} options={[{ value: '', label: t('All styles'), count: posts.length }, ...options]} />
@@ -166,9 +168,12 @@ export function StylePick({ posts, value, onChange }: { posts: { style: string }
 export const categoryOn = (posts: (Pick<Post, 'items'> & Partial<Pick<Post, 'variants'>>)[], category: string) => category !== '' && posts.some((p) => categoryOf(p) === category)
 
 /** A Category drop-down with Bundle last. Hidden when the posts are all of one category. */
-export function CategoryPick({ posts, value, onChange }: { posts: (Pick<Post, 'items'> & Partial<Pick<Post, 'variants'>>)[]; value: string; onChange: (category: string) => void }) {
+type Catd = Pick<Post, 'items'> & Partial<Pick<Post, 'variants'>>
+export function CategoryPick({ posts, from = posts, value, onChange }: { posts: Catd[]; from?: Catd[]; value: string; onChange: (category: string) => void }) {
+  // The choices come from `from` (every post the page shows), the numbers from `posts` (what the other filters leave).
   const counts = new Map<string, number>()
-  for (const p of posts) { const c = categoryOf(p); counts.set(c, (counts.get(c) ?? 0) + 1) }
+  for (const p of from) counts.set(categoryOf(p), 0)
+  for (const p of posts) { const c = categoryOf(p); if (counts.has(c)) counts.set(c, counts.get(c)! + 1) }
   if (counts.size < 2) return null
   const options = [...counts].sort((a, b) => (a[0] === 'Bundle' ? 1 : b[0] === 'Bundle' ? -1 : a[0].localeCompare(b[0])))
     .map(([name, n]) => ({ value: name, label: name === 'Bundle' || name === 'Other' ? t(name) : name, count: n }))

@@ -1,6 +1,6 @@
 import { categoryOf, matchesSearch, onFacebook, stageOf } from '../data/logic'
 import { allowed, backend } from '../data/store'
-import type { Data } from '../data/types'
+import type { Data, Post } from '../data/types'
 import { t } from '../i18n'
 import { BulkBar, BulkToggle, Pick, useBulk, type BulkAction } from './Bulk'
 import { CardSize } from './CardSize'
@@ -20,9 +20,15 @@ export function DatabaseView({ data, onOpen }: { data: Data; onOpen: (id: string
   const [category, setCategory] = useKept('database.category', '')
   const [deleted, setDeleted] = useKept('database.deleted', false)
   const all = data.posts.filter((p) => p.posterUrl !== '')
-  const inStage = all.filter((p) => !stage || stageOf(p) === stage)
-  const byStage = inStage.filter((p) => !categoryOn(inStage, category) || categoryOf(p) === category)
-  const shown = byStage.filter((p) => (!styleOn(byStage, style) || p.style === style) && matchesSearch(p, query))
+  // Each filter on its own; the number beside each choice counts what the other filters (and the search) leave.
+  const ok = {
+    stage: (p: Post) => !stage || stageOf(p) === stage,
+    category: (p: Post) => !categoryOn(all, category) || categoryOf(p) === category,
+    style: (p: Post) => !styleOn(all, style) || p.style === style,
+  }
+  const except = (skip: keyof typeof ok) => all.filter((p) => matchesSearch(p, query) && (Object.keys(ok) as (keyof typeof ok)[]).every((k) => k === skip || ok[k](p)))
+  const shown = except('stage').filter(ok.stage)
+  const forStage = except('stage')
   const bulk = useBulk(shown.map((p) => p.id))
   const gone = (
     <>
@@ -35,7 +41,7 @@ export function DatabaseView({ data, onOpen }: { data: Data; onOpen: (id: string
   // A post still waiting on Facebook's schedule has to be cancelled first, so nothing is left behind there.
   const free = (id: string) => { const p = post(id); return p && (stageOf(p) === 'posted' || !onFacebook(p)) ? p : null }
   const actions: BulkAction[] = allowed('delete') ? [{ label: 'Delete', icon: 'trash', tone: 'danger', confirm: true, run: (id) => (free(id) ? backend.removePost(id) : false) }] : []
-  const count = (s: string) => all.filter((p) => stageOf(p) === s).length
+  const count = (s: string) => forStage.filter((p) => stageOf(p) === s).length
   return (
     <div className="view">
       <div className="review-bar tools">
@@ -45,9 +51,9 @@ export function DatabaseView({ data, onOpen }: { data: Data; onOpen: (id: string
       </div>
       <FilterBar>
         <FilterPick label={t('Stage')} value={stage} onChange={setStage}
-          options={[{ value: '', label: t('All stages'), count: all.length }, ...STAGES.filter((s) => count(s) > 0).map((s) => ({ value: s, label: t(STAGE_LABEL[s]), count: count(s) }))]} />
-        <CategoryPick posts={inStage} value={category} onChange={setCategory} />
-        <StylePick posts={byStage} value={style} onChange={setStyle} />
+          options={[{ value: '', label: t('All stages'), count: forStage.length }, ...STAGES.filter((s) => all.some((p) => stageOf(p) === s)).map((s) => ({ value: s, label: t(STAGE_LABEL[s]), count: count(s) }))]} />
+        <CategoryPick posts={except('category')} from={all} value={category} onChange={setCategory} />
+        <StylePick posts={except('style')} from={all} value={style} onChange={setStyle} />
       </FilterBar>
       {gone}
       {actions.length > 0 && <p className="hint">{t('Deleting removes the post from the app and moves its poster to the Google Drive bin. Facebook and Instagram are not touched.')}</p>}

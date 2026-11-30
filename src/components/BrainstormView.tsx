@@ -242,8 +242,8 @@ export function BrainstormView({ data, onOpen }: { data: Data; onOpen: (id: stri
             <>
               {allTray.length > 4 || query ? <SearchBox value={query} onChange={setQuery} /> : null}
               <FilterBar>
-                <CategoryPick posts={allTray} value={category} onChange={setCategory} />
-                <StylePick posts={allTray} value={style} onChange={setStyle} />
+                <CategoryPick posts={allTray.filter((p) => (!styleOn(allTray, style) || p.style === style) && matchesSearch(p, query))} from={allTray} value={category} onChange={setCategory} />
+                <StylePick posts={allTray.filter((p) => (!categoryOn(allTray, category) || categoryOf(p) === category) && matchesSearch(p, query))} from={allTray} value={style} onChange={setStyle} />
               </FilterBar>
             </>
           )}
