@@ -12,9 +12,9 @@ import { isManual, saleOf, type Order } from './orders'
 // counting it would show the whole sale as profit. A line's cost is the one saved on the order, else the price list
 // cost the product had on the day the order was placed (see lineCosts).
 
-export const PERIODS = ['today', 'yesterday', 'week', 'month', 'lastmonth', 'custom'] as const
+export const PERIODS = ['today', 'yesterday', 'week', 'month', 'lastmonth', 'quarter', 'year', 'custom'] as const
 export type Period = (typeof PERIODS)[number]
-export const PERIOD_LABEL: Record<Period, string> = { today: 'Today', yesterday: 'Yesterday', week: 'Last 7 days', month: 'This month', lastmonth: 'Last month', custom: 'Pick dates' }
+export const PERIOD_LABEL: Record<Period, string> = { today: 'Today', yesterday: 'Yesterday', week: 'Last 7 days', month: 'This month', lastmonth: 'Last month', quarter: 'Last 3 months', year: 'This year', custom: 'Pick dates' }
 
 /** Minutes Cairo is ahead of UTC at a moment (2 or 3 hours, with summer time). */
 function cairoOffset(ms: number): number {
@@ -35,6 +35,9 @@ export function periodDays(p: Period, today: string, from = '', to = ''): { from
   if (p === 'yesterday') { const y = addDays(today, -1); return { from: y, to: y } }
   if (p === 'week') return { from: addDays(today, -6), to: today }
   if (p === 'month') return { from: `${month}-01`, to: today }
+  // The last three months: this month and the two before it, from their first day.
+  if (p === 'quarter') { const m = addMonths(`${month}-01`, -2); return { from: m, to: today } }
+  if (p === 'year') return { from: `${today.slice(0, 4)}-01-01`, to: today }
   if (p === 'lastmonth') {
     const last = addDays(`${month}-01`, -1)
     return { from: `${last.slice(0, 7)}-01`, to: last }
@@ -44,6 +47,13 @@ export function periodDays(p: Period, today: string, from = '', to = ''): { from
   const b = ok(to) ? to : a
   return a <= b ? { from: a, to: b } : { from: b, to: a }
 }
+/** The first day of the month n months away from a month's first day (YYYY-MM-01). */
+function addMonths(first: string, n: number): string {
+  const d = new Date(`${first}T12:00:00Z`)
+  d.setUTCMonth(d.getUTCMonth() + n, 1)
+  return d.toISOString().slice(0, 10)
+}
+
 /** The same days as moments: [start, end). */
 export const periodRange = (days: { from: string; to: string }) => ({ from: cairoStart(days.from), to: cairoStart(addDays(days.to, 1)) })
 
@@ -214,4 +224,67 @@ export function sumsBy(list: Order[], ctx: CostCtx | null, key: (o: Order) => st
     add(m.get(k)!, r)
   }
   return [...m.entries()].map(([k, s]) => [k, finish(s)] as [string, Sums]).sort((a, b) => b[1].sales - a[1].sales || b[1].orders - a[1].orders)
+}
+
+// ---------- what kind of order it is ----------
+
+/** Price list categories an order can be put in by its items, by id: their names come from the price list. */
+const BUILD_PARTS = ['cpu', 'mb', 'ram', 'vga', 'ssd', 'case', 'psu', 'cooler']
+export const PC_BUILD = 'PC build'
+export const BUNDLE = 'Bundle'
+export const OTHER = 'Other'
+
+/**
+ * What an order is, for the Sales filter and charts: a PC build (marked PC, or it has a CPU and a motherboard, or
+ * three build parts), one price list category (Monitor, CPU...) when its known items are all of one, a Bundle when they
+ * are of several, else the category typed on the order (from the old sheet), else Other. An item is known when it was
+ * picked from the price list or is a website product linked to one (`web`, see webIndex).
+ */
+export function orderCategory(o: Pick<Order, 'items' | 'category'>, web: Record<string, string>, names: Record<string, string>): string {
+  const cats = new Set<string>()
+  for (const it of o.items) {
+    const key = it.cat || (it.pid ? web[`${it.pid}:${it.vid}`] || web[`${it.pid}:*`] || '' : '')
+    const cat = it.cat || key.split('/')[0]
+    if (cat) cats.add(cat)
+  }
+  const typed = o.category.trim()
+  const parts = BUILD_PARTS.filter((c) => cats.has(c))
+  if (/^pc$/i.test(typed) || (cats.has('cpu') && cats.has('mb')) || parts.length >= 3) return PC_BUILD
+  if (cats.size === 1) { const id = [...cats][0]; return names[id] || id }
+  if (cats.size > 1) return BUNDLE
+  if (/^acc$/i.test(typed)) return 'Accessories'
+  return typed || OTHER
+}
+
+// ---------- sums over time ----------
+
+export type Bucket = { from: string; to: string; sums: Sums }
+export type Step = 'day' | 'week' | 'month'
+
+/** How a period is cut for the chart: by day up to a month, by week up to about four months, else by month. */
+export function stepOf(days: { from: string; to: string }): Step {
+  const n = Math.round((Date.parse(`${days.to}T12:00:00Z`) - Date.parse(`${days.from}T12:00:00Z`)) / 86400_000) + 1
+  return n <= 31 ? 'day' : n <= 120 ? 'week' : 'month'
+}
+
+/** The Cairo day an order was placed (YYYY-MM-DD). */
+const placedDay = (ms: number) => new Date(ms + cairoOffset(ms) * 60000).toISOString().slice(0, 10)
+
+/** Sums per day, week (7 days from the first day) or month of the period, every slot shown even when empty. */
+export function timeline(list: Order[], ctx: CostCtx | null, days: { from: string; to: string }): { step: Step; buckets: Bucket[] } {
+  const step = stepOf(days)
+  const buckets: Bucket[] = []
+  for (let d = days.from; d <= days.to;) {
+    const next = step === 'day' ? addDays(d, 1) : step === 'week' ? addDays(d, 7) : addMonths(`${d.slice(0, 7)}-01`, 1)
+    const last = addDays(next, -1)
+    buckets.push({ from: d, to: last < days.to ? last : days.to, sums: zero() })
+    d = next
+  }
+  for (const r of rowsOf(list, ctx)) {
+    const day = placedDay(r.o.placedAt)
+    const b = buckets.find((x) => day >= x.from && day <= x.to)
+    if (b) add(b.sums, r)
+  }
+  for (const b of buckets) finish(b.sums)
+  return { step, buckets }
 }

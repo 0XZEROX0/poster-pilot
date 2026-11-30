@@ -328,3 +328,30 @@ describe('undoing a mistaken Complete', () => {
     expect(undoOf(step(insta, 'confirmed'))).toBe(null)
   })
 })
+
+import { orderCategory, stepOf, timeline } from '../src/data/orderStats'
+describe('sales insights', () => {
+  const it0 = (x: Partial<{ cat: string; ref: string; pid: number; vid: number }>) => ({ name: 'x', qty: 1, total: 100, pid: 0, vid: 0, ...x })
+  const web = { '9:0': 'monitor/m1', '9:*': 'monitor/m1' }
+  const names = { monitor: 'Monitor', cpu: 'CPU' }
+  it('puts an order in a category from its items', () => {
+    expect(orderCategory({ category: '', items: [it0({ pid: 9 })] }, web, names)).toBe('Monitor')
+    expect(orderCategory({ category: '', items: [it0({ cat: 'cpu', ref: 'c' }), it0({ cat: 'mb', ref: 'b' })] }, web, names)).toBe('PC build')
+    expect(orderCategory({ category: '', items: [it0({ pid: 9 }), it0({ cat: 'cpu', ref: 'c' })] }, web, names)).toBe('Bundle')
+    expect(orderCategory({ category: 'PC', items: [] }, web, names)).toBe('PC build')
+    expect(orderCategory({ category: 'Hardware part', items: [it0({})] }, web, names)).toBe('Hardware part')
+    expect(orderCategory({ category: '', items: [it0({})] }, web, names)).toBe('Other')
+  })
+  it('cuts a period by day, week or month and adds orders to their day', () => {
+    expect(stepOf({ from: '2026-11-01', to: '2026-11-30' })).toBe('day')
+    expect(stepOf({ from: '2026-09-01', to: '2026-11-30' })).toBe('week')
+    expect(stepOf({ from: '2026-01-01', to: '2026-11-30' })).toBe('month')
+    expect(periodDays('quarter', '2026-11-30')).toEqual({ from: '2026-09-01', to: '2026-11-30' })
+    expect(periodDays('year', '2026-11-30')).toEqual({ from: '2026-01-01', to: '2026-11-30' })
+    const o = toOrder('W1', { closed: true, steps: [], items: [], status: 'completed', webTotal: 500, placedAt: cairoStart('2026-11-02') + 3600_000 })
+    const t = timeline([o], null, { from: '2026-11-01', to: '2026-11-03' })
+    expect(t.buckets.map((b) => b.sums.sales)).toEqual([0, 500, 0])
+    expect(timeline([], null, { from: '2026-01-01', to: '2026-11-30' }).buckets).toHaveLength(11)
+    expect(timeline([], null, { from: '2026-09-01', to: '2026-11-30' }).buckets.at(-1)!.to).toBe('2026-11-30')
+  })
+})

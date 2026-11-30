@@ -1747,4 +1747,13 @@ export const ar: Record<string, string> = {
   'Approve, redo or skip finished posters (Designs).': 'الموافقة على البوسترات الجاهزة أو إعادتها أو تخطيها (التصاميم).',
   'No approved posts yet. Approve offers and their designs first.': 'لا توجد بوستات موافق عليها بعد. وافق على العروض وتصاميمها أولًا.',
   'No other approved posts. Approve offers and their designs first.': 'لا توجد بوستات أخرى موافق عليها. وافق على العروض وتصاميمها أولًا.',
+  'Last 3 months': 'آخر 3 شهور',
+  'This year': 'هذه السنة',
+  'Sales by category': 'المبيعات حسب الفئة',
+  'Show only this category': 'اعرض هذه الفئة فقط',
+  'per day': 'لكل يوم',
+  'per week': 'لكل أسبوع',
+  'per month': 'لكل شهر',
+  completed: 'مكتمل',
+  'PC build': 'تجميعة PC',
 }
