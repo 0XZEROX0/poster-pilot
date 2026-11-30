@@ -148,8 +148,9 @@ export function PlannerView({ data, onOpen }: { data: Data; onOpen: (id: string)
       </div>
       {pool.length > 0 && (
         <FilterBar>
-          <CategoryPick posts={pool} value={category} onChange={setCategory} />
-          <StylePick posts={pool} value={style} onChange={setStyle} />
+          {/* Each number counts what the other filter leaves. */}
+          <CategoryPick posts={pool.filter((p) => !styleOn(pool, style) || p.style === style)} from={pool} value={category} onChange={setCategory} />
+          <StylePick posts={pool.filter((p) => !categoryOn(pool, category) || categoryOf(p) === category)} from={pool} value={style} onChange={setStyle} />
         </FilterBar>
       )}
       {pool.length > 0 && (
@@ -352,8 +353,8 @@ function DayView({ day, setDay, posts, onOpen, newPost }: { day: string; setDay:
           <p className="hint">{picked ? t('Now tap a time to place it.') : t('Tap a post to edit it. To plan it, drag it onto a time, or tap its handle and then a time.')}</p>
           {allTray.length > 4 || query ? <SearchBox value={query} onChange={setQuery} /> : null}
           <FilterBar>
-            <CategoryPick posts={allTray} value={category} onChange={setCategory} />
-            <StylePick posts={allTray} value={style} onChange={setStyle} />
+            <CategoryPick posts={allTray.filter((p) => (!active || p.style === active) && matchesSearch(p, query))} from={allTray} value={category} onChange={setCategory} />
+            <StylePick posts={allTray.filter((p) => (!categoryOn(allTray, category) || categoryOf(p) === category) && matchesSearch(p, query))} from={allTray} value={style} onChange={setStyle} />
           </FilterBar>
           {tray.length ? (
             <div className="tray-list">
