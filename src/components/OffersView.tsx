@@ -1,8 +1,8 @@
 import { BulkBar, BulkToggle, Pick, useBulk, type BulkAction } from './Bulk'
 import { nameOf, useProfiles } from '../data/profiles'
 import { CardSize } from './CardSize'
-import { useState } from 'react'
-import { categoryOf, formatPrice, hasOffer, isBusy, isRedo, marketOf, matchesOffer, offerOf, priceIssues, priceOf, priceQuery, stageOf, titleOf, toNumber } from '../data/logic'
+import { useMemo, useState } from 'react'
+import { brandIndex, brandsOf, categoryOf, formatPrice, hasOffer, isBusy, isRedo, marketOf, matchesOffer, offerOf, priceIssues, priceOf, priceQuery, stageOf, titleOf, toNumber } from '../data/logic'
 import { allowed, backend, isOwner, myId, myName, ownOffer, seesPage } from '../data/store'
 import { approvedText, ReviewCard, saveMode, savedMode, SkippedCard, SwipeDeck } from './Designs'
 import type { Data, MarketHit, Post } from '../data/types'
@@ -190,6 +190,7 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
   const [query, setQuery] = useKept('offers.search', '')
   const [category, setCategory] = useKept('offers.category', '')
   const [show, setShow] = useKept<Show>('offers.show', '')
+  const [brand, setBrand] = useKept('offers.brand', '')
   const [mode, setModeState] = useState(savedMode)
   const setMode = (m: 'cards' | 'swipe') => { setModeState(m); saveMode(m) }
   // What a role sees here is what it saw on the two pages before: Offers, and Review (designs).
@@ -214,7 +215,13 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
     }
   }
   // Category chips (Monitors, CPUs, Bundle...) from the items' price list categories, like the Planner.
-  const found = all.filter((p) => (!categoryOn(all, category) || categoryOf(p) === category) && matchesOffer(p, query))
+  // Brands come from the price list's Company column, so a brand added there shows up here by itself.
+  const brands = useMemo(() => brandIndex(data.products), [data.products])
+  const brandMap = new Map(all.map((p) => [p.id, brandsOf(p, brands)]))
+  const brandOn = brand !== '' && all.some((p) => brandMap.get(p.id)!.includes(brand))
+  const okBrand = (p: Post) => !brandOn || brandMap.get(p.id)!.includes(brand)
+  const okCategory = (p: Post) => !categoryOn(all, category) || categoryOf(p) === category
+  const found = all.filter((p) => okCategory(p) && okBrand(p) && matchesOffer(p, query))
   // A price search in the list order shows the closest price first.
   const want = priceQuery(query)
   const sorted = want !== null && order === 'list'
@@ -237,7 +244,11 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
   const listed = active ? lists[active] : sorted.filter((p) => !skippedAll.includes(p))
   const swipe = active === 'designs' && mode === 'swipe'
   // Category numbers follow the Show choice and the search, so they count what picking them would list.
-  const forCategory = all.filter((p) => matchesOffer(p, query) && (active ? inGroup[active](p) : !skippedAll.includes(p)))
+  const inShow = (p: Post) => matchesOffer(p, query) && (active ? inGroup[active](p) : !skippedAll.includes(p))
+  const forCategory = all.filter((p) => inShow(p) && okBrand(p))
+  const forBrand = all.filter((p) => inShow(p) && okCategory(p))
+  // Every brand any of these posts has, A to Z with Other last; each counts what picking it would show.
+  const brandNames = [...new Set(all.flatMap((p) => brandMap.get(p.id)!))].sort((a, b) => (a === 'Other' ? 1 : b === 'Other' ? -1 : a.localeCompare(b)))
   const bulk = useBulk(swipe ? [] : listed.map((p) => p.id))
   if (!all.length) return <Empty icon="offer" text={t('Nothing is waiting. A new offer shows up here with its design until it is approved.')} />
   const post = (id: string) => listed.find((p) => p.id === id)
@@ -294,6 +305,10 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
             options={[{ value: '', label: t('All'), count: sorted.filter((p) => !skippedAll.includes(p)).length }, ...chips.map((x) => ({ value: x.id, label: t(x.label), count: lists[x.id].length }))]} />
         )}
         <CategoryPick posts={forCategory} from={all} value={category} onChange={setCategory} />
+        {brandNames.length > 1 && (
+          <FilterPick label={t('Brand')} value={brandOn ? brand : ''} onChange={setBrand}
+            options={[{ value: '', label: t('All brands'), count: forBrand.length }, ...brandNames.map((b) => ({ value: b, label: b === 'Other' ? t('Other') : b, count: forBrand.filter((p) => brandMap.get(p.id)!.includes(b)).length }))]} />
+        )}
         <FilterPick label={t('Sort')} value={order} onChange={(v) => setOrder(v as Order)} options={ORDERS.map((o) => ({ value: o.id, label: t(o.label) }))} />
       </FilterBar>
       {(!active || active === 'offers') && <MissingPrices data={{ ...data, posts: pending }} onOpen={onOpen} open />}

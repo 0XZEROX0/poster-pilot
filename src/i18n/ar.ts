@@ -1810,4 +1810,6 @@ export const ar: Record<string, string> = {
   'Add builds and bundles': 'إضافة تجميعات وباقات',
   'Make a PC build or a bundle from price-list products and save it in the price list with its own fixed price (Prices, Build / bundle). Needs Edit prices too.': 'عمل تجميعة PC أو باقة من منتجات قائمة الأسعار وحفظها في القائمة بسعر ثابت خاص بها (الأسعار، تجميعة / باقة). تحتاج صلاحية تعديل الأسعار أيضا.',
   Parts: 'القطع',
+  Brand: 'الماركة',
+  'All brands': 'كل الماركات',
 }
