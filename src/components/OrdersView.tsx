@@ -8,7 +8,7 @@ import { nudgeEngine } from '../data/nudge'
 import { nameOf } from '../data/profiles'
 import {
   ADDABLE, applyStep, CATEGORIES, DEFAULT_REPS, groupOf, isManual, leftOf, matchesOrder, orderNo, orders, paidOf, PAY_METHODS, periodSummary, priceOf, switchDraft, progressOf, SOURCE_LABEL, STATUS_LABEL, stepBy, timeLabel, undoOf, moves, waMessage, waNumber, WEB_LABEL, whereNow,
-  type Order, type Status, type Step, type StepKind,
+  type Order, type Step, type StepKind,
 } from '../data/orders'
 import { allowed, isOwner } from '../data/store'
 import { locale, t, tn } from '../i18n'
@@ -21,6 +21,8 @@ import { useKept } from '../data/kept'
 
 type Filter = 'all' | 'open' | 'new' | 'confirmed' | 'completed' | 'cancelled'
 const FILTERS: Filter[] = ['all', 'open', 'new', 'confirmed', 'completed', 'cancelled']
+/** The status names in the drop-down, with the website's words for New and Confirmed. */
+const FILTER_LABEL: Record<Filter, string> = { all: 'All', open: 'Open (new + confirmed)', new: 'New (on hold)', confirmed: 'Confirmed (in progress)', completed: 'Completed', cancelled: 'Cancelled' }
 /** Newest placed first (every status mixed), or the soonest pickup / delivery day first. */
 type Sort = 'newest' | 'due'
 
@@ -85,6 +87,7 @@ export function OrdersView() {
   const [filter, setFilter] = useKept<Filter>('orders.filter', 'all')
   const [sort, setSort] = useKept<Sort>('orders.sort', 'newest')
   const [search, setSearch] = useKept('orders.search', '')
+  const [how, setHow] = useKept<'' | 'pickup' | 'delivery'>('orders.delivery', '')
   const [selected, setSelected] = useState<string | null>(null)
   const [view, setView] = useKept<'list' | 'stats'>('orders.view', 'list')
   const [form, setForm] = useState<{ edit?: Order } | null>(null)
@@ -140,6 +143,7 @@ export function OrdersView() {
 
   const list = all
     .filter((x) => {
+      if (how && x.delivery !== how) return false
       if (search.trim()) return matchesOrder(x, search)
       if (filter === 'all') return true
       if (filter === 'open') return !x.closed
@@ -193,16 +197,41 @@ export function OrdersView() {
   return (
     <div className="mt">
       {top}
-      <div className="filters or-days">
-        <button className={`filter${period === 'all' ? ' on' : ''}`} onClick={() => setPeriod('all')}>{t('Any day')}</button>
-        {PERIODS.map((p) => <button key={p} className={`filter${period === p ? ' on' : ''}`} onClick={() => setPeriod(p)}>{t(PERIOD_LABEL[p])}</button>)}
+      {/* Day, status and pickup/delivery as drop-downs in one row, like Sales. Status also follows the tiles below. */}
+      <div className="os-bar">
+        <label className="os-field">
+          <span>{t('Day')}</span>
+          <select value={period} onChange={(e) => setPeriod(e.target.value as Period | 'all')}>
+            <option value="all">{t('Any day')}</option>
+            {PERIODS.map((p) => <option key={p} value={p}>{t(PERIOD_LABEL[p])}</option>)}
+          </select>
+        </label>
+        <label className="os-field">
+          <span>{t('Status')}</span>
+          <select value={filter} onChange={(e) => { setFilter(e.target.value as Filter); setSearch('') }}>
+            {FILTERS.map((f) => {
+              // With days picked, every status shows how many of those days' orders it has.
+              const n = days ? (summary ? (f === 'all' ? summary.all.n : f === 'open' ? summary.new.n + summary.confirmed.n : summary[f].n) : 0)
+                : (f === 'open' || f === 'new' || f === 'confirmed') ? counts[f] : 0
+              return <option key={f} value={f}>{`${t(FILTER_LABEL[f])}${n ? ` (${n})` : ''}`}</option>
+            })}
+          </select>
+        </label>
+        <label className="os-field">
+          <span>{t('Pickup or delivery')}</span>
+          <select value={how} onChange={(e) => setHow(e.target.value as '' | 'pickup' | 'delivery')}>
+            <option value="">{t('Both')}</option>
+            <option value="pickup">{t('Store pickup')}</option>
+            <option value="delivery">{t('Home delivery')}</option>
+          </select>
+        </label>
+        {period === 'custom' && (
+          <>
+            <label className="os-field"><span>{t('From')}</span><input type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label className="os-field"><span>{t('To')}</span><input type="date" value={to} max={today} onChange={(e) => setTo(e.target.value)} /></label>
+          </>
+        )}
       </div>
-      {period === 'custom' && (
-        <div className="form"><div className="two">
-          <label><span>{t('From')}</span><input type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)} /></label>
-          <label><span>{t('To')}</span><input type="date" value={to} max={today} onChange={(e) => setTo(e.target.value)} /></label>
-        </div></div>
-      )}
       {days && (
         <div className="or-sum" aria-live="polite">
           {SUM_TILES.map(({ f, label, cls }) => {
@@ -218,21 +247,6 @@ export function OrdersView() {
           {summary && <p className="small t2 or-sum-note">{t('Money is what was sold, at the agreed price, without delivery. "All orders" leaves out cancelled ones.')}</p>}
         </div>
       )}
-      <div className="mt-top">
-        <div className="filters">
-          {FILTERS.map((f) => {
-            // With days picked, every chip shows how many of those days' orders it has.
-            const n = days ? (summary ? (f === 'all' ? summary.all.n : f === 'open' ? summary.new.n + summary.confirmed.n : summary[f].n) : 0)
-              : (f === 'open' || f === 'new' || f === 'confirmed') ? counts[f] : 0
-            return (
-              <button key={f} className={`filter${filter === f && !search.trim() ? ' on' : ''}`} onClick={() => { setFilter(f); setSearch('') }}>
-                {t(f === 'all' ? 'All' : f === 'open' ? 'Open' : STATUS_LABEL[f as Status])}
-                {n ? <i>{n}</i> : null}
-              </button>
-            )
-          })}
-        </div>
-      </div>
       <div className="or-searchrow">
         <SearchBox value={search} onChange={setSearch} placeholder={t('Search name, phone, product, order number')} />
         <label className="or-sort"><span>{t('Sort')}</span>
@@ -253,7 +267,7 @@ export function OrdersView() {
                 const left = leftOf(x)
                 return (
                   <button key={x.id} className={`mt-card${current?.id === x.id && desktop ? ' sel' : ''}${!x.closed && x.date && x.date < today ? ' late' : ''}`} onClick={() => setSelected(x.id)}>
-                    <span className="mt-row"><span className="mt-no" dir="ltr">{orderNo(x)}</span><span className="or-chips"><SyncChip o={x} /><StatusChip o={x} /></span></span>
+                    <span className="mt-row">{/* The order number and when the order was placed, as on the order's own page. */}<span className="mt-no" title={t('Ordered on')}><bdi dir="ltr">{orderNo(x)}</bdi> · {when(x.placedAt)}</span><span className="or-chips"><SyncChip o={x} /><StatusChip o={x} /></span></span>
                     <b dir="auto">{x.customer || t('No name')}</b>
                     <span className="t2 or-items" dir="auto">{x.items.map((i) => (i.qty > 1 ? `${i.qty}× ${i.name}` : i.name)).join(' · ')}</span>
                     <span className="mt-row">
