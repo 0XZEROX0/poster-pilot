@@ -1756,6 +1756,11 @@ export const ar: Record<string, string> = {
   'per month': 'لكل شهر',
   completed: 'مكتمل',
   'PC build': 'تجميعة PC',
+  // Filter drop-downs (one look on every page).
+  'All styles': 'كل الستايلات',
+  'All stages': 'كل المراحل',
+  Days: 'الأيام',
+  Period: 'الفترة',
   'Ordered on': 'تاريخ الطلب',
   'Status': 'الحالة',
   'Pickup or delivery': 'استلام أو توصيل',

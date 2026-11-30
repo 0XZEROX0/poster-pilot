@@ -10,7 +10,7 @@ import { Poster } from './Poster'
 import { PostCard } from './PostRow'
 import { CardSize } from './CardSize'
 import { draftWasOpen, mayMakeCustom, NewCustomPostSheet } from './CustomPost'
-import { CategoryChips, categoryOn, Empty, Icon, SearchBox, StyleChips, styleOn, dayLabel, showToast, timeLabel } from './ui'
+import { CategoryPick, categoryOn, Empty, FilterBar, Icon, SearchBox, StylePick, styleOn, dayLabel, showToast, timeLabel } from './ui'
 import { useKept } from '../data/kept'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -146,8 +146,12 @@ export function PlannerView({ data, onOpen }: { data: Data; onOpen: (id: string)
         </div>
         <p className="hint cal-hint">{t('Pick a day to plan its posts.')}</p>
       </div>
-      {pool.length > 0 && <StyleChips posts={pool} value={style} onChange={setStyle} />}
-      {pool.length > 0 && <CategoryChips posts={pool} value={category} onChange={setCategory} />}
+      {pool.length > 0 && (
+        <FilterBar>
+          <CategoryPick posts={pool} value={category} onChange={setCategory} />
+          <StylePick posts={pool} value={style} onChange={setStyle} />
+        </FilterBar>
+      )}
       {pool.length > 0 && (
         <div className="review-bar tools">
           {actions.length > 0 && <BulkToggle bulk={bulk} />}
@@ -346,9 +350,11 @@ function DayView({ day, setDay, posts, onOpen, newPost }: { day: string; setDay:
         <aside className="tray">
           <div className="review-bar"><h2>{t('Approved posts')} <span className="group-count">{tray.length}</span></h2><CardSize /></div>
           <p className="hint">{picked ? t('Now tap a time to place it.') : t('Tap a post to edit it. To plan it, drag it onto a time, or tap its handle and then a time.')}</p>
-          <StyleChips posts={allTray} value={style} onChange={setStyle} className="tray-filters" />
-          <CategoryChips posts={allTray} value={category} onChange={setCategory} className="tray-filters" />
           {allTray.length > 4 || query ? <SearchBox value={query} onChange={setQuery} /> : null}
+          <FilterBar>
+            <CategoryPick posts={allTray} value={category} onChange={setCategory} />
+            <StylePick posts={allTray} value={style} onChange={setStyle} />
+          </FilterBar>
           {tray.length ? (
             <div className="tray-list">
               {tray.map((p) => {

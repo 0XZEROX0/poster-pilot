@@ -16,7 +16,7 @@ import { OrderForm } from './OrderForm'
 import { OrderStats } from './OrderStats'
 import { Sheet } from './Sheet'
 import { useDesktop } from './useDesktop'
-import { Empty, Icon, SearchBox, showToast } from './ui'
+import { Empty, FilterBar, FilterDate, FilterPick, Icon, SearchBox, showToast } from './ui'
 import { useKept } from '../data/kept'
 
 type Filter = 'all' | 'open' | 'new' | 'confirmed' | 'completed' | 'cancelled'
@@ -197,41 +197,29 @@ export function OrdersView() {
   return (
     <div className="mt">
       {top}
-      {/* Day, status and pickup/delivery as drop-downs in one row, like Sales. Status also follows the tiles below. */}
-      <div className="os-bar">
-        <label className="os-field">
-          <span>{t('Day')}</span>
-          <select value={period} onChange={(e) => setPeriod(e.target.value as Period | 'all')}>
-            <option value="all">{t('Any day')}</option>
-            {PERIODS.map((p) => <option key={p} value={p}>{t(PERIOD_LABEL[p])}</option>)}
-          </select>
-        </label>
-        <label className="os-field">
-          <span>{t('Status')}</span>
-          <select value={filter} onChange={(e) => { setFilter(e.target.value as Filter); setSearch('') }}>
-            {FILTERS.map((f) => {
-              // With days picked, every status shows how many of those days' orders it has.
-              const n = days ? (summary ? (f === 'all' ? summary.all.n : f === 'open' ? summary.new.n + summary.confirmed.n : summary[f].n) : 0)
-                : (f === 'open' || f === 'new' || f === 'confirmed') ? counts[f] : 0
-              return <option key={f} value={f}>{`${t(FILTER_LABEL[f])}${n ? ` (${n})` : ''}`}</option>
-            })}
-          </select>
-        </label>
-        <label className="os-field">
-          <span>{t('Pickup or delivery')}</span>
-          <select value={how} onChange={(e) => setHow(e.target.value as '' | 'pickup' | 'delivery')}>
-            <option value="">{t('Both')}</option>
-            <option value="pickup">{t('Store pickup')}</option>
-            <option value="delivery">{t('Home delivery')}</option>
-          </select>
-        </label>
+      <SearchBox value={search} onChange={setSearch} placeholder={t('Search name, phone, product, order number')} />
+      {/* Day, status and pickup/delivery as drop-downs in one row, like every page. Status also follows the tiles below. */}
+      <FilterBar>
+        <FilterPick label={t('Day')} value={period} onChange={(v) => setPeriod(v as Period | 'all')}
+          options={[{ value: 'all', label: t('Any day') }, ...PERIODS.map((p) => ({ value: p, label: t(PERIOD_LABEL[p]) }))]} />
+        <FilterPick label={t('Status')} value={filter} onChange={(v) => { setFilter(v as Filter); setSearch('') }}
+          options={FILTERS.map((f) => {
+            // With days picked, every status shows how many of those days' orders it has.
+            const n = days ? (summary ? (f === 'all' ? summary.all.n : f === 'open' ? summary.new.n + summary.confirmed.n : summary[f].n) : 0)
+              : (f === 'open' || f === 'new' || f === 'confirmed') ? counts[f] : 0
+            return { value: f, label: t(FILTER_LABEL[f]), count: n || undefined }
+          })} />
+        <FilterPick label={t('Pickup or delivery')} value={how} onChange={(v) => setHow(v as '' | 'pickup' | 'delivery')}
+          options={[{ value: '', label: t('Both') }, { value: 'pickup', label: t('Store pickup') }, { value: 'delivery', label: t('Home delivery') }]} />
+        <FilterPick label={t('Sort')} value={sort} onChange={(v) => setSort(v as Sort)}
+          options={[{ value: 'newest', label: t('Newest first') }, { value: 'due', label: t('Pickup / delivery day') }]} />
         {period === 'custom' && (
           <>
-            <label className="os-field"><span>{t('From')}</span><input type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)} /></label>
-            <label className="os-field"><span>{t('To')}</span><input type="date" value={to} max={today} onChange={(e) => setTo(e.target.value)} /></label>
+            <FilterDate label={t('From')} value={from} max={today} onChange={setFrom} />
+            <FilterDate label={t('To')} value={to} max={today} onChange={setTo} />
           </>
         )}
-      </div>
+      </FilterBar>
       {days && (
         <div className="or-sum" aria-live="polite">
           {SUM_TILES.map(({ f, label, cls }) => {
@@ -247,15 +235,6 @@ export function OrdersView() {
           {summary && <p className="small t2 or-sum-note">{t('Money is what was sold, at the agreed price, without delivery. "All orders" leaves out cancelled ones.')}</p>}
         </div>
       )}
-      <div className="or-searchrow">
-        <SearchBox value={search} onChange={setSearch} placeholder={t('Search name, phone, product, order number')} />
-        <label className="or-sort"><span>{t('Sort')}</span>
-          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-            <option value="newest">{t('Newest first')}</option>
-            <option value="due">{t('Pickup / delivery day')}</option>
-          </select>
-        </label>
-      </div>
       {today2 > 0 && !search.trim() && filter === 'open' && <p className="banner mt-late">{tn(today2 === 1 ? '%n order is due today.' : '%n orders are due today.', { n: today2 })}</p>}
       {error && <p className="banner banner-bad mt-late" dir="ltr">{/permission/i.test(error) ? t('Your role does not allow this. Make sure the latest rules are published in Firebase.') : error}</p>}
       <div className={desktop ? 'mt-split' : ''}>

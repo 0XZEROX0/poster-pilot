@@ -10,7 +10,7 @@ import { t } from '../i18n'
 import { MissingPrices } from './PriceCheck'
 import { Poster } from './Poster'
 import { StageChip } from './PostRow'
-import { CategoryChips, categoryOn, Chip, Empty, Icon, SearchBox, showToast } from './ui'
+import { CategoryPick, categoryOn, Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
 import { useKept } from '../data/kept'
 
 const egp = (n: number) => `${n.toLocaleString('en-US')} EGP`
@@ -276,9 +276,6 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
     <div className="view">
       <div className="review-bar tools">
         <SearchBox value={query} onChange={setQuery} placeholder={t('Search by item or price…')} />
-        <select className="sort-pick" aria-label={t('Sort')} value={order} onChange={(e) => setOrder(e.target.value as Order)}>
-          {ORDERS.map((o) => <option key={o.id} value={o.id}>{t(o.label)}</option>)}
-        </select>
         {active === 'designs' && (
           <div className="seg">
             <button className={mode === 'cards' ? 'on' : ''} onClick={() => setMode('cards')}>{t('Cards')}</button>
@@ -288,13 +285,14 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
         {!swipe && actions.length > 0 && <BulkToggle bulk={bulk} />}
         <CardSize />
       </div>
-      {chips.length > 1 && (
-        <div className="filters" role="group" aria-label={t('Show')}>
-          <button className={active ? 'filter' : 'filter on'} aria-pressed={!active} onClick={() => setShow('')}>{t('All')} <i>{all.length - skippedAll.length}</i></button>
-          {chips.map((x) => <button key={x.id} className={active === x.id ? 'filter on' : 'filter'} aria-pressed={active === x.id} onClick={() => setShow(x.id)}>{t(x.label)} <i>{totals[x.id]}</i></button>)}
-        </div>
-      )}
-      <CategoryChips posts={all} value={category} onChange={setCategory} />
+      <FilterBar>
+        {chips.length > 1 && (
+          <FilterPick label={t('Show')} value={active || ''} onChange={(v) => setShow(v as Show)}
+            options={[{ value: '', label: t('All'), count: all.length - skippedAll.length }, ...chips.map((x) => ({ value: x.id, label: t(x.label), count: totals[x.id] }))]} />
+        )}
+        <CategoryPick posts={all} value={category} onChange={setCategory} />
+        <FilterPick label={t('Sort')} value={order} onChange={(v) => setOrder(v as Order)} options={ORDERS.map((o) => ({ value: o.id, label: t(o.label) }))} />
+      </FilterBar>
       {(!active || active === 'offers') && <MissingPrices data={{ ...data, posts: pending }} onOpen={onOpen} open />}
       {swipe ? (
         lists.designs.length ? <SwipeDeck posts={lists.designs} onOpen={onOpen} /> : <Empty icon="search" text={t('Nothing matches.')} />
