@@ -267,7 +267,7 @@ export function BrainstormView({ data, onOpen }: { data: Data; onOpen: (id: stri
               })}
             </div>
           ) : (
-            <Empty icon="review" text={query.trim() ? t('No post matches your search.') : t('No approved posts yet. Approve posters in Review first.')} />
+            <Empty icon="review" text={query.trim() ? t('No post matches your search.') : t('No approved posts yet. Approve offers and their designs first.')} />
           )}
         </aside>
       </div>

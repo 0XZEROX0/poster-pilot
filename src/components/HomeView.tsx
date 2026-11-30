@@ -6,7 +6,7 @@ import { problemText } from './FixView'
 import { MissingPrices } from './PriceCheck'
 import { Poster } from './Poster'
 import { PostRow } from './PostRow'
-import { ReviewCard } from './ReviewView'
+import { ReviewCard } from './Designs'
 import { Empty, Icon, dayLabel, timeLabel } from './ui'
 
 export type Tab = 'home' | 'dashboard' | 'prices' | 'builder' | 'offers' | 'review' | 'fix' | 'calendar' | 'brainstorm' | 'posted' | 'database' | 'activity' | 'health' | 'maintenance' | 'orders' | 'hr'
@@ -30,13 +30,13 @@ export function HomeView({ data, go, onOpen, desktop = false }: Props) {
   const building = of('building')
   const postedToday = of('posted').filter((p) => whenOf(p)?.date === today).length
   const allTiles: { tab: Tab; label: string; count: number; tone: string; icon: string }[] = [
-    { tab: 'review', label: t('To review'), count: review.length, tone: 'warn', icon: 'review' },
+    { tab: 'offers', label: t('To review'), count: review.length, tone: 'warn', icon: 'review' },
     { tab: 'fix', label: t('Needs fixing'), count: fix.length, tone: 'bad', icon: 'fix' },
     { tab: 'calendar', label: t('Ready to schedule'), count: ready.length, tone: 'warn', icon: 'clock' },
     { tab: 'calendar', label: t('Scheduled'), count: scheduled.length, tone: 'info', icon: 'calendar' },
     { tab: 'posted', label: t('Posted today'), count: postedToday, tone: 'good', icon: 'posted' },
   ]
-  const tiles = allTiles.filter((x) => seesPage(x.tab))
+  const tiles = allTiles.filter((x) => seesPage(x.tab === 'offers' ? 'review' : x.tab))
   const tileRow = (
     <div className="tiles">
       {tiles.map((x) => (
@@ -106,7 +106,7 @@ export function HomeView({ data, go, onOpen, desktop = false }: Props) {
         {seesPage('review') && <section>
           <h2>
             {t('To review')}
-            {review.length > 3 && <button className="link" onClick={() => go('review')}>{t('All')} ({review.length})</button>}
+            {review.length > 3 && <button className="link" onClick={() => go('offers')}>{t('All')} ({review.length})</button>}
           </h2>
           {review.length ? <div className="cards cards-3">{review.slice(0, 3).map((p) => <ReviewCard key={p.id} post={p} onOpen={onOpen} />)}</div> : <div className="list"><Empty icon="review" text={t('Nothing to review. New posters will show up here.')} /></div>}
         </section>}

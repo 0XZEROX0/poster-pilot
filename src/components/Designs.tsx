@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { matchesSearch, stageOf, titleOf, onFacebook } from '../data/logic'
+import { titleOf } from '../data/logic'
 import { allowed, backend } from '../data/store'
-import { BulkBar, BulkToggle, Pick, useBulk, type BulkAction } from './Bulk'
-import { CardSize } from './CardSize'
-import type { Data, Post } from '../data/types'
+import type { Post } from '../data/types'
 import { t } from '../i18n'
 import { Poster } from './Poster'
 import { PriceText } from './PostRow'
-import { Empty, Icon, SearchBox, showToast } from './ui'
-import { useKept } from '../data/kept'
+import { Icon, showToast } from './ui'
 
 /** An approved post goes out only once it has a date and a time, so say when one is still needed. */
 export const approvedText = (p: Post) => (p.postDate && p.postTime ? 'Approved' : 'Approved. Give it a time in the Planner.')
@@ -37,11 +34,18 @@ export function ReviewCard({ post: p, onOpen }: { post: Post; onOpen: (id: strin
 }
 
 const MODE_KEY = 'posterpilot.review'
-const savedMode = (): 'cards' | 'swipe' => {
+export const savedMode = (): 'cards' | 'swipe' => {
   try {
     return localStorage.getItem(MODE_KEY) === 'swipe' ? 'swipe' : 'cards'
   } catch {
     return 'cards'
+  }
+}
+export const saveMode = (mode: 'cards' | 'swipe') => {
+  try {
+    localStorage.setItem(MODE_KEY, mode)
+  } catch {
+    // No storage: the choice lasts for this visit.
   }
 }
 
@@ -55,7 +59,7 @@ const SWIPES: Record<Swipe, { feedback: 'Done' | 'Redo next image' | 'ignore'; l
 const SWIPE_AT = 90
 
 /** One poster at a time: swipe up to approve, left to redo with the next photo, right to skip. */
-function SwipeDeck({ posts, onOpen }: { posts: Post[]; onOpen: (id: string) => void }) {
+export function SwipeDeck({ posts, onOpen }: { posts: Post[]; onOpen: (id: string) => void }) {
   const [move, setMove] = useState<{ x: number; y: number } | null>(null)
   const [leaving, setLeaving] = useState<Swipe | null>(null)
   const moved = useRef(false)
@@ -138,86 +142,16 @@ function SwipeDeck({ posts, onOpen }: { posts: Post[]; onOpen: (id: string) => v
 }
 
 /** A skipped poster, kept so it can be looked at again and put back. */
-function SkippedCard({ post: p, onOpen }: { post: Post; onOpen: (id: string) => void }) {
+export function SkippedCard({ post: p, onOpen }: { post: Post; onOpen: (id: string) => void }) {
   return (
     <article className="card">
       <button className="card-poster" onClick={() => onOpen(p.id)} aria-label={t('Edit')}><Poster post={p} zoom /></button>
       <div className="card-body">
         <h3 dir="auto">{titleOf(p)}</h3>
         <div className="actions">
-          <button className="btn btn-primary" onClick={() => backend.updatePost(p.id, { feedback: '' }).then(() => showToast(t('Back in review')))}><Icon name="review" size={18} />{t('Back to review')}</button>
+          <button className="btn btn-primary" onClick={() => backend.updatePost(p.id, { feedback: '' }).then(() => showToast(t('Back in Designs')))}><Icon name="review" size={18} />{t('Back to Designs')}</button>
         </div>
       </div>
     </article>
-  )
-}
-
-const SKIPPED = '\u0000skipped'
-
-/** Finished posters waiting for a decision, as cards or one at a time to swipe. */
-export function ReviewView({ data, onOpen }: { data: Data; onOpen: (id: string) => void }) {
-  const [style, setStyle] = useKept('review.style', '')
-  const [mode, setMode] = useState(savedMode)
-  const [query, setQuery] = useKept('review.search', '')
-  const posts = data.posts.filter((p) => stageOf(p) === 'review')
-  // Skipped posters that do have a poster: the ones worth a second look.
-  const skipped = data.posts.filter((p) => stageOf(p) === 'skipped' && (p.posterUrl || p.kind))
-  const counts = new Map<string, number>()
-  for (const p of posts) counts.set(p.style, (counts.get(p.style) ?? 0) + 1)
-  // A style whose last poster was just decided falls back to all styles.
-  const active = style === SKIPPED ? (skipped.length ? SKIPPED : '') : counts.has(style) ? style : ''
-  const shown = (active ? posts.filter((p) => p.style === active) : posts).filter((p) => matchesSearch(p, query))
-  const shownSkipped = skipped.filter((p) => matchesSearch(p, query))
-  const listed = active === SKIPPED ? shownSkipped : shown
-  const bulk = useBulk(listed.map((p) => p.id))
-  if (!posts.length && !skipped.length) return <div className="view"><Empty icon="review" text={t('Nothing to review. New posters will show up here.')} /></div>
-  const post = (id: string) => listed.find((p) => p.id === id)
-  const set = (feedback: '' | 'Done' | 'Redo' | 'ignore') => (id: string) => backend.updatePost(id, { feedback })
-  const remove: BulkAction = { label: 'Delete', icon: 'trash', tone: 'danger', confirm: true, run: (id) => (post(id) && !onFacebook(post(id)!) ? backend.removePost(id) : false) }
-  const actions: BulkAction[] = active === SKIPPED
-    ? [...(allowed('designs.approve') ? [{ label: 'Back to review', icon: 'redo', tone: 'primary' as const, run: set('') }] : []), ...(allowed('delete') ? [remove] : [])]
-    : [
-        ...(allowed('designs.approve') ? [{ label: 'Approve', icon: 'check', tone: 'primary' as const, run: set('Done') }, { label: 'Redo', icon: 'redo', run: (id: string) => (post(id)?.kind ? false : set('Redo')(id)) }, { label: 'Skip', icon: 'skip', run: set('ignore') }] : []),
-        ...(allowed('delete') ? [remove] : []),
-      ]
-  const pickMode = (next: 'cards' | 'swipe') => {
-    setMode(next)
-    try {
-      localStorage.setItem(MODE_KEY, next)
-    } catch {
-      // No storage: the choice lasts for this visit.
-    }
-  }
-  return (
-    <div className="view">
-      <div className="review-bar">
-        <div className="filters" role="group" aria-label={t('Style')}>
-          <button className={active ? 'filter' : 'filter on'} aria-pressed={!active} onClick={() => setStyle('')}>{t('All')} <i>{posts.length}</i></button>
-          {counts.size > 1 && [...counts].sort((a, b) => a[0].localeCompare(b[0])).map(([name, n]) => (
-            <button key={name} className={active === name ? 'filter on' : 'filter'} aria-pressed={active === name} onClick={() => setStyle(name)}>{name || t('No style')} <i>{n}</i></button>
-          ))}
-          {skipped.length > 0 && <button className={active === SKIPPED ? 'filter on' : 'filter'} aria-pressed={active === SKIPPED} onClick={() => setStyle(SKIPPED)}>{t('Skipped')} <i>{skipped.length}</i></button>}
-        </div>
-        {active !== SKIPPED && (
-          <div className="seg">
-            <button className={mode === 'cards' ? 'on' : ''} onClick={() => pickMode('cards')}>{t('Cards')}</button>
-            <button className={mode === 'swipe' ? 'on' : ''} onClick={() => pickMode('swipe')}>{t('Swipe')}</button>
-          </div>
-        )}
-        {(active === SKIPPED || mode === 'cards') && actions.length > 0 && <BulkToggle bulk={bulk} />}
-        <CardSize />
-      </div>
-      <SearchBox value={query} onChange={setQuery} />
-      {active === SKIPPED && shownSkipped.length ? (
-        <div className="cards">{shownSkipped.map((p) => <Pick key={p.id} bulk={bulk} id={p.id} show={actions.length > 0}><SkippedCard post={p} onOpen={onOpen} /></Pick>)}</div>
-      ) : active === SKIPPED || !shown.length ? (
-        <Empty icon="review" text={query.trim() ? t('No post matches your search.') : t('Nothing to review. New posters will show up here.')} />
-      ) : mode === 'swipe' ? (
-        <SwipeDeck posts={shown} onOpen={onOpen} />
-      ) : (
-        <div className="cards">{shown.map((p) => <Pick key={p.id} bulk={bulk} id={p.id} show={actions.length > 0}><ReviewCard post={p} onOpen={onOpen} /></Pick>)}</div>
-      )}
-      {(active === SKIPPED || mode === 'cards') && <BulkBar bulk={bulk} actions={actions} />}
-    </div>
   )
 }

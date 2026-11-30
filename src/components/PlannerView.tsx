@@ -364,7 +364,7 @@ function DayView({ day, setDay, posts, onOpen, newPost }: { day: string; setDay:
               })}
             </div>
           ) : (
-            <Empty icon="review" text={query.trim() ? t('No post matches your search.') : t('No other approved posts. Approve posters in Review first.')} />
+            <Empty icon="review" text={query.trim() ? t('No post matches your search.') : t('No other approved posts. Approve offers and their designs first.')} />
           )}
         </aside>
       </div>
