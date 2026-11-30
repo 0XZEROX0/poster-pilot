@@ -7,7 +7,10 @@ import { nudgeEngine } from './nudge'
 import { ignoreFrom, mktFrom, type MktIgnore, type PriceMkt } from './priceMarket'
 
 // The price list, kept in the app's database only (no sheet). Firestore layout:
-//   prices/{category}  { name, order, items: { [productId]: PriceItem without id } }   one document per category
+//   prices/{category}  { name, order, items: { [productId]: PriceItem without id }, tab? }   one document per category
+//                      The id never changes. `name` is what people see and can be renamed (perm 'prices.categories').
+//                      `tab` is the name a category made in the app was given at first: the engine keeps using it in
+//                      the product list, so offers made before a rename still find their prices.
 //   prices/_meta       { version, at }   version goes up with every change, so the engine (n8n) reads one
 //                                        document to know whether anything changed
 //   priceLog/{auto}    { cat, pid, name, changes: [{ f, from, to }], act, at, by, byName }   never changed or removed
@@ -151,7 +154,7 @@ export function webNameDiff(item: PriceItem): string | null {
 export type PriceCategory = { id: string; name: string; order: number; items: PriceItem[] }
 
 export type FieldChange = { f: string; from: string; to: string }
-export type PriceChange = { id: string; cat: string; pid: string; name: string; act: 'edit' | 'add' | 'remove' | 'bulk' | 'cost'; changes: FieldChange[]; at: number; by: string; byName: string }
+export type PriceChange = { id: string; cat: string; pid: string; name: string; act: 'edit' | 'add' | 'remove' | 'bulk' | 'cost' | 'cat.add' | 'cat.rename' | 'cat.remove'; changes: FieldChange[]; at: number; by: string; byName: string }
 
 /** What can be changed on a product. */
 export type ItemPatch = Partial<Omit<PriceItem, 'id' | 'at' | 'byName'>>
@@ -181,7 +184,7 @@ export function casePsu(item: PriceItem | undefined): string {
 export const specChips = (item: PriceItem): string[] =>
   Object.entries(item.specs ?? {}).flatMap(([k, v]) => (!v ? [] : k === 'psu' ? (NO.test(v) ? [] : [`PSU ${v}`]) : [v]))
 
-const FIELD_LABEL: Record<string, string> = { cost: 'Cost', in: 'In build', alone: 'Alone', online: 'Price before', onlineSale: 'Price after', web: 'Website product', warranty: 'Warranty', name: 'Name', company: 'Company', group: 'Group', hidden: 'Hidden', out: 'Stock', specs: 'Specs' }
+const FIELD_LABEL: Record<string, string> = { category: 'Category', cost: 'Cost', in: 'In build', alone: 'Alone', online: 'Price before', onlineSale: 'Price after', web: 'Website product', warranty: 'Warranty', name: 'Name', company: 'Company', group: 'Group', hidden: 'Hidden', out: 'Stock', specs: 'Specs' }
 export const fieldLabel = (f: string) => FIELD_LABEL[f] ?? SPEC_LABEL[f.replace(/^specs\./, '')] ?? f
 
 /** "5,500", or a dash when there is no price. Western digits in both languages, like the price list. */
@@ -284,7 +287,25 @@ export function categoryOf(id: string, d: DocumentData): PriceCategory {
   return { id, name: String(d.name ?? id), order: typeof d.order === 'number' ? d.order : 99, items }
 }
 
+/** A category name as typed: spaces tidied, at most 40 letters. */
+export const cleanCategoryName = (name: string) => name.replace(/\s+/g, ' ').trim().slice(0, 40)
+
+/** Why a category name cannot be used, or '' when it can. Names are compared without case or extra spaces. */
+export function categoryNameProblem(name: string, cats: PriceCategory[], self?: string): string {
+  const n = cleanCategoryName(name)
+  if (!n) return 'Give the category a name.'
+  if (cats.some((c) => c.id !== self && fold(c.name) === fold(n))) return 'There is already a category with this name.'
+  return ''
+}
+
+/** An id for a new category: never changes, safe as a document id, and never one of the old sheet ids. */
+export const newCategoryId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 4)}`
+
 export interface PriceBackend {
+  /** Categories (perm 'prices.categories'). A category can only be deleted when it has no products. */
+  addCategory(name: string, order: number): Promise<string>
+  renameCategory(cat: PriceCategory, name: string): Promise<void>
+  removeCategory(cat: PriceCategory): Promise<void>
   watch(onData: (cats: PriceCategory[]) => void, onError: (message: string) => void): () => void
   /** A new product when `before` is null. */
   save(cat: string, id: string, patch: ItemPatch, before: PriceItem | null): Promise<void>
@@ -324,7 +345,32 @@ function firestorePrices(db: Firestore): PriceBackend {
     // The product list, the prices of open posts and the website follow at once, not at their next timed check.
     nudgeEngine(getAuth(db.app), ['lists', 'website'])
   }
+  /** A category change with its history line and a new version, in one step. */
+  const categoryStep = async (cat: string, act: 'cat.add' | 'cat.rename' | 'cat.remove', name: string, change: FieldChange, write: (b: ReturnType<typeof writeBatch>) => void) => {
+    const { by, byName } = who()
+    const batch = writeBatch(db)
+    write(batch)
+    batch.set(doc(collection(db, 'priceLog')), { cat, pid: '', name, act, changes: [change], at: serverTimestamp(), by, byName })
+    batch.set(doc(db, 'prices', '_meta'), { version: increment(1), at: serverTimestamp() }, { merge: true })
+    await batch.commit()
+    nudgeEngine(getAuth(db.app), ['lists'])
+  }
   return {
+    async addCategory(name, order) {
+      const id = newCategoryId()
+      const n = cleanCategoryName(name)
+      await categoryStep(id, 'cat.add', n, { f: 'category', from: '', to: n }, (b) => b.set(doc(db, 'prices', id), { name: n, tab: n, order, items: {} }))
+      return id
+    },
+    async renameCategory(cat, name) {
+      const n = cleanCategoryName(name)
+      if (n === cat.name) return
+      await categoryStep(cat.id, 'cat.rename', n, { f: 'category', from: cat.name, to: n }, (b) => b.update(doc(db, 'prices', cat.id), { name: n }))
+    },
+    async removeCategory(cat) {
+      if (cat.items.length) throw new Error('not-empty')
+      await categoryStep(cat.id, 'cat.remove', cat.name, { f: 'category', from: cat.name, to: '' }, (b) => b.delete(doc(db, 'prices', cat.id)))
+    },
     watch(onData, onError) {
       return onSnapshot(
         collection(db, 'prices'),
@@ -427,7 +473,31 @@ function localPrices(): PriceBackend {
   const edit = (cat: string, fn: (items: PriceItem[]) => PriceItem[]) => {
     cats = cats.map((c) => (c.id === cat ? { ...c, items: fn(c.items) } : c))
   }
+  const catNote = (cat: string, act: PriceChange['act'], name: string, change: FieldChange) => {
+    log = [{ id: `l${Date.now()}${Math.random().toString(36).slice(2, 6)}`, cat, pid: '', name, act, changes: [change], at: Date.now(), by: 'demo-you', byName: 'You' }, ...log].slice(0, 300)
+  }
   return {
+    async addCategory(name, order) {
+      const id = newCategoryId()
+      const n = cleanCategoryName(name)
+      cats = [...cats, { id, name: n, order, items: [] }]
+      catNote(id, 'cat.add', n, { f: 'category', from: '', to: n })
+      persist()
+      return id
+    },
+    async renameCategory(cat, name) {
+      const n = cleanCategoryName(name)
+      if (n === cat.name) return
+      cats = cats.map((c) => (c.id === cat.id ? { ...c, name: n } : c))
+      catNote(cat.id, 'cat.rename', n, { f: 'category', from: cat.name, to: n })
+      persist()
+    },
+    async removeCategory(cat) {
+      if (cats.find((c) => c.id === cat.id)?.items.length) throw new Error('not-empty')
+      cats = cats.filter((c) => c.id !== cat.id)
+      catNote(cat.id, 'cat.remove', cat.name, { f: 'category', from: cat.name, to: '' })
+      persist()
+    },
     watch(onData) {
       listeners.add(onData)
       onData(cats)

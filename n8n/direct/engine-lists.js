@@ -8,6 +8,7 @@ const DB = 'projects/' + PROJECT + '/databases/(default)/documents';
 // no longer read. The product list the rest of the engine uses (catalog/products) is made from it with the
 // sheet's tab names as categories and the "alone" price, exactly as the sheet columns gave them before.
 // The accessory categories split out of Accessories on 2026-11-14 still count as 'Acc', so posts keep matching.
+// A category made in the app uses its first name (tab), so renaming it on the Prices page does not unlink offers.
 const TAB_OF = { mb: 'MB', cpu: 'CPU', vga: 'VGA', ssd: 'SSD', ram: 'RAM', cooler: 'Cooler', fans: 'Case Fans', psu: 'PSU', monitor: 'Monitor', case: 'Case', acc: 'Acc', keyboard: 'Acc', mouse: 'Acc', pad: 'Acc', gamepad: 'Acc', stand: 'Acc', speaker: 'Acc', headset: 'Acc', laptop: 'Laptop', accfan: 'ACC FAN', paste: 'Thermalpaste' };
 const ORDER = Object.keys(TAB_OF);
 const cats = (($('Read price list').first().json.documents) || []).map(docOf).filter(d => d.id !== '_meta');
@@ -16,7 +17,7 @@ const products = [];
 for (const c of cats) {
   const items = Object.values((c.f.items && typeof c.f.items === 'object') ? c.f.items : {}).filter(it => it && clean(it.name));
   items.sort((a, b) => (Number(a.n) || 1e9) - (Number(b.n) || 1e9));
-  for (const it of items) products.push({ category: TAB_OF[c.id] || clean(c.f.name) || c.id, name: clean(it.name), price: (it.alone === null || it.alone === undefined || it.alone === '') ? '' : Number(it.alone).toLocaleString('en-US'), company: clean(it.company) });
+  for (const it of items) products.push({ category: TAB_OF[c.id] || clean(c.f.tab) || clean(c.f.name) || c.id, name: clean(it.name), price: (it.alone === null || it.alone === undefined || it.alone === '') ? '' : Number(it.alone).toLocaleString('en-US'), company: clean(it.company) });
 }
 const priced = products.filter(p => isNum(p.price)).length;
 const have = {};

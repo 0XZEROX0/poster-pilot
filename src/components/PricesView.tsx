@@ -6,6 +6,7 @@ import { allowed } from '../data/store'
 import { locale, t, tn } from '../i18n'
 import { MarketLine, MarketPanel, MarketSheet, type PriceCellFn } from './PriceMarket'
 import { CompetitorShopsSheet } from './CompetitorShops'
+import { CategoriesSheet } from './PriceCategories'
 import { isCheaperElsewhere, mktOf } from '../data/priceMarket'
 import { Sheet } from './Sheet'
 import { Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
@@ -59,6 +60,8 @@ export function PricesView() {
   const [changes, setChanges] = useState(false)
   const [bulk, setBulk] = useState(false)
   const [shopsOpen, setShopsOpen] = useState(false)
+  const [catsOpen, setCatsOpen] = useState(false)
+  const canCats = allowed('prices.categories')
   const current = cats.find((c) => c.id === cat)
   const rows = useMemo(() => {
     const out: { cat: PriceCategory; item: PriceItem }[] = []
@@ -111,6 +114,7 @@ export function PricesView() {
             {canCost && <CostEye />}
             <button className="link" onClick={() => setChanges(true)}><Icon name="clock" size={16} />{t('Changes')}</button>
             {canEdit && <button className="link" onClick={() => setShopsOpen(true)} title={t('Which shops prices are compared with')}><Icon name="globe" size={16} />{t('Competitor shops')}</button>}
+            {canCats && <button className="link" onClick={() => setCatsOpen(true)} title={t('Add, rename or delete categories')}><Icon name="edit" size={16} />{t('Categories')}</button>}
             {canEdit && current && <button className="link" onClick={() => setBulk(true)}><Icon name="edit" size={16} />{t('Change all by %')}</button>}
             {canEdit && <button className="btn btn-primary" onClick={() => setOpen({ cat: current?.id ?? cats[0].id, item: null })}><Icon name="plus" size={18} />{t('Product')}</button>}
           </div>
@@ -168,6 +172,7 @@ export function PricesView() {
         const item = c?.items.find((i) => i.id === mkt.id)
         return c && item ? <MarketSheet cat={c} item={item} cell={priceCell} onClose={() => setMkt(null)} /> : null
       })()}
+      {catsOpen && <CategoriesSheet cats={cats} onClose={() => setCatsOpen(false)} onAdded={setCat} />}
       {changes && <ChangesSheet cats={cats} withCost={canCost} onClose={() => setChanges(false)} />}
       {bulk && current && <BulkSheet cat={current} onClose={() => setBulk(false)} />}
       {shopsOpen && <CompetitorShopsSheet onClose={() => setShopsOpen(false)} />}
@@ -776,7 +781,7 @@ function ChoiceField({ label, value, options, more = [], moreLabel, readOnly, on
 function ChangeList({ log, cats }: { log: PriceChange[]; cats?: PriceCategory[] }) {
   // Cost lines only show the numbers while the cost eye is open.
   const costOn = useCostShown()
-  const ACT: Record<string, string> = { add: 'Added', remove: 'Deleted', bulk: 'Changed all by %', cost: 'Cost' }
+  const ACT: Record<string, string> = { add: 'Added', remove: 'Deleted', bulk: 'Changed all by %', cost: 'Cost', 'cat.add': 'Category added', 'cat.rename': 'Category renamed', 'cat.remove': 'Category deleted' }
   // Without 'See website prices' the Price before / after changes are left out, and a line with nothing else goes.
   const web = seeWeb()
   const shown = web ? log : log.flatMap((l) => {
@@ -791,7 +796,7 @@ function ChangeList({ log, cats }: { log: PriceChange[]; cats?: PriceCategory[] 
             <b>{nameOf(l.by, l.byName) || t('Someone')}</b>
             <span className="muted">{new Date(l.at).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>
             {ACT[l.act] && <Chip>{t(ACT[l.act])}</Chip>}
-            {cats && <Chip>{cats.find((c) => c.id === l.cat)?.name ?? l.cat}</Chip>}
+            {cats && !l.act.startsWith('cat.') && <Chip>{cats.find((c) => c.id === l.cat)?.name ?? l.cat}</Chip>}
           </div>
           {cats && <div dir="auto">{l.name}</div>}
           {l.act !== 'remove' && l.act !== 'add' && (
