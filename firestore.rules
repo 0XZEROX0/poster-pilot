@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -333,12 +333,26 @@ service cloud.firestore {
     // The price list: one document per category (items keyed by product id) and prices/_meta, whose
     // version goes up with every change. Everyone inside reads it; changing it needs 'Edit prices'.
     // Every change comes with a line in priceLog, which nobody can change or remove afterwards.
+    // Categories ('Manage price categories'): a new one starts empty, renaming changes only `name` (the id and
+    // `tab`, the name the engine's product list keeps using, never change), and only an empty one can be deleted.
     match /prices/{cat} {
       allow read: if isMember();
-      allow create, update: if can('prices.edit') && (cat == '_meta'
-        ? request.resource.data.keys().hasOnly(['version', 'at']) && request.resource.data.version is int
-        : request.resource.data.keys().hasOnly(['name', 'order', 'items', 'importedAt']) && request.resource.data.items is map);
-      allow delete: if false;
+      allow create, update: if cat == '_meta'
+        && canAny(['prices.edit', 'prices.categories'])
+        && request.resource.data.keys().hasOnly(['version', 'at']) && request.resource.data.version is int;
+      allow create: if cat != '_meta' && can('prices.categories')
+        && request.resource.data.keys().hasOnly(['name', 'tab', 'order', 'items'])
+        && catName(request.resource.data.name) && request.resource.data.tab == request.resource.data.name
+        && request.resource.data.order is int && request.resource.data.items == {};
+      allow update: if cat != '_meta'
+        && request.resource.data.keys().hasOnly(['name', 'tab', 'order', 'items', 'importedAt']) && request.resource.data.items is map
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items', 'name'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['items']) || can('prices.edit'))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name']) || (can('prices.categories') && catName(request.resource.data.name)));
+      allow delete: if cat != '_meta' && can('prices.categories') && resource.data.get('items', {}).size() == 0;
+    }
+    function catName(n) {
+      return n is string && n.size() > 0 && n.size() <= 40;
     }
     // What each product costs the shop. Kept apart from prices/* (which everyone inside, the engine and the website
     // sync read) so that only roles with 'See and edit cost' can read it at all. costs/{category} { items: { [productId]: { cost, at, byName } } }.
@@ -401,7 +415,7 @@ service cloud.firestore {
     }
     match /priceLog/{id} {
       allow read: if isMember();
-      allow create: if can('prices.edit')
+      allow create: if (request.resource.data.act in ['cat.add', 'cat.rename', 'cat.remove'] ? can('prices.categories') : can('prices.edit'))
         && request.resource.data.keys().hasOnly(['cat', 'pid', 'name', 'act', 'changes', 'at', 'by', 'byName'])
         && request.resource.data.by == request.auth.uid
         && request.resource.data.at == request.time
@@ -409,7 +423,7 @@ service cloud.firestore {
         && request.resource.data.pid is string && request.resource.data.pid.size() <= 40
         && request.resource.data.name is string && request.resource.data.name.size() <= 400
         && request.resource.data.byName is string && request.resource.data.byName.size() <= 200
-        && request.resource.data.act in ['edit', 'add', 'remove', 'bulk']
+        && request.resource.data.act in ['edit', 'add', 'remove', 'bulk', 'cat.add', 'cat.rename', 'cat.remove']
         && request.resource.data.changes is list && request.resource.data.changes.size() <= 12;
       allow update, delete: if false;
     }
