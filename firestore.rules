@@ -123,6 +123,10 @@ service cloud.firestore {
         // An offer is approved by someone other than the person who made it. The owner always may.
         && (!keys.hasAny(['offer', 'offerNote', 'offerBy'])
           || (can('offers.approve') && (isOwner() || isAdmin() || was.get('createdBy', '') != request.auth.uid))
+          // Someone who approves designs and sends products to Designer from Prices approves their own new offer at
+          // once, so it goes straight to its design (and then to the Planner). Only from waiting to Approved.
+          || (can('designs.approve') && can('prices.designer') && was.get('createdBy', '') == request.auth.uid && was.get('offer', '') == ''
+            && now.get('offer', '') == 'Approved' && edits.get('offer', 'Approved') == 'Approved' && now.get('offerNote', '') == '')
           // The maker may send an offer that was sent back in again, and nothing else.
           || (can('offers.create') && was.get('createdBy', '') == request.auth.uid && was.get('offer', '') == 'Rejected'
             && now.get('offer', '') == '' && edits.get('offer', '') == '' && !keys.hasAny(['offerNote', 'offerBy'])))
@@ -263,7 +267,8 @@ service cloud.firestore {
       allow read: if isMember() && mayReadPost();
       // A new post always starts as an offer waiting for approval: nothing approved, scheduled or posted.
       // Text, photo and video posts (`kind`) are made in the Planner, only by the people who schedule.
-      allow create: if (request.resource.data.get('kind', '') != '' ? can('schedule') : can('offers.create'))
+      // 'Send products to Designer' makes offers from the price list, with or without 'Create offers'.
+      allow create: if (request.resource.data.get('kind', '') != '' ? can('schedule') : canAny(['offers.create', 'prices.designer']))
         // Always in the maker's own name (so "approved by someone else" cannot be dodged by leaving the name out), and
         // only with the fields the app sends for a new post: nothing the engine or a later step writes.
         && request.resource.data.get('createdBy', '') == request.auth.uid

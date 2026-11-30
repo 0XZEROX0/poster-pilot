@@ -1815,7 +1815,7 @@ export const ar: Record<string, string> = {
   "Change many products at once": "تعديل منتجات كثيرة مرة واحدة",
   "Tick several products in Prices (or all of them) and delete them, or change their category, stock, company, warranty, group or prices together. Needs Edit prices too.": "تحديد عدة منتجات في الأسعار (أو كلها) وحذفها، أو تغيير القسم أو المخزون أو الشركة أو الضمان أو المجموعة أو الأسعار لها كلها مرة واحدة. تحتاج صلاحية تعديل الأسعار أيضا.",
   "Send products to Designer": "إرسال منتجات إلى المصمم",
-  "Tick products in Prices and send them to Designer as offers, choosing the design and caption there, one offer for each product or one offer with all of them. Needs Create offers too.": "تحديد منتجات في الأسعار وإرسالها إلى المصمم كعروض، مع اختيار التصميم والكابشن، عرض لكل منتج أو عرض واحد لها كلها. تحتاج صلاحية إنشاء العروض أيضا.",
+  "Tick products in Prices and send them to Designer as offers, choosing the design and caption there, one offer for each product or one offer with all of them. Works without Create offers. With Approve designs too, these offers skip offer approval and go straight to their design.": "تحديد منتجات في الأسعار وإرسالها إلى المصمم كعروض، مع اختيار التصميم والكابشن، عرض لكل منتج أو عرض واحد لها كلها. تعمل بدون صلاحية إنشاء العروض. ومع صلاحية الموافقة على التصاميم، تتخطى هذه العروض موافقة العرض وتذهب مباشرة إلى تصميمها.",
   "Send to Designer": "إرسال إلى المصمم",
   "Offer sent to Designer": "تم إرسال العرض إلى المصمم",
   "%n offers sent to Designer": "تم إرسال %n عروض إلى المصمم",
@@ -1916,4 +1916,6 @@ export const ar: Record<string, string> = {
   "Different days for one person": "أيام مختلفة لشخص معيّن",
   "Leave a box empty to use the numbers above.": "اترك الخانة فارغة لاستخدام الأرقام أعلاه.",
   "Open HR, Days off and set how many annual, casual and sick days everyone gets a year (and different numbers for one person), how many days of notice casual and annual leave need, and when the leave year starts.": "فتح الموارد البشرية، الإجازات، وتحديد عدد أيام الإجازة السنوية والعارضة والمرضية لكل موظف في العام (وأرقام مختلفة لشخص معيّن)، وأيام الإشعار المسبق للعارضة والسنوية، وبداية سنة الإجازات.",
+  "%n offers sent to Designer. Their designs wait under Designs.": "تم إرسال %n عروض إلى المصمم. تصاميمها في انتظار الموافقة في التصاميم.",
+  "Offer sent to Designer. Its design waits under Designs.": "تم إرسال العرض إلى المصمم. تصميمه في انتظار الموافقة في التصاميم.",
 }

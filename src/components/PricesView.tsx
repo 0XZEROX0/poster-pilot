@@ -73,7 +73,7 @@ export function PricesView({ data }: { data: Data }) {
   const openItem = (c: PriceCategory, item: PriceItem) => (item.kind && canBuilds ? setBundle({ cat: c.id, item }) : setOpen({ cat: c.id, item }))
   // Ticking products: to change or delete many at once ('prices.bulk'), or send them to Designer ('prices.designer').
   const canMany = canEdit && allowed('prices.bulk')
-  const canSend = allowed('prices.designer') && allowed('offers.create')
+  const canSend = allowed('prices.designer')
   const canTick = canMany || canSend
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   const [manyOpen, setManyOpen] = useState(false)

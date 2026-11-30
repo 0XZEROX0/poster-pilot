@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { buildCaption, commonTitle, duplicatesOf, formatPrice, maxItems, stageOf, toNumber, whenOf } from '../data/logic'
-import { allowed, backend } from '../data/store'
+import { allowed, backend, myName } from '../data/store'
 import type { Data, NewPost, Post, PostItem, Product } from '../data/types'
 import { t, tn } from '../i18n'
 import { ProductSearch } from './ProductSearch'
@@ -77,6 +77,13 @@ export function NewPostSheet({ data, onClose, start }: { data: Data; onClose: ()
   })
   const setEachField = (name: string, field: 'before' | 'after', value: string) => setEachPrice({ ...eachPrice, [name]: { ...eachPrice[name], [field]: value } })
   const [busy, setBusy] = useState(false)
+  // Someone who approves designs and sends from Prices skips the offer approval: their offer is approved at once and
+  // goes straight to its design, which they approve and schedule (the database checks the same two permissions).
+  const selfApprove = fromPrices && allowed('designs.approve') && allowed('prices.designer')
+  async function send(post: NewPost) {
+    const id = await backend.addPost(post)
+    if (selfApprove) await backend.updatePost(id, { offer: 'Approved', offerBy: myName(), offerNote: '' })
+  }
   async function create() {
     if (!picked.length) return setError(t('Pick at least one product.'))
     if (eachOn) {
@@ -84,8 +91,8 @@ export function NewPostSheet({ data, onClose, start }: { data: Data; onClose: ()
       let made = 0
       try {
         // One after the other, so the engine gets them in the order they were ticked.
-        for (const p of picked) { await backend.addPost(eachDraft(p)); made++ }
-        showToast(tn('%n offers sent to Designer', { n: made }))
+        for (const p of picked) { await send(eachDraft(p)); made++ }
+        showToast(tn(selfApprove ? '%n offers sent to Designer. Their designs wait under Designs.' : '%n offers sent to Designer', { n: made }))
         onClose()
       } catch {
         showToast(made ? tn('%n offers sent to Designer', { n: made }) + ` · ${t('not done')}: ${picked.length - made}` : t('Could not save. Check the connection.'))
@@ -95,8 +102,8 @@ export function NewPostSheet({ data, onClose, start }: { data: Data; onClose: ()
     }
     if (variants && items.length < 2) return setError(t(picked.length === 1 ? 'Tap at least 2 versions on the website photos.' : 'Pick at least 2 versions.'))
     if (picked.length > max) return setError(t('Up to 3 products. Tick "Versions of one product" for 4.'))
-    await backend.addPost(draft)
-    showToast(t(fromPrices ? 'Offer sent to Designer' : 'Post created'))
+    await send(draft)
+    showToast(t(selfApprove ? 'Offer sent to Designer. Its design waits under Designs.' : fromPrices ? 'Offer sent to Designer' : 'Post created'))
     onClose()
   }
   const createLabel = eachOn ? tn('Send %n offers', { n: picked.length }) : fromPrices ? t(dup.same.length ? 'Send anyway' : 'Send to Designer') : t(dup.same.length ? 'Create anyway' : 'Create offer')
