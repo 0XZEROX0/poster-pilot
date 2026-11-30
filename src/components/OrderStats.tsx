@@ -4,13 +4,15 @@ import { cairoNow } from '../data/logic'
 import { monthsBetween, NO_LINKS, orderCosts, type CostEntry, type CostLinks, type CostLogs, type SavedCosts, type SavedLine } from '../data/orderCosts'
 import { bestMatches, plainName } from '../data/nameMatch'
 import { costKey } from '../data/costMath'
-import { PERIOD_LABEL, PERIODS, periodDays, periodRange, statsOf, sumsBy, toKeep, webIndex, type CostCtx, type OrderLine, type Period, type Sums } from '../data/orderStats'
+import { orderCategory, PERIOD_LABEL, PERIODS, periodDays, periodRange, statsOf, sumsBy, toKeep, webIndex, type CostCtx, type OrderLine, type Period, type Sums } from '../data/orderStats'
 import { isManual, matchesOrder, orderNo, orders, SOURCE_LABEL, stepBy, type Order } from '../data/orders'
 import { matches, usePrices, type PriceItem } from '../data/prices'
 import { allowed } from '../data/store'
 import { locale, t, tn } from '../i18n'
 import { CostEye } from './PricesView'
 import { Empty, SearchBox, showToast } from './ui'
+import { CategoryBars, SalesChart } from './SalesChart'
+import { useKept } from '../data/kept'
 
 // Sales (and, for roles that may see cost, profit) of website orders and orders added by hand, for a period.
 
@@ -27,6 +29,22 @@ export function OrderStats({ onOpen }: { onOpen: (o: Order) => void }) {
   const [list, setList] = useState<Order[] | null>(null)
   const [error, setError] = useState('')
   const seeCost = allowed('cost')
+  // What each order is (PC build, Monitor, CPU, Bundle...), from its items and the price list, for the filter and charts.
+  const { cats } = usePrices()
+  const catOf = useMemo(() => {
+    const web = webIndex(cats)
+    const names = Object.fromEntries(cats.map((c) => [c.id, c.name]))
+    return (o: Order) => orderCategory(o, web, names)
+  }, [cats])
+  const [category, setCategory] = useKept('sales.category', '')
+  const counts = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const o of list ?? []) m.set(catOf(o), (m.get(catOf(o)) ?? 0) + 1)
+    return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  }, [list, catOf])
+  // A category with no orders in this period falls back to all of them.
+  const active = counts.some(([c]) => c === category) ? category : ''
+  const shown = useMemo(() => (list && active ? list.filter((o) => catOf(o) === active) : list), [list, active, catOf])
 
   useEffect(() => {
     let live = true
@@ -47,14 +65,20 @@ export function OrderStats({ onOpen }: { onOpen: (o: Order) => void }) {
           <label><span>{t('To')}</span><input type="date" value={to} max={today} onChange={(e) => setTo(e.target.value)} /></label>
         </div></div>
       )}
+      {counts.length > 1 && (
+        <div className="filters" role="group" aria-label={t('Category')}>
+          <button className={`filter${active ? '' : ' on'}`} aria-pressed={!active} onClick={() => setCategory('')}>{t('All categories')} <i>{list?.length ?? 0}</i></button>
+          {counts.map(([c, n]) => <button key={c} className={`filter${active === c ? ' on' : ''}`} aria-pressed={active === c} onClick={() => setCategory(c)}><span dir="auto">{t(c)}</span> <i>{n}</i></button>)}
+        </div>
+      )}
       <p className="small t2">
         {days.from === days.to ? dayLabel(days.from) : `${dayLabel(days.from)} – ${dayLabel(days.to)}`} · {t('Orders count on the day they were placed. Sales are completed orders only.')}
       </p>
       {error && <p className="banner banner-bad" dir="ltr">{/permission/i.test(error) ? t('Your role does not allow this. Make sure the latest rules are published in Firebase.') : error}</p>}
       {list === null && !error ? <p className="muted">{t('Loading…')}</p>
-        : list && (seeCost
-          ? <WithCost list={list} days={days} onOpen={onOpen} onOrders={(changed) => setList((l) => l && l.map((x) => changed.find((c) => c.id === x.id) ?? x))} />
-          : <Body list={list} ctx={null} onOpen={onOpen} />)}
+        : shown && (seeCost
+          ? <WithCost list={shown} days={days} catOf={catOf} onCategory={setCategory} onOpen={onOpen} onOrders={(changed) => setList((l) => l && l.map((x) => changed.find((c) => c.id === x.id) ?? x))} />
+          : <Body list={shown} ctx={null} days={days} catOf={catOf} onCategory={setCategory} onOpen={onOpen} />)}
     </div>
   )
 }
@@ -63,7 +87,7 @@ export function OrderStats({ onOpen }: { onOpen: (o: Order) => void }) {
  * Reads the costs, the website links (to know what website lines cost) and the costs saved on orders, only for
  * roles that may see cost. Saved order costs are one document per month of the period.
  */
-function WithCost({ list, days, onOpen, onOrders }: { list: Order[]; days: { from: string; to: string }; onOpen: (o: Order) => void; onOrders: (changed: Order[]) => void }) {
+function WithCost({ list, days, catOf, onCategory, onOpen, onOrders }: { list: Order[]; days: { from: string; to: string }; catOf: (o: Order) => string; onCategory: (c: string) => void; onOpen: (o: Order) => void; onOrders: (changed: Order[]) => void }) {
   const { costs, hist, loaded } = useCosts()
   const { cats } = usePrices()
   const web = useMemo(() => webIndex(cats), [cats])
@@ -170,7 +194,7 @@ function WithCost({ list, days, onOpen, onOrders }: { list: Order[]; days: { fro
     if (changed.length) onOrders(changed)
   }, [ctx, list, onSaved, onOrders, byKey, entryOf])
   const kit = useMemo<Kit | null>(() => (ctx ? { products, byKey, pick, saved: ctx.saved, logs, onSaved, list } : null), [ctx, products, byKey, pick, onSaved, list, logs])
-  return <Body list={list} ctx={ctx} onOpen={onOpen} costRole kit={kit} />
+  return <Body list={list} ctx={ctx} days={days} catOf={catOf} onCategory={onCategory} onOpen={onOpen} costRole kit={kit} />
 }
 
 type Product = { key: string; cat: string; ref: string; name: string; catName: string; item: PriceItem }
@@ -185,10 +209,11 @@ type Kit = {
   list: Order[]
 }
 
-function Body({ list, ctx, onOpen, costRole, kit }: { list: Order[]; ctx: CostCtx | null; onOpen: (o: Order) => void; costRole?: boolean; kit?: Kit | null }) {
+function Body({ list, ctx, days, catOf, onCategory, onOpen, costRole, kit }: { list: Order[]; ctx: CostCtx | null; days: { from: string; to: string }; catOf: (o: Order) => string; onCategory: (c: string) => void; onOpen: (o: Order) => void; costRole?: boolean; kit?: Kit | null }) {
   const shown = useCostShown()
   const s = useMemo(() => statsOf(list, ctx), [list, ctx])
   const showProfit = Boolean(costRole && shown && ctx)
+  const byCat = useMemo(() => sumsBy(list, ctx, catOf), [list, ctx, catOf])
   const profit = (x: Sums) => (!costRole ? null : !showProfit ? HIDDEN : x.costed ? money(x.profit) : '—')
   if (!list.length) return <Empty icon="cart" text={t('No orders were placed in these days.')} />
   return (
@@ -211,10 +236,13 @@ function Body({ list, ctx, onOpen, costRole, kit }: { list: Order[]; ctx: CostCt
         <div className="tile" style={{ '--tone': 'var(--warn)' } as CSSProperties}><span>{t('Still open')}</span><b dir="ltr">{money(s.all.openValue)}</b><small className="muted">{tn(s.all.open === 1 ? '%n order' : '%n orders', { n: s.all.open })} · {tn('%n cancelled', { n: s.all.cancelled })}</small></div>
       </div>
 
+      <SalesChart list={list} ctx={ctx} days={days} profit={showProfit} />
+      <CategoryBars rows={byCat} onPick={onCategory} />
+
       <Split title="Where orders came from" rows={[['Website', s.website], ['Added in the app', s.manual], ['All', s.all]]} profit={profit} costRole={costRole} total />
       <Split title="By where the customer ordered" rows={sumsBy(list, ctx, (o) => SOURCE_LABEL[o.source])} profit={profit} costRole={costRole} />
       <Split title="By sales rep" rows={sumsBy(list, ctx, (o) => o.rep).map(([k, x]) => [k || 'No sales rep', x] as [string, Sums])} profit={profit} costRole={costRole} />
-      <Split title="By category" rows={sumsBy(list, ctx, (o) => (o.category === 'ACC' ? 'Accessories' : o.category)).map(([k, x]) => [k || 'No category', x] as [string, Sums])} profit={profit} costRole={costRole} />
+      <Split title="By category" rows={byCat} profit={profit} costRole={costRole} />
 
       {showProfit && kit && s.lines.length > 0 && <CostFix lines={s.lines} kit={kit} />}
 

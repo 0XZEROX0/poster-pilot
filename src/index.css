@@ -1550,6 +1550,27 @@ main > .mt, main > .hr { padding-inline: 0; }
 .os-unit-head { display: none; }
 .os .form { max-width: 420px; }
 .os-tiles .tile b { font-size: 1.6rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* Sales insights (SalesChart.tsx): one measure at a time, accent bars, text in the text inks. */
+.sc { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 12px 14px; min-width: 0; }
+.sc .mt-h3 { margin: 0; }
+.sc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.sc-read { margin: 6px 0 2px; min-height: 1.4em; color: var(--text-2); }
+.sc-svg { display: block; max-width: 100%; touch-action: pan-y; }
+.sc-grid { stroke: var(--border); stroke-width: 1; }
+.sc-base { stroke: var(--muted); stroke-width: 1; }
+.sc-tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.sc-hit { fill: transparent; }
+.sc-bar { fill: var(--accent); opacity: 0.85; }
+.sc-bar.sc-on { opacity: 1; }
+.sc-bar.sc-neg { fill: var(--bad); }
+.sc-cats { display: grid; gap: 4px; margin-top: 8px; }
+.sc-cat { display: grid; grid-template-columns: minmax(70px, 9rem) minmax(0, 1fr) auto; align-items: center; gap: 10px; background: none; border: 0; padding: 4px 2px; border-radius: 8px; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.sc-cat:hover { background: var(--accent-soft); }
+.sc-cat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-cat-track { height: 10px; border-radius: 5px; background: var(--border); overflow: hidden; }
+.sc-cat-bar { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
+.sc-cat-num { font-variant-numeric: tabular-nums; font-size: 0.9rem; white-space: nowrap; }
+@media (max-width: 520px) { .sc-cat { grid-template-columns: minmax(0, 1fr) auto; } .sc-cat-track { grid-column: 1 / -1; grid-row: 2; } }
 .desk .os-tiles .tile b { font-size: 1.9rem; }
 .os-tiles .tile small { font-size: 0.78rem; }
 .os-eye { display: inline-flex; align-items: center; gap: 6px; }
