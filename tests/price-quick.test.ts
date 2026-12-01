@@ -20,3 +20,17 @@ it('uses the website price when it is shown', () => {
   const item = { id: 'b2', name: 'PC', in: 900, alone: 1000, onlineSale: 950, kind: 'build', parts: [] } as unknown as PriceItem
   expect(quickText(item, true, String).split('\n')).toEqual(['PC', '950'])
 })
+
+describe('Bundles in Designer and parts out of stock', () => {
+  it('finds the parts that are out of stock today', async () => {
+    const { partsOut } = await import('../src/data/bundles')
+    const cats = [{ id: 'cpu', name: 'CPU', order: 1, items: [{ id: 'a', name: 'A', in: 1, alone: 1, out: true }, { id: 'b', name: 'B', in: 1, alone: 1 }] }] as never
+    const parts = [{ ...part('A'), cat: 'cpu', pid: 'a' }, { ...part('B'), cat: 'cpu', pid: 'b' }, { ...part('Gone'), cat: 'cpu', pid: 'x' }]
+    expect(partsOut(parts, cats)).toEqual([0])
+    expect(partsOut(undefined, cats)).toEqual([])
+  })
+  it('gives Send bundles to Designer to members and the Shop group', () => {
+    expect(PERM_GROUPS.find((g) => g.title === 'Shop')?.perms).toContain('prices.bundles.send')
+    expect(BUILT_IN.find((r) => r.id === 'member')?.perms).toContain('prices.bundles.send')
+  })
+})

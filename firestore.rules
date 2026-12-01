@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.quick', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.quick', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -31,7 +31,7 @@ service cloud.firestore {
       return role == 'owner' ? allPerms()
         : exists(rolePath(role)) ? get(rolePath(role)).data.perms
         : role == 'admin' ? allPerms()
-        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.quick']
+        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.quick']
         : [];
     }
     // Pages a role is shown. A role only reads the posts that belong to its pages: every post carries
@@ -125,7 +125,7 @@ service cloud.firestore {
           || (can('offers.approve') && (isOwner() || isAdmin() || was.get('createdBy', '') != request.auth.uid))
           // Someone who approves designs and sends products to Designer from Prices approves their own new offer at
           // once, so it goes straight to its design (and then to the Planner). Only from waiting to Approved.
-          || (can('designs.approve') && can('prices.designer') && was.get('createdBy', '') == request.auth.uid && was.get('offer', '') == ''
+          || (can('designs.approve') && canAny(['prices.designer', 'prices.bundles.send']) && was.get('createdBy', '') == request.auth.uid && was.get('offer', '') == ''
             && now.get('offer', '') == 'Approved' && edits.get('offer', 'Approved') == 'Approved' && now.get('offerNote', '') == '')
           // The maker may send an offer that was sent back in again, and nothing else.
           || (can('offers.create') && was.get('createdBy', '') == request.auth.uid && was.get('offer', '') == 'Rejected'
@@ -267,8 +267,8 @@ service cloud.firestore {
       allow read: if isMember() && mayReadPost();
       // A new post always starts as an offer waiting for approval: nothing approved, scheduled or posted.
       // Text, photo and video posts (`kind`) are made in the Planner, only by the people who schedule.
-      // 'Send products to Designer' makes offers from the price list, with or without 'Create offers'.
-      allow create: if (request.resource.data.get('kind', '') != '' ? can('schedule') : canAny(['offers.create', 'prices.designer']))
+      // 'Send products to Designer' and 'Send bundles to Designer' make offers from the price list, with or without 'Create offers'.
+      allow create: if (request.resource.data.get('kind', '') != '' ? can('schedule') : canAny(['offers.create', 'prices.designer', 'prices.bundles.send']))
         // Always in the maker's own name (so "approved by someone else" cannot be dodged by leaving the name out), and
         // only with the fields the app sends for a new post: nothing the engine or a later step writes.
         && request.resource.data.get('createdBy', '') == request.auth.uid

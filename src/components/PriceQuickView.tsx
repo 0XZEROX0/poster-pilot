@@ -1,6 +1,6 @@
 import type { KeyboardEvent, MouseEvent } from 'react'
 import { slotOf } from '../data/builder'
-import { quickText } from '../data/bundles'
+import { partsOut, quickText } from '../data/bundles'
 import { money, type PriceCategory, type PriceItem } from '../data/prices'
 import { allowed } from '../data/store'
 import { t, tn } from '../i18n'
@@ -21,8 +21,19 @@ export function QuickViewButton({ onOpen }: { onOpen: () => void }) {
   )
 }
 
+/** "Send to Designer" on a bundle (perm 'prices.bundles.send'). PC builds do not get it yet. */
+export function SendBundleButton({ onSend }: { onSend: () => void }) {
+  const go = (e: MouseEvent | KeyboardEvent) => { e.stopPropagation(); onSend() }
+  return (
+    <button type="button" className="quick-btn" onClick={go} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(e) } }}>
+      <Icon name="designer" size={14} /> {t('Send to Designer')}
+    </button>
+  )
+}
+
 /** The large window: name, prices and every part with its quantity and warranty. */
-export function QuickViewSheet({ cat, item, onClose }: { cat: PriceCategory; item: PriceItem; onClose: () => void }) {
+export function QuickViewSheet({ cat, item, cats, onSend, onClose }: { cat: PriceCategory; item: PriceItem; cats: PriceCategory[]; onSend?: () => void; onClose: () => void }) {
+  const out = partsOut(item.parts, cats)
   const web = allowed('prices.web')
   const webShown = web && (item.online != null || item.onlineSale != null)
   const parts = item.parts ?? []
@@ -35,6 +46,7 @@ export function QuickViewSheet({ cat, item, onClose }: { cat: PriceCategory; ite
       wide
       footer={<>
         <button className="btn" onClick={copy}>{t('Copy list')}</button>
+        {onSend && <button className="btn quick-send" onClick={onSend}><Icon name="designer" size={16} /> {t('Send to Designer')}</button>}
         <button className="btn btn-primary" onClick={onClose}>{t('Close')}</button>
       </>}
     >
@@ -46,6 +58,7 @@ export function QuickViewSheet({ cat, item, onClose }: { cat: PriceCategory; ite
             <Chip tone="info"><Icon name="lock" size={12} /> {tn('%n parts', { n: count })}</Chip>
             {item.warranty ? <Chip>{tn('%n y', { n: item.warranty })}</Chip> : null}
             {item.out && <Chip tone="bad">{t('Out of stock')}</Chip>}
+            {out.length > 0 && <Chip tone="warn">{tn(out.length === 1 ? '%n part out of stock' : '%n parts out of stock', { n: out.length })}</Chip>}
           </span>
         </div>
         <dl className="quick-prices">
@@ -57,10 +70,10 @@ export function QuickViewSheet({ cat, item, onClose }: { cat: PriceCategory; ite
         {parts.length ? (
           <ol className="quick-parts">
             {parts.map((p, i) => (
-              <li key={i}>
+              <li key={i} className={out.includes(i) ? 'quick-out' : undefined}>
                 <span className="quick-slot">{t(slotOf(p.slot).label)}</span>
                 <span className="quick-name" dir="auto">{p.qty > 1 && <b>{p.qty} × </b>}{p.name}</span>
-                {p.warranty ? <span className="quick-war">{tn('%n y', { n: p.warranty })}</span> : null}
+                <span className="quick-war">{out.includes(i) && <Chip tone="warn">{t('Out of stock')}</Chip>} {p.warranty ? tn('%n y', { n: p.warranty }) : null}</span>
               </li>
             ))}
           </ol>

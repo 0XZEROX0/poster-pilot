@@ -79,7 +79,7 @@ export function NewPostSheet({ data, onClose, start }: { data: Data; onClose: ()
   const [busy, setBusy] = useState(false)
   // Someone who approves designs and sends from Prices skips the offer approval: their offer is approved at once and
   // goes straight to its design, which they approve and schedule (the database checks the same two permissions).
-  const selfApprove = fromPrices && allowed('designs.approve') && allowed('prices.designer')
+  const selfApprove = fromPrices && allowed('designs.approve') && (allowed('prices.designer') || allowed('prices.bundles.send'))
   async function send(post: NewPost) {
     const id = await backend.addPost(post)
     if (selfApprove) await backend.updatePost(id, { offer: 'Approved', offerBy: myName(), offerNote: '' })

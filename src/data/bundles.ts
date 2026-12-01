@@ -97,3 +97,10 @@ export function quickText(item: PriceItem, web: boolean, priceLine: (price: numb
   if (price) lines.push(priceLine(price))
   return lines.join('\n')
 }
+
+/** The indexes of the parts that are out of stock in the price list today (a part no longer in the list does not count). */
+export function partsOut(parts: BundlePart[] | undefined, cats: PriceCategory[]): number[] {
+  const out: number[] = []
+  ;(parts ?? []).forEach((p, i) => { if (cats.find((c) => c.id === p.cat)?.items.find((x) => x.id === p.pid)?.out) out.push(i) })
+  return out
+}
