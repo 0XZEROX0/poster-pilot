@@ -86,7 +86,7 @@ const optsHtml = vTitle && vOpts.length ? '<span class="opts">' + vOpts.map(esc)
 const hiWords = s => esc(s).split(' ').map(w => /\d/.test(w) ? '<span class="hl">' + w + '</span>' : w).join(' ');
 let specLines = [];
 if (isBuild) {
-  const names = bparts.map(p => (p.qty > 1 ? p.qty + 'x ' : '') + String(p.name).split(' ').slice(0, 7).join(' '));
+  const names = bparts.map(p => (p.qty > 1 ? p.qty + 'x ' : '') + String(p.name).split(' ').slice(0, 7).join(' ').replace(/[\s,\-\/|+&]+$/, ''));
   for (let i = 0; i < names.length; i++) {
     const a = names[i], b = names[i + 1];
     if (b && a.length + b.length <= 42) { specLines.push(a + ' - ' + b); i++; } else specLines.push(a);
@@ -203,7 +203,12 @@ function sizeItems(){try{
 var stg=document.querySelector('.mstage');if(!stg)return;
 var SW=stg.clientWidth,SH=stg.clientHeight;if(!SW||!SH)return;
 /* PC build: the group may be wider than the product box (up to 920 px of the poster), never taller, so it stays clear of the spec list. */
-var BOXW=SW,BOXH=SH;if(BUILD){SW=Math.max(SW,Math.min(920,SW*1.6));}
+var BOXW=SW,BOXH=SH,LIFT=0;if(BUILD){SW=Math.max(SW,Math.min(920,SW*1.6));
+/* PC build: the spec list may reach into the product box (7 lines). The parts then only use the part of the box that is
+   clear of it (12 px gap): under the list when it is at the top, above it when it is at the bottom. */
+var sp=document.querySelector('.name.bspec');if(sp){var r1=stg.getBoundingClientRect(),r2=sp.getBoundingClientRect(),zz=r1.height?SH/r1.height:1;
+if(r2.height&&r2.bottom>r1.top&&r2.top<r1.bottom){if(r2.top+r2.height/2<r1.top+r1.height/2){var cut=(r2.bottom-r1.top)*zz+12;if(cut<SH*0.6){SH-=cut;BOXH=SH;}}
+else{var cut2=(r1.bottom-r2.top)*zz+12;if(cut2<SH*0.6){SH-=cut2;BOXH=SH;LIFT=cut2;}}}}}
 var its=stg.querySelectorAll('.pitem'),n=its.length,w=[],h=[],asp=[],Ls=DIMS.slice(),i,pod=document.body.classList.contains('podium');
 for(i=0;i<n;i++){var im=its[i].querySelector('img.mp');if(!im||!im.naturalWidth||!im.naturalHeight)return;asp.push(im.naturalWidth/im.naturalHeight);}
 function dim(){for(i=0;i<n;i++){if(asp[i]>=1){w[i]=Ls[i];h[i]=Ls[i]/asp[i];}else{h[i]=Ls[i];w[i]=Ls[i]*asp[i];}}}
@@ -262,13 +267,31 @@ for(j=1;j<ord.length;j++){S.x[ord[j]]=(j%2?-1:1)*0.1*w[ord[j]];}S.name='stagger'
    gpu  - the graphics card shown bigger, case behind on the upper right, motherboard behind on the upper left, the small parts
           in front at both sides so the card stays clear */
 var BT={
-case:{mb:[-0.6,0.36,1],gpu:[0.64,0.22,1],cooler:[-0.98,0.08,2],psu:[-0.55,0,6],ram:[-0.2,0.06,5],ssd:[0.14,0,6],cpu:[0.55,0,7],fans:[0.9,0.5,0]},
-mb:{case:[0.74,0,1],gpu:[-0.72,0.34,0],cooler:[0.5,0.42,0],ram:[-0.64,0.2,2],ssd:[-0.56,0.04,2],cpu:[-0.46,0,6],psu:[1.02,0,0],fans:[0.95,0.6,0]},
+case:{mb:[-0.6,0.36,1],gpu:[0.64,0.22,1],cooler:[-0.98,0.08,2],psu:[-0.62,0,5],ram:[-0.2,0.06,5],ssd:[0.14,0,6],cpu:[0.55,0,7],fans:[0.9,0.5,0]},
+mb:{case:[0.74,0,1],gpu:[-0.7,0.14,1],cooler:[0.56,0.06,4],ram:[-0.64,0.2,2],ssd:[-0.56,0.04,2],cpu:[-0.46,0,6],psu:[1.02,0,0],fans:[0.95,0.6,0]},
 gpu:{case:[0.56,0.22,0],mb:[-0.56,0.34,0],cooler:[-0.95,0.1,1],psu:[-0.78,0,5],ram:[-0.42,0,4],ssd:[0.44,0,5],cpu:[0.8,0,6],fans:[0.95,0.6,0]}};
-function buildPlan(){var hb=BUILD.hero,T=BT[BUILD.kind]||BT.case,x=[],y=[],z=[],W=w[hb],H=h[hb],side=1;
-for(i=0;i<n;i++){if(i===hb){x[i]=0;y[i]=0;z[i]=3;continue;}var a=T[BUILD.roles[i]];
-if(!a){a=[side*0.75,0,4];side=-side;}x[i]=a[0]*W;y[i]=a[1]*H;z[i]=a[2];}
-return {name:'build-'+BUILD.kind,x:x,y:y,z:z};}
+/* Small parts (CPU, RAM, SSD) always stand in one row in front, low and side by side, so none hides another; each is at
+   most 40% of the hero's height. Then every part is checked: a part less than half visible (hidden behind parts in
+   front of it) is moved outwards and a little up, up to 8 times. */
+var FRONT={ram:1,cpu:2,ssd:3};
+function seen(P,i){var a=w[i]*h[i],c=0,j;for(j=0;j<n;j++){if(j===i||P.z[j]<=P.z[i])continue;
+var ox=Math.min(P.x[i]+w[i]/2,P.x[j]+w[j]/2)-Math.max(P.x[i]-w[i]/2,P.x[j]-w[j]/2),oy=Math.min(P.y[i]+h[i],P.y[j]+h[j])-Math.max(P.y[i],P.y[j]);
+if(ox>0&&oy>0)c+=ox*oy;}return a>0?Math.max(0,1-c/a):1;}
+function buildPlan(){var hb=BUILD.hero,T=BT[BUILD.kind]||BT.case,x=[],y=[],z=[],W=w[hb],H=h[hb],side=1,fr=[],j;
+for(i=0;i<n;i++){if(i===hb){x[i]=0;y[i]=0;z[i]=3;continue;}var role=BUILD.roles[i];
+if(FRONT[role]){var f=Math.min(1,0.4*H/h[i]);w[i]*=f;h[i]*=f;fr.push(i);continue;}
+var a=T[role];if(!a){a=[side*0.75,0,4];side=-side;}x[i]=a[0]*W;y[i]=a[1]*H;z[i]=a[2];}
+fr.sort(function(p,q){return FRONT[BUILD.roles[p]]-FRONT[BUILD.roles[q]];});
+var gap=0.04*W,tot=-gap;for(j=0;j<fr.length;j++)tot+=w[fr[j]]+gap;
+var cx=-tot/2,mid=BUILD.kind==='mb'?-0.12*W:0;for(j=0;j<fr.length;j++){var q=fr[j];x[q]=mid+cx+w[q]/2;y[q]=0;z[q]=6+j;cx+=w[q]+gap;}
+var P={name:'build-'+BUILD.kind,x:x,y:y,z:z};
+for(var t=0;t<8;t++){var worst=-1,wv=0.5;for(i=0;i<n;i++){if(i===hb||FRONT[BUILD.roles[i]])continue;var v=seen(P,i);if(v<wv){wv=v;worst=i;}}
+if(worst<0)break;var d=P.x[worst]<0?-1:1;P.x[worst]+=d*0.12*W;P.y[worst]+=0.04*H;}
+/* Fixes asked for by the AI check of the finished poster (window.__BUILD_FIX, per part kind): move by dx / dy hero
+   widths / heights, scale s, depth z. Only on the second render of a poster. */
+var FX=window.__BUILD_FIX||{};for(i=0;i<n;i++){var fx=FX[BUILD.roles[i]];if(!fx)continue;
+if(fx.s){w[i]*=fx.s;h[i]*=fx.s;}if(fx.dx)P.x[i]+=fx.dx*W;if(fx.dy)P.y[i]=Math.max(0,P.y[i]+fx.dy*H);if(fx.z!=null)P.z[i]=fx.z;}
+return P;}
 function fit(P){var mnX=1e9,mxX=-1e9,H=0,j,vis=0;
 for(i=0;i<n;i++){mnX=Math.min(mnX,P.x[i]-w[i]/2);mxX=Math.max(mxX,P.x[i]+w[i]/2);H=Math.max(H,P.y[i]+h[i]);}
 P.k=Math.min(SW*0.98/(mxX-mnX),SH*0.98/H);P.cx=(mnX+mxX)/2;P.H=H;
@@ -285,7 +308,7 @@ for(it=0;it<4;it++){P=plan();var bumped=false;
 for(i=0;i<n;i++){if(BUILD)break;var lg=Math.max(w[i],h[i])*P.k,mn=0.26*SH;if(w[i]>=1.6*h[i])mn=Math.max(mn,0.42*SW);if(lg<mn-0.5){Ls[i]=Ls[i]*mn/lg;bumped=true;}}
 if(!bumped)break;}
 P=plan();var k=P.k;
-var gh=P.H*k,base=pod?0:Math.max(0,(BOXH-gh)/2);stg.setAttribute('data-layout',P.name);
+var gh=P.H*k,base=LIFT+(pod?0:Math.max(0,(BOXH-gh)/2));stg.setAttribute('data-layout',P.name);
 for(i=0;i<n;i++){
 its[i].style.cssText='position:absolute;flex:none;min-width:0;margin:0;left:'+(BOXW/2+(P.x[i]-P.cx)*k-w[i]*k/2)+'px;bottom:'+(base+P.y[i]*k)+'px;width:'+(w[i]*k)+'px;height:'+(h[i]*k)+'px;z-index:'+P.z[i];}
 }catch(e){}}
