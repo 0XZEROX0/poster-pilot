@@ -180,7 +180,7 @@ export function NamePhotoPicker({ name, current, busy, onPick }: { name: string;
       {body}
       {open && chosen && (
         <div className="photo-actions">
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => { onPick(chosen); setChosen('') }}><Icon name="check" size={18} />{t('Use this photo')}</button>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => { onPick(chosen); setChosen(''); setOpen(false) }}><Icon name="check" size={18} />{t('Use this photo')}</button>
           <button type="button" className="btn btn-ghost" onClick={() => setChosen('')}>{t('Cancel')}</button>
         </div>
       )}
