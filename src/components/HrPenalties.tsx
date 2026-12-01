@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { track } from '../data/activity'
-import { cairoNow } from '../data/logic'
+import { addDays, cairoNow } from '../data/logic'
 import { hr, type Penalty, type Unit } from '../data/hr'
 import {
   cleanPenaltyRules, monthsIn, newRuleId, penaltyRules, stepFor, timesBefore, DEFAULT_PENALTY_RULES, MAX_RULES, MAX_STEPS, TRIGGERS, WINDOWS,
-  type PenaltyRules, type Rule, type Step, type Trigger,
+  type AutoRun, type AutoSettings, type PenaltyRules, type Rule, type Step, type Trigger,
 } from '../data/penalties'
 import { locale, t, tn } from '../i18n'
 import { Sheet } from './Sheet'
@@ -38,7 +38,7 @@ const minutesText = (r: Rule) => (r.to ? tn('%a to %b minutes late', { a: r.from
 // ---------- The rules page ----------
 
 /** HR > Penalty rules: everyone who clocks in reads it; 'Penalty rules' changes it. */
-export function PenaltyRulesBoard({ rules, canEdit, onSaved }: { rules: PenaltyRules; canEdit: boolean; onSaved: (r: PenaltyRules) => void }) {
+export function PenaltyRulesBoard({ rules, canEdit, canAuto, people, onSaved }: { rules: PenaltyRules; canEdit: boolean; canAuto: boolean; people: { uid: string; name: string }[]; onSaved: (r: PenaltyRules) => void }) {
   const [editing, setEditing] = useState<Rule | null>(null)
   const [head, setHead] = useState({ window: rules.window, cap: rules.cap })
   const [busy, setBusy] = useState(false)
@@ -107,6 +107,8 @@ export function PenaltyRulesBoard({ rules, canEdit, onSaved }: { rules: PenaltyR
           {canEdit && <button className="btn btn-small btn-primary" disabled={rules.list.length >= MAX_RULES} onClick={() => setEditing({ id: newRuleId(), name: '', when: '', from: 0, to: 0, steps: [{ warn: true, amount: 0, unit: 'days' }, { warn: false, amount: 0.5, unit: 'days' }, { warn: false, amount: 1, unit: 'days' }], on: true })}><Icon name="plus" size={16} />{t('Add a rule')}</button>}
         </div>
       </section>
+
+      {(canAuto || rules.auto.on) && <AutoPenalties rules={rules} people={people} canEdit={canAuto} onSaved={onSaved} />}
 
       <div className="pr-table" role="table" aria-label={t('Penalty rules')}>
         <div className="pr-row pr-row-head" role="row">
@@ -277,3 +279,100 @@ export function GivePenalty({ uid, month, rules, onGive, busy }: { uid: string; 
 /** How a given penalty reads: "Warning", "½ day", "2nd time". */
 export const penText = (p: Penalty) => stepText({ warn: Boolean(p.warn), amount: p.amount, unit: p.unit })
 export const timeText = (p: Penalty) => (p.rule ? t(TIMES[Math.min(p.step ?? 0, 3)]) : '')
+
+// ---------- Automatic penalties ----------
+
+const dayName = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+const atText = (ms: number) => new Date(ms).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Cairo' })
+
+/**
+ * HR > Penalty rules > Automatic penalties ('Automatic penalties' permission). Each morning at 6 AM the system
+ * checks yesterday for everyone with shifts and adds the penalties the rules above set. HR switches it on or off,
+ * picks the first day, and leaves people out (owners, managers, someone on a trial week).
+ */
+export function AutoPenalties({ rules, people, canEdit, onSaved }: { rules: PenaltyRules; people: { uid: string; name: string }[]; canEdit: boolean; onSaved: (r: PenaltyRules) => void }) {
+  const today = cairoNow().date
+  const [a, setA] = useState<AutoSettings>(rules.auto)
+  const [run, setRun] = useState<AutoRun | null | undefined>(undefined)
+  const [busy, setBusy] = useState(false)
+  const [picking, setPicking] = useState(false)
+  useEffect(() => setA(rules.auto), [rules.auto])
+  useEffect(() => { penaltyRules.autoRun().then(setRun, () => setRun(null)) }, [])
+  const changed = a.on !== rules.auto.on || a.from !== rules.auto.from || a.skip.join() !== rules.auto.skip.join()
+  const used = rules.list.filter((r) => r.on && r.when)
+  const kinds = (['absent', 'late', 'early', 'noOut'] as const).filter((w) => used.some((r) => r.when === w))
+  const left = people.filter((p) => a.skip.includes(p.uid))
+
+  async function save() {
+    const next = { ...a, from: a.on && !a.from ? today : a.from }
+    setBusy(true)
+    try {
+      await penaltyRules.saveAuto(next)
+      onSaved({ ...rules, auto: next })
+      const what = next.on === rules.auto.on ? t('Automatic penalties changed') : next.on ? t('Automatic penalties switched on') : t('Automatic penalties switched off')
+      track('hr', 'hr.penalty_rules', { what, note: [next.on ? tn('from %d', { d: next.from }) : '', left.length ? tn('%n people left out', { n: left.length }) : ''].filter(Boolean).join(' · ') })
+      showToast(t('Saved.'))
+    } catch (e) { refused(e) }
+    setBusy(false)
+  }
+
+  return (
+    <section className={`pr-autocard${rules.auto.on ? ' on' : ''}`}>
+      <div className="pr-autohead">
+        <span className="pr-autoicon"><Icon name="clock" size={20} /></span>
+        <div>
+          <h3>{t('Automatic penalties')} <span className={`chip ${rules.auto.on ? 'chip-good' : ''}`}>{t(rules.auto.on ? 'Switched on' : 'Switched off')}</span></h3>
+          <p>{t('Every morning at 6 AM the system checks yesterday for everyone with shifts and adds the penalties the lines with a clock set. You can take back any of them from the person\'s month.')}</p>
+        </div>
+      </div>
+
+      <ul className="pr-autolist">
+        {kinds.length ? kinds.map((w) => <li key={w}>{t(AUTO_LINE[w])}</li>) : <li className="muted">{t('No line with a clock is in use, so nothing is added.')}</li>}
+        <li className="muted">{t('Never counted: days off, accepted days off, excused days and excused minutes. An absence with a day-off request still waiting is left for you.')}</li>
+      </ul>
+
+      {canEdit ? (
+        <div className="pr-autoform">
+          <label className="check"><input type="checkbox" checked={a.on} onChange={(e) => setA({ ...a, on: e.target.checked, from: e.target.checked && !a.from ? today : a.from })} /><span>{t('Add penalties automatically')}</span></label>
+          <label className="pr-fact">
+            <span>{t('Starting from')}</span>
+            <input type="date" value={a.from} min={addDays(today, -7)} onChange={(e) => setA({ ...a, from: e.target.value })} disabled={!a.on} />
+          </label>
+          <div className="pr-fact">
+            <span>{t('Left out')}</span>
+            <button className="btn btn-small" onClick={() => setPicking(true)}>{left.length ? tn('%n people', { n: left.length }) : t('Nobody')}</button>
+          </div>
+          {changed && <button className="btn btn-primary btn-small" disabled={busy} onClick={save}>{t('Save')}</button>}
+        </div>
+      ) : (
+        <p className="muted small">{rules.auto.on ? tn('On from %d.', { d: dayName(rules.auto.from) }) : t('Off. HR can switch it on.')}</p>
+      )}
+
+      <p className="pr-autorun small">
+        <Icon name="check" size={14} />
+        {run === undefined ? t('Loading…')
+          : run ? tn('Last check: %d (checked %t) · %n added', { d: dayName(run.last), t: atText(run.at), n: run.added })
+          : rules.auto.on ? tn('The first check is on the morning after %d.', { d: dayName(rules.auto.from) }) : t('Not checked yet.')}
+      </p>
+
+      {picking && (
+        <Sheet title={t('Leave out of automatic penalties')} onClose={() => setPicking(false)} footer={<button className="btn btn-primary" onClick={() => setPicking(false)}>{t('Done')}</button>}>
+          <div className="form">
+            <p className="hint">{t('People ticked here never get automatic penalties. HR can still give them penalties by hand.')}</p>
+            {!people.length && <p className="muted">{t('Nobody has shifts yet.')}</p>}
+            {people.map((p) => (
+              <label key={p.uid} className="check"><input type="checkbox" checked={a.skip.includes(p.uid)} onChange={(e) => setA({ ...a, skip: e.target.checked ? [...a.skip, p.uid] : a.skip.filter((x) => x !== p.uid) })} /><span dir="auto">{p.name}</span></label>
+            ))}
+          </div>
+        </Sheet>
+      )}
+    </section>
+  )
+}
+
+const AUTO_LINE: Record<Exclude<Trigger, ''>, string> = {
+  absent: 'Absent on a shift day without a day off: the absence line.',
+  late: 'Clocked in late, past the grace minutes: the late line for those minutes.',
+  early: 'Clocked out early without sending a reason: the early leave line. A reason goes to HR to accept or decline.',
+  noOut: 'Did not clock out (clocked out by itself at midnight): the no clock-out line.',
+}

@@ -21,12 +21,18 @@ export type Trigger = (typeof TRIGGERS)[number]
 export type Step = { warn: boolean; amount: number; unit: Unit }
 /** from/to: late minutes this rule covers (after the grace minutes), only for 'late'. to 0 = no upper end. */
 export type Rule = { id: string; name: string; when: Trigger; from: number; to: number; steps: Step[]; on: boolean }
-export type PenaltyRules = { window: number; cap: number; list: Rule[] }
+/**
+ * Automatic penalties (n8n 'Static OS - Automatic penalties', every morning): on, from which day, and people left out.
+ * Each day is judged once, the morning after; HR takes back any penalty that should not stand.
+ */
+export type AutoSettings = { on: boolean; from: string; skip: string[] }
+export type PenaltyRules = { window: number; cap: number; list: Rule[]; auto: AutoSettings }
 
 export const MAX_RULES = 40
 export const MAX_STEPS = 4
 export const WINDOWS = [90, 180, 365] as const
 
+export const DEFAULT_AUTO: AutoSettings = { on: false, from: '', skip: [] }
 const W: Step = { warn: true, amount: 0, unit: 'days' }
 const d = (amount: number): Step => ({ warn: false, amount, unit: 'days' })
 const h = (amount: number): Step => ({ warn: false, amount, unit: 'hours' })
@@ -40,6 +46,7 @@ const R = (id: string, name: string, when: Trigger, steps: Step[], from = 0, to 
 export const DEFAULT_PENALTY_RULES: PenaltyRules = {
   window: 180,
   cap: 5,
+  auto: DEFAULT_AUTO,
   list: [
     R('absent', 'Absent without notice', 'absent', [d(3)]),
     R('late15', 'Late up to 15 minutes', 'late', [W, h(1), h(2), d(0.5)], 1, 15),
@@ -85,12 +92,23 @@ function toRule(r: Record<string, unknown>, i: number): Rule {
   }
 }
 
+function toAuto(a: Record<string, unknown> | undefined): AutoSettings {
+  if (!a || typeof a !== 'object') return { ...DEFAULT_AUTO, skip: [] }
+  return {
+    on: a.on === true,
+    from: typeof a.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a.from) ? a.from : '',
+    skip: Array.isArray(a.skip) ? a.skip.filter((x): x is string => typeof x === 'string').slice(0, 300) : [],
+  }
+}
+
 export function toPenaltyRules(d: DocumentData | undefined): PenaltyRules {
-  if (!d || !Array.isArray(d.list)) return structuredClone(DEFAULT_PENALTY_RULES)
+  // A JSON copy, not structuredClone: the n8n code node (which runs this too) has no structuredClone.
+  if (!d || !Array.isArray(d.list)) return { ...(JSON.parse(JSON.stringify(DEFAULT_PENALTY_RULES)) as PenaltyRules), auto: toAuto(d?.auto) }
   return {
     window: Math.round(num(d.window, DEFAULT_PENALTY_RULES.window, 30, 730)),
     cap: num(d.cap, DEFAULT_PENALTY_RULES.cap, 0, 31),
     list: d.list.slice(0, MAX_RULES).map((r: Record<string, unknown>, i: number) => toRule(r ?? {}, i)),
+    auto: toAuto(d.auto),
   }
 }
 
@@ -131,15 +149,23 @@ export const newRuleId = () => `r${Date.now().toString(36)}${Math.floor(Math.ran
 
 // ---------- Storage ----------
 
-export type PenaltyRulesBackend = { load(): Promise<PenaltyRules>; save(r: PenaltyRules): Promise<void> }
+/** save: the list, window and cap ('Penalty rules'); saveAuto: only the automatic part ('Automatic penalties'). */
+export type PenaltyRulesBackend = { load(): Promise<PenaltyRules>; save(r: PenaltyRules): Promise<void>; saveAuto(a: AutoSettings): Promise<void>; autoRun(): Promise<AutoRun | null> }
+/** hr/autopen, written by the workflow after each run. */
+export type AutoRun = { last: string; at: number; added: number; people: number; dry?: boolean }
+const toRun = (d: DocumentData | undefined): AutoRun | null => (d && typeof d.last === 'string' ? { last: d.last, at: typeof d.at === 'number' ? d.at : 0, added: typeof d.added === 'number' ? d.added : 0, people: typeof d.people === 'number' ? d.people : 0, ...(d.dry === true ? { dry: true } : {}) } : null)
 
 const KEY = 'posterpilot.demo.penaltyRules.v1'
 export const penaltyRules: PenaltyRulesBackend = firestore
   ? {
       async load() { return toPenaltyRules((await getDoc(doc(firestore!, 'hr', 'penalties'))).data()) },
-      async save(r) { await setDoc(doc(firestore!, 'hr', 'penalties'), cleanPenaltyRules(r)) },
+      async save(r) { const { window, cap, list } = cleanPenaltyRules(r); await setDoc(doc(firestore!, 'hr', 'penalties'), { window, cap, list }, { merge: true }) },
+      async saveAuto(a) { await setDoc(doc(firestore!, 'hr', 'penalties'), { auto: toAuto(a) }, { merge: true }) },
+      async autoRun() { return toRun((await getDoc(doc(firestore!, 'hr', 'autopen'))).data()) },
     }
   : {
       async load() { try { const raw = localStorage.getItem(KEY); if (raw) return toPenaltyRules(JSON.parse(raw)) } catch { /* defaults */ } return toPenaltyRules(undefined) },
-      async save(r) { try { localStorage.setItem(KEY, JSON.stringify(cleanPenaltyRules(r))) } catch { /* this visit only */ } },
+      async save(r) { try { const now = await this.load(); localStorage.setItem(KEY, JSON.stringify({ ...cleanPenaltyRules(r), auto: now.auto })) } catch { /* this visit only */ } },
+      async saveAuto(a) { try { const now = await this.load(); localStorage.setItem(KEY, JSON.stringify({ ...now, auto: toAuto(a) })) } catch { /* this visit only */ } },
+      async autoRun() { return null },
     }
