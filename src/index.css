@@ -2175,3 +2175,7 @@ button.pr-row:hover { background: var(--surface-2); }
 .hr-pen-auto { display: inline-flex; align-items: center; gap: 3px; margin-inline-start: 8px; font-size: 0.7rem; vertical-align: middle; }
 .hr-pen-reply { grid-column: 2 / 3; margin: 4px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); font-size: 0.85rem; line-height: 1.45; }
 .hr-pen-reply-btn { grid-column: 2 / 3; justify-self: start; }
+.pr-hand-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 4px; }
+.pr-hand-head h3, .pr-hand-head h4 { margin: 0; font-size: 1rem; }
+.pr-autorules { display: flex; flex-direction: column; gap: 8px; }
+.pr-autorules .pr-table { box-shadow: none; border: 1px solid var(--border); }

@@ -89,4 +89,22 @@ describe('Automatic penalties', () => {
     })
     expect(out.plan.adds.map((a) => a.pen.rule)).toEqual(['absent'])
   })
+  it('uses HR\'s own automatic rules: early-leave ranges and late N times in a month', () => {
+    const r = rulesOn({ skip: ['mona'] })
+    r.list = [
+      ...r.list.filter((x) => x.when !== 'early'),
+      { id: 'e30', name: 'Left early up to 30 minutes', when: 'early', from: 0, to: 30, steps: [{ warn: true, amount: 0, unit: 'days' }], on: true },
+      { id: 'e31', name: 'Left early more than 30 minutes', when: 'early', from: 31, to: 0, steps: [{ warn: false, amount: 1, unit: 'days' }], on: true },
+      { id: 'lt3', name: 'Late 3 times', when: 'lateTimes', from: 3, to: 0, steps: [{ warn: false, amount: 1, unit: 'days' }], on: true },
+    ]
+    const day = (d: string, inMin: number, outEarly: number): Day => ({ in: at(`2026-12-${d}`, '11:00') + inMin * 60_000, out: at(`2026-12-${d}`, '19:00') - outEarly * 60_000 })
+    const p = planAuto({
+      today: '2026-12-07', now: at('2026-12-07', '06:00'), rules: r, grace: 10, shifts, waiting: [], last: '',
+      months: [month('ali', { '01': day('01', 12, 0), '02': day('02', 0, 20), '03': day('03', 14, 45), '06': day('06', 20, 0) })],
+    })
+    expect(p.adds.map((a) => [a.pen.date, a.pen.rule])).toEqual([
+      ['2026-12-01', 'late15'], ['2026-12-02', 'e30'], ['2026-12-03', 'late15'], ['2026-12-03', 'e31'], ['2026-12-05', 'absent'], ['2026-12-06', 'late30'], ['2026-12-06', 'lt3'],
+    ])
+    expect(p.adds.find((a) => a.pen.rule === 'lt3')!.pen.reason).toBe('Late 3 times · #3')
+  })
 })

@@ -15,11 +15,14 @@ import { UNITS, type Penalty, type Unit } from './hr'
 // given by hand. Each penalty given from a rule keeps the rule's id and which time it was (`rule`, `step`).
 
 /** What a rule is found from. '' = given by hand. */
-export const TRIGGERS = ['', 'absent', 'late', 'early', 'noOut'] as const
+export const TRIGGERS = ['', 'absent', 'late', 'early', 'noOut', 'lateTimes'] as const
 export type Trigger = (typeof TRIGGERS)[number]
 /** One step: a written warning, or an amount taken off. */
 export type Step = { warn: boolean; amount: number; unit: Unit }
-/** from/to: late minutes this rule covers (after the grace minutes), only for 'late'. to 0 = no upper end. */
+/**
+ * from/to: for 'late' and 'early', the minutes this rule covers (to 0 = no upper end); for 'lateTimes', from = which
+ * late arrival in the month it fires on (3 = the 3rd). Several rules may share a trigger (one per minute range).
+ */
 export type Rule = { id: string; name: string; when: Trigger; from: number; to: number; steps: Step[]; on: boolean }
 /**
  * Automatic penalties (n8n 'Static OS - Automatic penalties', every morning): on, from which day, and people left out.
@@ -85,8 +88,8 @@ function toRule(r: Record<string, unknown>, i: number): Rule {
     id: str(r.id, 40) || `r${i}`,
     name: str(r.name, 200),
     when,
-    from: when === 'late' ? Math.round(num(r.from, 1, 0, 1440)) : 0,
-    to: when === 'late' ? Math.round(num(r.to, 0, 0, 1440)) : 0,
+    from: when === 'late' ? Math.round(num(r.from, 1, 0, 1440)) : when === 'early' ? Math.round(num(r.from, 0, 0, 1440)) : when === 'lateTimes' ? Math.round(num(r.from, 3, 1, 31)) : 0,
+    to: when === 'late' || when === 'early' ? Math.round(num(r.to, 0, 0, 1440)) : 0,
     steps: steps.length ? steps : [W],
     on: r.on !== false,
   }
@@ -139,6 +142,8 @@ export function monthsIn(date: string, window: number): string[] {
 
 /** The rule 'late' minutes fall under, if any. */
 export const lateRule = (r: PenaltyRules, minutes: number) => r.list.find((x) => x.on && x.when === 'late' && minutes >= x.from && (x.to === 0 || minutes <= x.to))
+/** The rule leaving 'minutes' early falls under, if any. */
+export const earlyRule = (r: PenaltyRules, minutes: number) => r.list.find((x) => x.on && x.when === 'early' && minutes >= x.from && (x.to === 0 || minutes <= x.to))
 
 /** Days' pay a month's penalties add up to (hours count as a part of an 8-hour day; EGP are kept apart). */
 export function daysOfPens(pens: Penalty[], hoursPerDay = 8): number {

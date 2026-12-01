@@ -704,11 +704,12 @@ service cloud.firestore {
       allow read: if canClock() || canAny(['hr', 'hr.fix', 'hr.device', 'hr.leave', 'hr.rules', 'hr.auto']);
       // hr/penalties: the penalty rules (violations, what each costs the 1st to 4th time, how long repeats count, the
       // monthly cap). Everyone who clocks in reads it; only 'Penalty rules' changes it.
-      // 'Automatic penalties' changes only the auto part; 'Penalty rules' changes the rest. hr/autopen (the last day
+      // 'Automatic penalties' changes the auto part and the rules; 'Penalty rules' changes everything but the auto part. hr/autopen (the last day
       // judged) is written only by the workflow.
       allow create, update: if id == 'penalties' && penaltyRulesOk(request.resource.data)
         && ((can('hr.rules') && (resource == null ? !('auto' in request.resource.data) : !request.resource.data.diff(resource.data).affectedKeys().hasAny(['auto'])))
-          || (can('hr.auto') && (resource == null ? request.resource.data.keys().hasOnly(['auto']) : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['auto']))));
+          // 'Automatic penalties' also adds, changes and removes rules (the automatic ones, in the app), not the window or cap.
+          || (can('hr.auto') && (resource == null ? request.resource.data.keys().hasOnly(['auto', 'list']) : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['auto', 'list']))));
       // hr/leave: yearly annual/casual/sick days, notice for casual and annual, when the leave year starts, and
       // anyone's own numbers. Only 'Leave balances and rules' changes it.
       allow create, update: if id == 'leave' && can('hr.leave') && leaveRulesOk(request.resource.data);
