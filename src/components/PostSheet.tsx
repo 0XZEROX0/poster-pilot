@@ -7,7 +7,9 @@ import { customProblem, MediaPicker, PlacesPicker } from './CustomPost'
 import { problemText } from './FixView'
 import { PostHistory } from './History'
 import { ResultsBox } from './Results'
-import { PhotoPicker } from './PhotoPicker'
+import { NamePhotoPicker, PhotoPicker } from './PhotoPicker'
+import { posterParts } from '../data/bundles'
+import { slotOf } from '../data/builder'
 import { Poster } from './Poster'
 import { ProductSearch } from './ProductSearch'
 import { ignorePrice, mayIgnorePrice, unignorePrice } from './PriceCheck'
@@ -76,6 +78,8 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
     // A new date or time replaces a "Post now" the engine has not carried out yet.
     if (post.postNow && ('postDate' in out || 'postTime' in out)) out.postNow = ''
     if (post.variants && (draft.title ?? '') !== (post.title ?? '')) out.title = draft.title ?? ''
+    // PC build: the photo links chosen by hand for its parts (empty ones are left out).
+    if (post.build && JSON.stringify(cleanPartPhotos(draft.partPhotos)) !== JSON.stringify(cleanPartPhotos(post.partPhotos))) out.partPhotos = cleanPartPhotos(draft.partPhotos)
     if (custom && JSON.stringify(draft.media ?? []) !== JSON.stringify(post.media ?? [])) out.media = draft.media ?? []
     if (custom && (draft.places ?? 'fb+ig') !== (post.places ?? 'fb+ig')) out.places = draft.places ?? 'fb+ig'
     // The story choice: where it goes and how long after the post.
@@ -94,7 +98,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
     // A new price or style means a new poster, as in the sheet. A waiting offer gets its design made again too, once
     // it has one (or one is being made); before that, the first design is made with the new details anyway.
     const hasDesign = stage !== 'offer' || Boolean(post.posterUrl) || isBusy(post)
-    if (!extra.feedback && !posted && hasDesign && ('priceBefore' in patch || 'priceAfter' in patch || 'style' in patch || 'items' in patch || 'title' in patch)) patch.feedback = 'Redo'
+    if (!extra.feedback && !posted && hasDesign && ('priceBefore' in patch || 'priceAfter' in patch || 'style' in patch || 'items' in patch || 'title' in patch || 'partPhotos' in patch)) patch.feedback = 'Redo'
     if (Object.keys(patch).length) await backend.updatePost(post.id, patch)
     showToast(t(message))
     onClose()
@@ -159,6 +163,21 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
       setBusy(false)
     }
   }
+  /** PC build: the website photo chosen for one part becomes its photo link, and the poster is made again with it. */
+  async function choosePartPhoto(slot: string, src: string) {
+    setBusy(true)
+    const partPhotos = cleanPartPhotos({ ...(draft.partPhotos ?? {}), [slot]: src })
+    try {
+      if (stage === 'offer' && !post.posterUrl && !isBusy(post)) await save({ partPhotos }, 'Photo saved. The poster will use it.')
+      else await save({ partPhotos, feedback: 'Redo' }, 'The poster is being made again with this photo')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const setPartPhoto = (slot: string, link: string) => set({ partPhotos: { ...(draft.partPhotos ?? {}), [slot]: link } })
+  // PC build: the parts that get a photo on its poster. The build itself is the only item and gets no photo.
+  const parts = posterParts(post.build)
+  const mayPartPhotos = allowed('builds.photos')
   const useNextSlot = () => {
     const slot = nextFreeSlot(data.posts.filter((p) => p.id !== post.id))
     set({ postDate: slot.date, postTime: slot.time })
@@ -301,7 +320,23 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
           {!posted && post.variants && (
             <label><span>{t('Name on the poster')}</span><input dir="auto" value={draft.title ?? ''} onChange={(e) => set({ title: e.target.value })} /></label>
           )}
-          {!posted && draft.items.map((it, i) => (
+          {!posted && parts.length > 0 && (
+            <fieldset className="item-box">
+              <legend>{t('Photos of the parts')}</legend>
+              <p className="hint">{t('Paste a photo link or choose a website photo for any part. Parts left empty get the photo the poster builder finds.')}</p>
+              {parts.map((p, k) => (
+                <div key={p.slot} className="part-photo">
+                  <p dir="auto"><b>{t(slotOf(p.slot).label)}</b> · {p.name}</p>
+                  <label>
+                    <span>{t('Photo link')}</span>
+                    <input type="url" inputMode="url" dir="ltr" disabled={!mayPartPhotos} placeholder={t('Paste a photo link for this part')} value={draft.partPhotos?.[p.slot] ?? ''} onChange={(e) => setPartPhoto(p.slot, e.target.value.trim())} />
+                  </label>
+                  {mayPartPhotos && <NamePhotoPicker name={p.name} current={post.partPhotos?.[p.slot] || photoLine(post, k)} busy={busy} onPick={(src) => choosePartPhoto(p.slot, src)} />}
+                </div>
+              ))}
+            </fieldset>
+          )}
+          {!posted && parts.length === 0 && draft.items.map((it, i) => (
             <fieldset key={i} className={`item-box${it.photoMissing && problem ? ' item-missing' : ''}`}>
               <legend dir="auto">{itemName(it)}</legend>
               {mayChangeItems && (
@@ -446,6 +481,18 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
       </div>
     </Sheet>
   )
+}
+
+/** PC build: the photo links chosen by hand, without the empty ones and in a fixed order (so two can be compared). */
+function cleanPartPhotos(v: Post['partPhotos']): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const k of Object.keys(v ?? {}).sort()) { const link = String(v?.[k] ?? '').trim(); if (link) out[k] = link.slice(0, 1500) }
+  return out
+}
+
+/** Line `i` of the photo links the poster builder wrote (one per photo on the poster). */
+function photoLine(post: Post, i: number) {
+  return (String((post as Post & { ex?: { productImage?: string } }).ex?.productImage ?? '').split('\n')[i] ?? '').trim()
 }
 
 /** The photo link the poster used for item `i`: the person's own link, else the one the engine wrote (one line per item). */

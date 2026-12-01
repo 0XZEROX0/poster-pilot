@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'prices.quick', 'schedule.together', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'prices.quick', 'schedule.together', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -31,7 +31,7 @@ service cloud.firestore {
       return role == 'owner' ? allPerms()
         : exists(rolePath(role)) ? get(rolePath(role)).data.perms
         : role == 'admin' ? allPerms()
-        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'prices.quick']
+        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'prices.quick']
         : [];
     }
     // Pages a role is shown. A role only reads the posts that belong to its pages: every post carries
@@ -56,7 +56,7 @@ service cloud.firestore {
     }
     // Someone who may only look (for example 'See offers') cannot change a post in any way.
     function canAct() {
-      return isMember() && permsOf(myRole()).hasAny(['offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'social.delete', 'offers.manage']);
+      return isMember() && permsOf(myRole()).hasAny(['offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'social.delete', 'offers.manage', 'builds.photos']);
     }
     function can(perm) {
       return isMember() && perm in permsOf(myRole());
@@ -83,6 +83,11 @@ service cloud.firestore {
     function buildOk(b) {
       return b is map && b.keys().hasOnly(['parts', 'hero']) && b.get('parts', []) is list && b.get('parts', []).size() >= 1 && b.get('parts', []).size() <= 20
         && b.get('hero', '') in ['', 'case', 'mb', 'gpu'];
+    }
+    // PC build posters: a photo link chosen by hand per part kind (only the kinds that go on the poster). Kept short: the
+    // engine reads each value as text and uses it only when it is a web link.
+    function partPhotosOk(m) {
+      return m is map && m.keys().hasOnly(['case', 'mb', 'gpu', 'cpu', 'cooler', 'ram', 'ssd', 'psu']);
     }
     function customOk(d) {
       return (!('kind' in d) || d.kind in ['text', 'image', 'video'])
@@ -125,6 +130,8 @@ service cloud.firestore {
         && (!keys.hasAny(['photoAsk']) || canAny(['offers.create', 'fix', 'designs.approve', 'offers.manage']))
         && (!keys.hasAny(['items', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details', 'caption', 'captionStyle', 'media', 'places']) || canAny(['offers.create', 'fix', 'designs.approve', 'offers.manage']) || (was.get('kind', '') != '' && can('schedule')))
         && customOk(now) && customOk(edits)
+        // The photos of a PC build's parts: only with their own permission, and only on a PC build.
+        && (!keys.hasAny(['partPhotos']) || (can('builds.photos') && 'build' in was && partPhotosOk(now.partPhotos)))
         // "Post together": a design is put into (or taken out of) a post together only with its own permission.
         // The list of designs a post together was made from never changes.
         && (!keys.hasAny(['album']) || (can('schedule.together') && now.get('album', '') is string && now.get('album', '').size() <= 40))
@@ -143,7 +150,7 @@ service cloud.firestore {
         // where a post stands (zone, order, the workflow queues `q`), what Facebook and the poster maker report, and
         // the workflows' own notes (`ex`: Facebook photo ids, story ids...), so nobody can point a workflow at another post.
         && keys.hasOnly(['album', 'postDate', 'postTime', 'postNow', 'story', 'storyDelay', 'storyDesign', 'feedback', 'appDeleted', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd',
-          'ignoredProblem', 'priceIgnored', 'photoAsk', 'marketAsk', 'retriedAt', 'items', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details',
+          'ignoredProblem', 'priceIgnored', 'photoAsk', 'partPhotos', 'marketAsk', 'retriedAt', 'items', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details',
           'caption', 'captionStyle', 'media', 'places', 'offer', 'offerNote', 'offerBy', 'appEdits', 'appDirty', 'appEditedAt']);
     }
     // The first list from before codes existed. Its first email is the owner; the others may
@@ -426,7 +433,7 @@ service cloud.firestore {
     // overwritten by the next). The engine answers in the same document with its service account.
     match /photoAsks/{uid} {
       allow read: if signedIn() && request.auth.uid == uid && isMember();
-      allow create, update: if signedIn() && request.auth.uid == uid && can('offers.create')
+      allow create, update: if signedIn() && request.auth.uid == uid && canAny(['offers.create', 'builds.photos'])
         && request.resource.data.keys().hasOnly(['name', 'ask', 'by'])
         && request.resource.data.name is string && request.resource.data.name.size() <= 300
         && request.resource.data.ask is int && request.resource.data.by == uid;

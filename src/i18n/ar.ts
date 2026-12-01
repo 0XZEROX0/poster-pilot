@@ -2203,4 +2203,7 @@ export const ar: Record<string, string> = {
   "On the poster": "على التصميم",
   "Parts with a photo stand around the part in the middle. All parts are in the spec list on the poster.": "القطع التي لها صورة تظهر حول القطعة التي في المنتصف. كل القطع مكتوبة في قائمة المواصفات على التصميم.",
   "In the middle of the poster": "في منتصف التصميم",
+  "Photos of the parts": "صور القطع",
+  "Paste a photo link or choose a website photo for any part. Parts left empty get the photo the poster builder finds.": "الصق رابط صورة أو اختر صورة من الموقع لأي قطعة. القطع المتروكة فارغة تأخذ الصورة التي يجدها صانع التصميم.",
+  "Paste a photo link for this part": "الصق رابط صورة لهذه القطعة",
 }
