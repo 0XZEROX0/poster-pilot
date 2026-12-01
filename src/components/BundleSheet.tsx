@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { chosen, emptyLine, fresh, misfit, pick, slotOf, SLOTS, type Line } from '../data/builder'
-import { BUILD_CAT_NAME, bundleTotals, extraFor, isBuildCategory, linesOf, partCats, partsDrift, partsOf, slotForCat, startLines, suggestName } from '../data/bundles'
+import { bundleTotals, extraFor, KIND_CAT_NAME, kindCategory, linesOf, partCats, partsDrift, partsOf, slotForCat, startLines, suggestName } from '../data/bundles'
 import { buildCost, costKey, costs, profitOf, profitText, useCosts, useCostShown } from '../data/costs'
 import { casePsu, money, newProductId, parseMoney, photoOf, prices, specChips, type BundleKind, type PriceCategory, type PriceItem } from '../data/prices'
 import { allowed } from '../data/store'
@@ -32,8 +32,12 @@ export function BundleSheet({ cats, cat: startCat, item, onClose, onSaved }: { c
   const [extra, setExtra] = useState<number | null>(null)
   const [name, setName] = useState(item?.name ?? '')
   const [warranty, setWarranty] = useState(item?.warranty == null ? '' : String(item.warranty))
-  const defaultCat = startCat && cats.some((c) => c.id === startCat && isBuildCategory(c)) ? startCat : cats.find(isBuildCategory)?.id ?? (canCats ? NEW_CAT : startCat ?? cats[0]?.id ?? '')
-  const [cat, setCat] = useState(item && startCat ? startCat : defaultCat)
+  // A new PC build goes in the PC build category and a new bundle in Bundles (made on save when missing),
+  // until a category is picked by hand. An existing one stays where it is.
+  const defaultCat = (k: BundleKind) => kindCategory(k, cats)?.id ?? (canCats ? NEW_CAT : startCat ?? cats[0]?.id ?? '')
+  const [picked, setPicked] = useState<string | null>(item && startCat ? startCat : null)
+  const cat = picked ?? defaultCat(kind)
+  const setCat = setPicked
   const [find, setFind] = useState('')
   const [picking, setPicking] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -108,8 +112,7 @@ export function BundleSheet({ cats, cat: startCat, item, onClose, onSaved }: { c
     try {
       let target = cat
       if (target === NEW_CAT) {
-        const existing = cats.find((c) => c.name.trim().toLowerCase() === BUILD_CAT_NAME.toLowerCase())
-        target = existing?.id ?? await prices.addCategory(BUILD_CAT_NAME, Math.max(0, ...cats.map((c) => c.order)) + 1)
+        target = kindCategory(kind, cats)?.id ?? await prices.addCategory(KIND_CAT_NAME[kind], Math.max(0, ...cats.map((c) => c.order)) + 1)
       }
       const id = item?.id ?? newProductId()
       // In build and Alone are both the fixed price; nothing but a person changes them later.
@@ -169,7 +172,7 @@ export function BundleSheet({ cats, cat: startCat, item, onClose, onSaved }: { c
             <div className="form-row two">
               <label><span>{t('Category')}</span>
                 <select value={cat} disabled={Boolean(item)} onChange={(e) => setCat(e.target.value)}>
-                  {canCats && !cats.some(isBuildCategory) && <option value={NEW_CAT}>{tn('New category: %s', { s: BUILD_CAT_NAME })}</option>}
+                  {canCats && !kindCategory(kind, cats) && <option value={NEW_CAT}>{tn('New category: %s', { s: KIND_CAT_NAME[kind] })}</option>}
                   {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </label>

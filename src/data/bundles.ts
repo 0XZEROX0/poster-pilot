@@ -70,9 +70,21 @@ export function suggestName(kind: BundleKind, lines: Line[]): string {
   return `Bundle: ${filled.slice(0, 3).map((l) => short(l.name)).join(' + ')}`
 }
 
-/** The category a new build or bundle goes in by default: one whose name says builds or bundles. */
-export const BUILD_CAT_NAME = 'PC builds & bundles'
+/** A category for builds or bundles of any kind (also an older one for both, such as "PC builds & bundles"). */
 export const isBuildCategory = (c: PriceCategory) => /build|bundle|تجميع|باقة|عرض/i.test(c.name)
+
+// PC builds and bundles go in separate categories: builds in "PC build" (or a category called "PC"),
+// bundles in "Bundles". A category whose name says both no longer counts for either.
+const BUILDS = /^\s*pcs?\s*$|build|تجميع/i
+const BUNDLES = /bundle|باقة|عرض/i
+/** The name of the category made for a kind when there is none yet. */
+export const KIND_CAT_NAME: Record<BundleKind, string> = { build: 'PC build', bundle: 'Bundles' }
+/** Whether this category is where this kind goes. */
+export const isKindCategory = (kind: BundleKind, c: PriceCategory) =>
+  kind === 'build' ? BUILDS.test(c.name) && !BUNDLES.test(c.name) : BUNDLES.test(c.name) && !BUILDS.test(c.name)
+/** The category a new build or bundle goes in by default, or null when there is none yet. Exact names first. */
+export const kindCategory = (kind: BundleKind, cats: PriceCategory[]): PriceCategory | null =>
+  cats.find((c) => c.name.trim().toLowerCase() === KIND_CAT_NAME[kind].toLowerCase()) ?? cats.find((c) => isKindCategory(kind, c)) ?? null
 
 /** Products that can go into a build or bundle: not other builds or bundles. */
 export const partCats = (cats: PriceCategory[]): PriceCategory[] => cats.map((c) => ({ ...c, items: c.items.filter((i: PriceItem) => !i.kind) }))
