@@ -1,0 +1,279 @@
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { track } from '../data/activity'
+import { cairoNow } from '../data/logic'
+import { hr, type Penalty, type Unit } from '../data/hr'
+import {
+  cleanPenaltyRules, monthsIn, newRuleId, penaltyRules, stepFor, timesBefore, DEFAULT_PENALTY_RULES, MAX_RULES, MAX_STEPS, TRIGGERS, WINDOWS,
+  type PenaltyRules, type Rule, type Step, type Trigger,
+} from '../data/penalties'
+import { locale, t, tn } from '../i18n'
+import { Sheet } from './Sheet'
+import { Icon, showToast } from './ui'
+import { printSheet } from './hrPrint'
+
+const refused = (e: unknown) => {
+  console.error(e)
+  showToast(/permission/i.test(String(e)) ? t('Your role does not allow this. Make sure the latest rules are published in Firebase.') : t('Could not save. Check the connection and try again.'))
+}
+
+export const TRIGGER_LABEL: Record<Trigger, string> = { '': 'Given by hand', absent: 'From attendance: absent', late: 'From attendance: late', early: 'From attendance: left early', noOut: 'From attendance: no clock-out' }
+const TIMES = ['1st time', '2nd time', '3rd time', '4th time and after']
+const fraction = (n: number) => {
+  const whole = Math.floor(n)
+  const part = n - whole
+  const f = part === 0.25 ? '¼' : part === 0.5 ? '½' : part === 0.75 ? '¾' : ''
+  return f ? `${whole || ''}${f}` : String(n)
+}
+/** "Warning", "½ day", "3 days", "1 hour", "200 EGP". */
+export function stepText(s: Step): string {
+  if (s.warn) return t('Warning')
+  if (s.unit === 'EGP') return `${s.amount.toLocaleString(locale())} ${t('EGP')}`
+  const many = s.amount > 1
+  return `${fraction(s.amount)} ${t(s.unit === 'days' ? (many ? 'days' : 'day') : many ? 'hours' : 'hour')}`
+}
+const ruleName = (r: Rule) => t(r.name)
+const minutesText = (r: Rule) => (r.to ? tn('%a to %b minutes late', { a: r.from, b: r.to }) : tn('More than %a minutes late', { a: Math.max(0, r.from - 1) }))
+
+// ---------- The rules page ----------
+
+/** HR > Penalty rules: everyone who clocks in reads it; 'Penalty rules' changes it. */
+export function PenaltyRulesBoard({ rules, canEdit, onSaved }: { rules: PenaltyRules; canEdit: boolean; onSaved: (r: PenaltyRules) => void }) {
+  const [editing, setEditing] = useState<Rule | null>(null)
+  const [head, setHead] = useState({ window: rules.window, cap: rules.cap })
+  const [busy, setBusy] = useState(false)
+  const [printing, setPrinting] = useState(false)
+  useEffect(() => setHead({ window: rules.window, cap: rules.cap }), [rules.window, rules.cap])
+  useEffect(() => {
+    if (!printing) return
+    const id = requestAnimationFrame(() => printSheet('penalty-rules', () => setPrinting(false), false))
+    return () => cancelAnimationFrame(id)
+  }, [printing])
+
+  async function save(next: PenaltyRules, what: string) {
+    setBusy(true)
+    try {
+      const clean = cleanPenaltyRules(next)
+      await penaltyRules.save(clean)
+      onSaved(clean)
+      track('hr', 'hr.penalty_rules', { what, note: tn('%n rules · repeats count %w days · cap %c days a month', { n: clean.list.length, w: clean.window, c: clean.cap }) })
+      showToast(t('Saved.'))
+      setBusy(false)
+      return true
+    } catch (e) { refused(e) }
+    setBusy(false)
+    return false
+  }
+  const changedHead = head.window !== rules.window || head.cap !== rules.cap
+  const active = rules.list.filter((r) => r.on)
+  const steps = (r: Rule) => Array.from({ length: MAX_STEPS }, (_, i) => (i < r.steps.length ? r.steps[i] : null))
+
+  return (
+    <div className="pr">
+      {printing && createPortal(
+        <div className="ticket-print hr-paper">
+          <h1>{t('Penalty rules')}</h1>
+          <table>
+            <thead><tr><th>{t('Violation')}</th>{TIMES.map((x) => <th key={x}>{t(x)}</th>)}</tr></thead>
+            <tbody>{active.map((r) => <tr key={r.id}><th dir="auto">{ruleName(r)}</th>{steps(r).map((s, i) => <td key={i}>{s ? stepText(s) : stepText(r.steps[r.steps.length - 1])}</td>)}</tr>)}</tbody>
+          </table>
+          <p>{tn('Repeats count for %w days. Penalties are recorded during the month and taken off the salary at the end of the month, up to %c days of pay a month. Each person can reply to a penalty before HR decides. Printed %d.', { w: rules.window, c: rules.cap, d: cairoNow().date })}</p>
+        </div>, document.body)}
+
+      <section className="pr-intro">
+        <div className="pr-intro-text">
+          <h2>{t('Penalty rules')}</h2>
+          <p>{t('The shop\'s penalty list. A penalty grows each time the same thing happens again. Penalties are recorded during the month and taken off the salary at the end of the month.')}</p>
+        </div>
+        <div className="pr-facts">
+          <label className="pr-fact">
+            <span>{t('Repeats count for')}</span>
+            {canEdit ? (
+              <select value={head.window} onChange={(e) => setHead({ ...head, window: Number(e.target.value) })}>
+                {[...new Set([...WINDOWS, head.window])].sort((a, b) => a - b).map((w) => <option key={w} value={w}>{w === 365 ? t('1 year') : tn('%n days', { n: w })}</option>)}
+              </select>
+            ) : <b>{rules.window === 365 ? t('1 year') : tn('%n days', { n: rules.window })}</b>}
+          </label>
+          <label className="pr-fact">
+            <span>{t('Most taken off in a month')}</span>
+            {canEdit ? (
+              <span className="pr-cap"><input type="number" min="0" max="31" step="0.5" inputMode="decimal" value={head.cap} onChange={(e) => setHead({ ...head, cap: Math.min(31, Math.max(0, Number(e.target.value) || 0)) })} /> {t('days')}</span>
+            ) : <b>{tn('%n days of pay', { n: rules.cap })}</b>}
+          </label>
+          {canEdit && changedHead && <button className="btn btn-primary btn-small" disabled={busy} onClick={() => save({ ...rules, ...head }, t('Repeat window and monthly cap'))}>{t('Save')}</button>}
+        </div>
+        <div className="pr-tools">
+          <button className="btn btn-small" onClick={() => setPrinting(true)}><Icon name="print" size={16} />{t('Print for the shop')}</button>
+          {canEdit && <button className="btn btn-small btn-primary" disabled={rules.list.length >= MAX_RULES} onClick={() => setEditing({ id: newRuleId(), name: '', when: '', from: 0, to: 0, steps: [{ warn: true, amount: 0, unit: 'days' }, { warn: false, amount: 0.5, unit: 'days' }, { warn: false, amount: 1, unit: 'days' }], on: true })}><Icon name="plus" size={16} />{t('Add a rule')}</button>}
+        </div>
+      </section>
+
+      <div className="pr-table" role="table" aria-label={t('Penalty rules')}>
+        <div className="pr-row pr-row-head" role="row">
+          <span role="columnheader">{t('Violation')}</span>
+          {TIMES.map((x) => <span key={x} role="columnheader">{t(x)}</span>)}
+        </div>
+        {rules.list.map((r) => {
+          const Tag = canEdit ? 'button' : 'div'
+          return (
+            <Tag key={r.id} className={`pr-row${r.on ? '' : ' off'}`} role="row" onClick={canEdit ? () => setEditing(r) : undefined}>
+              <span className="pr-name" role="cell">
+                <b dir="auto">{ruleName(r)}</b>
+                <small>
+                  {r.when ? <span className="pr-auto"><Icon name="clock" size={13} />{r.when === 'late' ? minutesText(r) : t(TRIGGER_LABEL[r.when])}</span> : <span>{t('Given by hand')}</span>}
+                  {!r.on && <span className="chip">{t('Not used')}</span>}
+                </small>
+              </span>
+              {steps(r).map((s, i) => (
+                <span key={i} role="cell" className={`pr-step${!s ? ' same' : s.warn ? ' warn' : ''}`} data-time={t(TIMES[i])}>
+                  {s ? stepText(s) : t('same')}
+                </span>
+              ))}
+            </Tag>
+          )
+        })}
+      </div>
+      <p className="hint">{t('Lines marked with a clock come from attendance: they will be added by themselves once automatic penalties are switched on. The rest are given by hand from a person\'s month (Report). Following the labour law, each person can reply to a penalty before HR keeps or cancels it.')}</p>
+      {canEdit && <p className="hint">
+        <button className="btn btn-small btn-ghost" disabled={busy} onClick={() => { if (confirm(t('Put back the starting list? Your changes to the list are lost.'))) void save(structuredClone(DEFAULT_PENALTY_RULES), t('Starting list put back')) }}>{t('Put back the starting list')}</button>
+      </p>}
+
+      {editing && <RuleEditor rule={editing} isNew={!rules.list.some((x) => x.id === editing.id)} busy={busy} onClose={() => setEditing(null)}
+        onSave={async (r) => {
+          const list = rules.list.some((x) => x.id === r.id) ? rules.list.map((x) => (x.id === r.id ? r : x)) : [...rules.list, r]
+          if (await save({ ...rules, list }, r.name)) setEditing(null)
+        }}
+        onDelete={async () => {
+          if (!confirm(t('Delete this rule? Penalties already given stay as they are.'))) return
+          if (await save({ ...rules, list: rules.list.filter((x) => x.id !== editing.id) }, tn('Deleted: %n', { n: editing.name }))) setEditing(null)
+        }} />}
+    </div>
+  )
+}
+
+const UNIT_OPTIONS: { v: 'warn' | Unit; label: string }[] = [{ v: 'warn', label: 'Warning' }, { v: 'hours', label: 'Hours of pay' }, { v: 'days', label: 'Days of pay' }, { v: 'EGP', label: 'EGP' }]
+
+function RuleEditor({ rule, isNew, busy, onSave, onDelete, onClose }: { rule: Rule; isNew: boolean; busy: boolean; onSave: (r: Rule) => void; onDelete: () => void; onClose: () => void }) {
+  const [r, setR] = useState<Rule>({ ...rule, name: rule.name ? t(rule.name) : '' })
+  const setStep = (i: number, s: Step) => setR({ ...r, steps: r.steps.map((x, j) => (j === i ? s : x)) })
+  function done() {
+    if (!r.name.trim()) return showToast(t('Type what the violation is.'))
+    if (r.when === 'late' && r.to && r.to < r.from) return showToast(t('The minutes must go from low to high.'))
+    if (r.steps.some((s) => !s.warn && !(s.amount > 0))) return showToast(t('Type how much for each time, or make it a warning.'))
+    onSave(r)
+  }
+  return (
+    <Sheet title={isNew ? t('Add a rule') : t('Change rule')} onClose={onClose} footer={<>
+      {!isNew && <button className="btn btn-ghost pr-del" disabled={busy} onClick={onDelete}>{t('Delete')}</button>}
+      <button className="btn btn-primary" disabled={busy} onClick={done}>{t('Save')}</button>
+    </>}>
+      <div className="form">
+        <label><span>{t('Violation')}</span><input value={r.name} dir="auto" maxLength={200} onChange={(e) => setR({ ...r, name: e.target.value })} placeholder={t('For example: Late up to 15 minutes')} autoFocus={isNew} /></label>
+        <label><span>{t('Found from')}</span>
+          <select value={r.when} onChange={(e) => { const when = e.target.value as Trigger; setR({ ...r, when, ...(when === 'late' ? { from: r.from || 1, to: r.to } : { from: 0, to: 0 }) }) }}>
+            {TRIGGERS.map((x) => <option key={x} value={x}>{t(TRIGGER_LABEL[x])}</option>)}
+          </select>
+        </label>
+        {r.when === 'late' && (
+          <div className="hr-one">
+            <label><span>{t('Late from (minutes)')}</span><input type="number" min="0" max="1440" inputMode="numeric" value={r.from} onChange={(e) => setR({ ...r, from: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></label>
+            <label><span>{t('Up to (minutes, empty = no end)')}</span><input type="number" min="0" max="1440" inputMode="numeric" value={r.to || ''} onChange={(e) => setR({ ...r, to: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></label>
+          </div>
+        )}
+        <div className="pr-steps">
+          <span className="pr-steps-label">{t('What it costs each time')}</span>
+          {r.steps.map((s, i) => (
+            <div key={i} className="pr-step-edit">
+              <span className="pr-step-n">{t(TIMES[Math.min(i, 3)])}{i === r.steps.length - 1 && i < 3 && <small className="muted"> · {t('and after')}</small>}</span>
+              <select value={s.warn ? 'warn' : s.unit} aria-label={t('Kind')} onChange={(e) => { const v = e.target.value; setStep(i, v === 'warn' ? { warn: true, amount: 0, unit: 'days' } : { warn: false, amount: s.amount || 1, unit: v as Unit }) }}>
+                {UNIT_OPTIONS.map((o) => <option key={o.v} value={o.v}>{t(o.label)}</option>)}
+              </select>
+              {!s.warn && <input type="number" min="0" step={s.unit === 'EGP' ? 50 : 0.25} inputMode="decimal" aria-label={t('Amount')} value={s.amount || ''} onChange={(e) => setStep(i, { ...s, amount: Number(e.target.value) || 0 })} />}
+              {r.steps.length > 1 && i === r.steps.length - 1 && <button className="icon-btn" aria-label={t('Remove')} title={t('Remove')} onClick={() => setR({ ...r, steps: r.steps.slice(0, -1) })}><Icon name="close" size={18} /></button>}
+            </div>
+          ))}
+          {r.steps.length < MAX_STEPS && <button className="btn btn-small btn-ghost" onClick={() => setR({ ...r, steps: [...r.steps, { ...r.steps[r.steps.length - 1] }] })}><Icon name="plus" size={16} />{t('Add the next time')}</button>}
+          <p className="hint">{t('The last line is used for every time after it. Quarter days are fine: 0.25 is a quarter of a day\'s pay.')}</p>
+        </div>
+        <label className="check"><input type="checkbox" checked={r.on} onChange={(e) => setR({ ...r, on: e.target.checked })} /><span>{t('In use')}</span></label>
+      </div>
+    </Sheet>
+  )
+}
+
+// ---------- Giving a penalty from the rules ----------
+
+export type GivePen = Omit<Penalty, 'at' | 'by' | 'byName'>
+
+/**
+ * 'Give a penalty' in a person's month: pick a rule and the app counts how many times they had it in the repeat
+ * window (reading their months in it, a few documents) and fills in what this time costs. Or type one by hand.
+ */
+export function GivePenalty({ uid, month, rules, onGive, busy }: { uid: string; month: string; rules: PenaltyRules; onGive: (p: GivePen) => Promise<boolean>; busy: boolean }) {
+  const today = cairoNow().date
+  const [ruleId, setRuleId] = useState('')
+  const [date, setDate] = useState(month === today.slice(0, 7) ? today : `${month}-01`)
+  const [times, setTimes] = useState<number | null>(null)
+  const [hand, setHand] = useState<{ warn: boolean; amount: string; unit: Unit }>({ warn: false, amount: '', unit: 'days' })
+  const [reason, setReason] = useState('')
+  const rule = rules.list.find((r) => r.id === ruleId)
+  useEffect(() => {
+    if (!rule) { setTimes(null); return }
+    let live = true
+    setTimes(null)
+    Promise.all(monthsIn(date, rules.window).map((m) => hr.loadMonth(uid, m).catch(() => undefined)))
+      .then((list) => { if (live) setTimes(timesBefore(list.flatMap((m) => m?.pens ?? []), rule.id, date, rules.window)) })
+    return () => { live = false }
+  }, [rule, date, uid, rules.window])
+  const step = rule && times !== null ? stepFor(rule, times) : null
+  async function give() {
+    if (rule) {
+      if (!step) return
+      const ok = await onGive({ date, amount: step.amount, unit: step.unit, ...(step.warn ? { warn: true } : {}), rule: rule.id, step: times ?? 0, reason: [t(rule.name), reason.trim()].filter(Boolean).join(' · ') })
+      if (ok) { setReason(''); setTimes((n) => (n ?? 0) + 1) }
+      return
+    }
+    const amount = Number(hand.amount)
+    if (!hand.warn && !(amount > 0)) return showToast(t('Type how much.'))
+    if (!reason.trim()) return showToast(t('Type the reason.'))
+    const ok = await onGive({ date, amount: hand.warn ? 0 : amount, unit: hand.unit, ...(hand.warn ? { warn: true } : {}), reason })
+    if (ok) { setReason(''); setHand({ ...hand, amount: '' }) }
+  }
+  return (
+    <section className="form pr-give">
+      <h3>{t('Give a penalty')}</h3>
+      <div className="hr-one">
+        <label><span>{t('Rule')}</span>
+          <select value={ruleId} onChange={(e) => setRuleId(e.target.value)}>
+            <option value="">{t('Other (type it)')}</option>
+            {rules.list.filter((r) => r.on).map((r) => <option key={r.id} value={r.id}>{ruleName(r)}</option>)}
+          </select>
+        </label>
+        <label><span>{t('Day')}</span><input type="date" value={date} min={`${month}-01`} max={`${month}-31`} onChange={(e) => setDate(e.target.value)} /></label>
+      </div>
+      {rule ? (
+        <p className="pr-give-result">
+          {times === null ? t('Counting earlier times…') : <>
+            <span>{tn('Their %t in the last %w days', { t: t(TIMES[Math.min(times, 3)]), w: rules.window })}</span>
+            <b>{stepText(step!)}</b>
+          </>}
+        </p>
+      ) : (
+        <div className="hr-one">
+          <label><span>{t('Kind')}</span>
+            <select value={hand.warn ? 'warn' : hand.unit} onChange={(e) => { const v = e.target.value; setHand(v === 'warn' ? { ...hand, warn: true } : { ...hand, warn: false, unit: v as Unit }) }}>
+              {UNIT_OPTIONS.map((o) => <option key={o.v} value={o.v}>{t(o.label)}</option>)}
+            </select>
+          </label>
+          {!hand.warn && <label><span>{t('Amount')}</span><input type="number" min="0" step={hand.unit === 'EGP' ? 50 : 0.25} inputMode="decimal" value={hand.amount} onChange={(e) => setHand({ ...hand, amount: e.target.value })} /></label>}
+        </div>
+      )}
+      <label><span>{rule ? t('Note (optional, they see it)') : t('Reason (they see it)')}</span><input value={reason} dir="auto" onChange={(e) => setReason(e.target.value)} maxLength={400} /></label>
+      <button className="btn btn-primary" disabled={busy || Boolean(rule && times === null)} onClick={give}>{rule && step?.warn ? t('Give the warning') : t('Give penalty')}</button>
+    </section>
+  )
+}
+
+/** How a given penalty reads: "Warning", "½ day", "2nd time". */
+export const penText = (p: Penalty) => stepText({ warn: Boolean(p.warn), amount: p.amount, unit: p.unit })
+export const timeText = (p: Penalty) => (p.rule ? t(TIMES[Math.min(p.step ?? 0, 3)]) : '')

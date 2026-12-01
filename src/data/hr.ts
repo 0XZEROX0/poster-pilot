@@ -81,7 +81,8 @@ export type DeviceSync = { at?: number; ok: boolean; err: string; lastPunch?: nu
 export type DeviceInfo = { users: DeviceUser[]; map: Record<string, DeviceLink>; sync: DeviceSync | null }
 export const UNITS = ['EGP', 'hours', 'days'] as const
 export type Unit = (typeof UNITS)[number]
-export type Penalty = { at: number; by: string; byName: string; date: string; amount: number; unit: Unit; reason: string }
+/** rule/step: given from the penalty rules (hr/penalties), and which time it was (0 = 1st). warn: a written warning, nothing taken off. */
+export type Penalty = { at: number; by: string; byName: string; date: string; amount: number; unit: Unit; reason: string; rule?: string; step?: number; warn?: boolean }
 export type Month = { id: string; uid: string; month: string; days: Record<string, Day>; pens: Penalty[] }
 
 export const DEFAULT_SETTINGS: HrSettings = { places: [], maxAcc: 100, grace: 10, inFrom: '', inTo: '', outFrom: '', outTo: '' }
@@ -360,7 +361,7 @@ export function toMonth(id: string, d: DocumentData): Month {
   for (const [k, v] of Object.entries((d.days ?? {}) as Record<string, Record<string, unknown>>)) {
     days[k] = { in: ms(v.in), out: ms(v.out), inP: asPunch(v.inP), outP: asPunch(v.outP), excused: v.excused === true, exLate: v.exLate === true, exEarly: v.exEarly === true, why: str(v.why, 500) || undefined, leaveWhy: str(v.leaveWhy, 500) || undefined, leaveNo: v.leaveNo === true, note: str(v.note, 500) || undefined, fixBy: str(v.fixBy, 200) || undefined }
   }
-  const pens = Array.isArray(d.pens) ? d.pens.map((p: Record<string, unknown>) => ({ at: num(p.at), by: str(p.by, 128), byName: str(p.byName, 200), date: str(p.date, 10), amount: num(p.amount), unit: (UNITS as readonly string[]).includes(str(p.unit)) ? (p.unit as Unit) : 'EGP', reason: str(p.reason, 500) })) : []
+  const pens = Array.isArray(d.pens) ? d.pens.map((p: Record<string, unknown>) => ({ at: num(p.at), by: str(p.by, 128), byName: str(p.byName, 200), date: str(p.date, 10), amount: num(p.amount), unit: (UNITS as readonly string[]).includes(str(p.unit)) ? (p.unit as Unit) : 'EGP', reason: str(p.reason, 500), ...(typeof p.rule === 'string' && p.rule ? { rule: str(p.rule, 40), step: num(p.step) } : {}), ...(p.warn === true ? { warn: true } : {}) })) : []
   return { id, uid: str(d.uid, 128), month: str(d.month, 7), days, pens }
 }
 

@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'hr.device', 'hr.staff', 'hr.leave'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -331,6 +331,7 @@ service cloud.firestore {
           || (d.app == 'hr' && d.act == 'hr.device' && canAny(['hr', 'hr.device']))
           || (d.app == 'hr' && d.act == 'hr.staff' && canAny(['hr', 'hr.staff']))
           || (d.app == 'hr' && d.act == 'hr.leave_rules' && can('hr.leave'))
+          || (d.app == 'hr' && d.act == 'hr.penalty_rules' && can('hr.rules'))
           || (d.app == 'hr' && d.act in ['hr.settings', 'hr.shifts', 'hr.fixed', 'hr.penalty', 'hr.penalty_removed', 'hr.file', 'hr.note', 'hr.leave_ok', 'hr.leave_no', 'hr.review'] && can('hr')));
     }
     match /activity/{id} {
@@ -676,6 +677,12 @@ service cloud.firestore {
         && d.yearStart is string && d.yearStart.matches('(0[1-9]|1[0-2])-(0[1-9]|1[0-9]|2[0-8])')
         && d.people is map && d.people.size() <= 300;
     }
+    function penaltyRulesOk(d) {
+      return d.keys().hasOnly(['window', 'cap', 'list'])
+        && d.window is int && d.window >= 30 && d.window <= 730
+        && d.cap is number && d.cap >= 0 && d.cap <= 31
+        && d.list is list && d.list.size() <= 40;
+    }
     function canClock() {
       let role = myRole();
       return isMember() && ('hr.clock' in permsOf(role) || 'hr' in permsOf(role));
@@ -686,7 +693,10 @@ service cloud.firestore {
         && d.get('outFrom', '').matches('([0-9]{2}:[0-9]{2})?') && d.get('outTo', '').matches('([0-9]{2}:[0-9]{2})?');
     }
     match /hr/{id} {
-      allow read: if canClock() || canAny(['hr', 'hr.fix', 'hr.device', 'hr.leave']);
+      allow read: if canClock() || canAny(['hr', 'hr.fix', 'hr.device', 'hr.leave', 'hr.rules']);
+      // hr/penalties: the penalty rules (violations, what each costs the 1st to 4th time, how long repeats count, the
+      // monthly cap). Everyone who clocks in reads it; only 'Penalty rules' changes it.
+      allow create, update: if id == 'penalties' && can('hr.rules') && penaltyRulesOk(request.resource.data);
       // hr/leave: yearly annual/casual/sick days, notice for casual and annual, when the leave year starts, and
       // anyone's own numbers. Only 'Leave balances and rules' changes it.
       allow create, update: if id == 'leave' && can('hr.leave') && leaveRulesOk(request.resource.data);

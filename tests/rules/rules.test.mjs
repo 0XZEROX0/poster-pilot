@@ -603,7 +603,7 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   const st = (by, kind, more = {}) => ({ at: 2, by, byName: 'X', kind, note: '', ...more })
   await ok('owner makes an Orders role', setDoc(doc(boss, 'roles/orders'), { name: 'Orders', perms: ['orders', 'orders.edit'] }))
   await ok('owner makes an Orders viewer role', setDoc(doc(boss, 'roles/ordview'), { name: 'Order viewer', perms: ['orders'] }))
-  const every = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'hr.device', 'hr.staff', 'hr.leave']
+  const every = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules']
   await ok('owner saves a role with every permission ticked', setDoc(doc(boss, 'roles/allperms'), { name: 'Everything', perms: every, pages: ['prices', 'builder'], v: 9 }))
   await no('owner saves a role with an unknown permission', setDoc(doc(boss, 'roles/allperms'), { name: 'Everything', perms: [...every, 'made.up'] }))
   await ok('owner makes an order changer role', setDoc(doc(boss, 'roles/ordchg'), { name: 'Order changer', perms: ['orders', 'orders.change'] }))
@@ -1032,6 +1032,26 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   await ok('staff asks for casual leave 5 days ahead', setDoc(doc(st, 'leaves/c10'), R('u-st', { kind: 'casual', from: ahead(5), to: ahead(5), days: 1 })))
   await ok('leave-rules role logs it', setDoc(doc(lr, 'activity/lr1'), { at: serverTimestamp(), by: 'u-lr', byName: 'L', app: 'hr', act: 'hr.leave_rules', what: 'x' }))
   await no('staff logs a leave rules change', setDoc(doc(st, 'activity/lr2'), { at: serverTimestamp(), by: 'u-st', byName: 'S', app: 'hr', act: 'hr.leave_rules', what: 'x' }))
+  // Penalty rules: only 'Penalty rules' changes hr/penalties; everyone who clocks in reads it.
+  const PR = (over = {}) => ({ window: 180, cap: 5, list: [{ id: 'absent', name: 'Absent without notice', when: 'absent', from: 0, to: 0, steps: [{ warn: false, amount: 3, unit: 'days' }], on: true }], ...over })
+  await env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore()
+    await setDoc(doc(db, 'roles/penrole'), { name: 'Penalty rules', perms: ['hr.rules'], v: 3 })
+    await setDoc(doc(db, 'members/u-pr'), m('pr@x.com', 'penrole'))
+  })
+  const pr = as('u-pr', 'pr@x.com')
+  await ok('penalty-rules role sets the penalty rules', setDoc(doc(pr, 'hr/penalties'), PR()))
+  await ok('staff reads the penalty rules', getDoc(doc(st, 'hr/penalties')))
+  await ok('penalty-rules role reads them back', getDoc(doc(pr, 'hr/penalties')))
+  await no('HR manager without the permission sets the penalty rules', setDoc(doc(hrm, 'hr/penalties'), PR()))
+  await no('staff sets the penalty rules', setDoc(doc(st, 'hr/penalties'), PR({ cap: 0 })))
+  await no('penalty rules with a strange field', setDoc(doc(pr, 'hr/penalties'), PR({ bonus: 1 })))
+  await no('penalty rules counting repeats for 10 days', setDoc(doc(pr, 'hr/penalties'), PR({ window: 10 })))
+  await no('penalty rules with a cap of 40 days', setDoc(doc(pr, 'hr/penalties'), PR({ cap: 40 })))
+  await no('penalty rules with 41 lines', setDoc(doc(pr, 'hr/penalties'), PR({ list: Array.from({ length: 41 }, () => PR().list[0]) })))
+  await no('penalty-rules role changes the shop location', setDoc(doc(pr, 'hr/settings'), { places: [], maxAcc: 100, grace: 10 }))
+  await ok('penalty-rules role logs it', setDoc(doc(pr, 'activity/pr1'), { at: serverTimestamp(), by: 'u-pr', byName: 'P', app: 'hr', act: 'hr.penalty_rules', what: 'x' }))
+  await no('staff logs a penalty rules change', setDoc(doc(st, 'activity/pr2'), { at: serverTimestamp(), by: 'u-st', byName: 'S', app: 'hr', act: 'hr.penalty_rules', what: 'x' }))
   await ok('HR leave line in the activity log', setDoc(doc(hrm, 'activity/hr3'), { at: serverTimestamp(), by: 'u-hrm', byName: 'H', app: 'hr', act: 'hr.leave_ok', what: 'St' }))
 }
 console.log(`${n} checks, ${bad} wrong`)
