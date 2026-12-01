@@ -84,6 +84,8 @@ ${result('rIgDone', 'igDone')}
 ${code('save', 'Save results', LIB + rd('result.js') + rd('save.js'))}
 const write = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Save to database', retryOnFail: true, maxTries: 3, waitBetweenTries: 3000, credentials: ${FS}, parameters: { method: 'POST', url: '${DB}:batchWrite', authentication: 'predefinedCredentialType', nodeCredentialType: 'googleApi', sendBody: true, contentType: 'json', specifyBody: 'json', jsonBody: expr('{{ { writes: $json.writes } }}'), options: { timeout: 60000 } } } });
 ${code('again', 'Again soon?', rd('again.js'))}
+// Instagram cannot always fetch a hidden Facebook photo link in the first seconds after the upload (2026-12-01, 2207052).
+const settleIg = node({ type: 'n8n-nodes-base.wait', version: 1.1, config: { name: 'Let the Facebook photos settle', parameters: { resume: 'timeInterval', amount: 60, unit: 'seconds' } } });
 const wait = node({ type: 'n8n-nodes-base.wait', version: 1.1, config: { name: 'Wait 30 s', parameters: { resume: 'timeInterval', amount: 30, unit: 'seconds' } } });
 const self = node({ type: 'n8n-nodes-base.executeWorkflow', version: 1.2, config: { name: 'Run again', onError: 'continueRegularOutput', parameters: { source: 'database', mode: 'once', options: { waitForSubWorkflow: false }, workflowId: { __rl: true, mode: 'id', value: expr('{{ $workflow.id }}') } } } });
 ${code('timers', 'Timers to start', "// One timer per post that waits in the app (time under 30 minutes away): it runs this workflow at that minute.\nreturn $input.all().filter(i => i.json.wait).map(i => ({ json: { at: i.json.wait, target: 'custom', id: i.json.id } }));\n")}
@@ -100,7 +102,7 @@ export default workflow('static-os-custom-posts', 'Static OS - Text, photo and v
     .onCase(3, fbState.to(rFbCheck))
     .onCase(4, needDel.onTrue(del.to(rDrop)).onFalse(rDrop))
     .onCase(5, rNote)
-    .onCase(6, igPhotos.to(dlIg.to(upIg.to(linkIg.to(makeIg.to(igPost.to(album.onTrue(makeAlbum.to(rIgMade)).onFalse(rIgMade))))))))
+    .onCase(6, igPhotos.to(dlIg.to(upIg.to(settleIg.to(linkIg.to(makeIg.to(igPost.to(album.onTrue(makeAlbum.to(rIgMade)).onFalse(rIgMade)))))))))
     .onCase(7, makeReel.to(rIgMade))
     .onCase(8, igState.to(ready.onTrue(igPublish.to(rIgDone)).onFalse(rIgWait)))))))
   .add(take).to(give.to(again.to(wait.to(self))))
