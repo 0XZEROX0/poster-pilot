@@ -9,7 +9,7 @@ import { CompetitorShopsSheet } from './CompetitorShops'
 import { CategoriesSheet } from './PriceCategories'
 import { BundleSheet } from './BundleSheet'
 import { QuickViewButton, QuickViewSheet, SendBundleButton } from './PriceQuickView'
-import { partsOut } from '../data/bundles'
+import { KIND_CAT_NAME, kindCategory, misplaced, partsOut } from '../data/bundles'
 import { isCheaperElsewhere, mktOf } from '../data/priceMarket'
 import { Sheet } from './Sheet'
 import { Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
@@ -39,6 +39,32 @@ const savedView = (): ViewMode => {
 const seeWeb = () => allowed('prices.web')
 const WEB_FIELDS = ['online', 'onlineSale']
 
+let tidied = false
+/** Moves each misplaced build or bundle to its kind's category (made when missing and the role may add categories). */
+async function tidyKinds(cats: PriceCategory[], wrong: ReturnType<typeof misplaced>, costMap: CostMap | null) {
+  const target: Partial<Record<'build' | 'bundle', PriceCategory>> = {}
+  for (const kind of ['build', 'bundle'] as const) {
+    if (!wrong.some((w) => w.kind === kind)) continue
+    const found = kindCategory(kind, cats)
+    if (found) { target[kind] = found; continue }
+    if (!allowed('prices.categories')) continue
+    const id = await prices.addCategory(KIND_CAT_NAME[kind], Math.max(0, ...cats.map((c) => c.order)) + 1)
+    target[kind] = { id, name: KIND_CAT_NAME[kind], order: 0, items: [] }
+  }
+  const steps = wrong.filter((w) => target[w.kind]).map((w) => {
+    const to = target[w.kind]!
+    return { cat: w.cat.id, item: w.item, move: { cat: to.id, catName: to.name, fromName: w.cat.name, id: newProductId() } }
+  })
+  if (!steps.length) return
+  await prices.many(steps)
+  if (costMap) for (const s of steps) {
+    const c = costMap[costKey(s.cat, s.item.id)]
+    if (c !== undefined && c !== null) await costs.move({ cat: s.cat, pid: s.item.id }, { cat: s.move.cat, pid: s.move.id }, c).catch(() => {})
+  }
+  const builds = steps.filter((s) => s.item.kind === 'build').length
+  showToast(builds === steps.length ? tn('%n PC builds moved to their own category', { n: builds }) : tn('%n builds and bundles moved to their own categories', { n: steps.length }))
+}
+
 /** The price list: find a product, change a price where it is shown, and see who changed what. */
 export function PricesView({ data }: { data: Data }) {
   const { loaded, cats, error } = usePrices()
@@ -49,6 +75,14 @@ export function PricesView({ data }: { data: Data }) {
   // only on screen after the eye is pressed.
   const { costs: costMap } = useCosts()
   const canCost = allowed('cost')
+  // PC builds saved in Bundles (and bundles in PC build) move to their own category once, for a role that may move products.
+  useEffect(() => {
+    if (!loaded || tidied || !(allowed('prices.edit') && allowed('prices.bulk'))) return
+    const wrong = misplaced(cats)
+    if (!wrong.length) return
+    tidied = true
+    tidyKinds(cats, wrong, allowed('cost') ? costMap : null).catch(() => { tidied = false })
+  }, [loaded, cats, costMap])
   // The product window is only for people who can change something in it (prices, website link, cost).
   const canOpen = canEdit || canCost
   const showCost = useCostShown() && canCost

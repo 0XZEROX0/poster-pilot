@@ -104,3 +104,16 @@ export function partsOut(parts: BundlePart[] | undefined, cats: PriceCategory[])
   ;(parts ?? []).forEach((p, i) => { if (cats.find((c) => c.id === p.cat)?.items.find((x) => x.id === p.pid)?.out) out.push(i) })
   return out
 }
+
+/**
+ * Builds and bundles saved in the other kind's category: a PC build in "Bundles" (or an old "PC builds & bundles"),
+ * a bundle in "PC build". A build or bundle that someone put in an ordinary category (CPU, Offers…) is left alone.
+ */
+export function misplaced(cats: PriceCategory[]): { cat: PriceCategory; item: PriceItem; kind: BundleKind }[] {
+  const out: { cat: PriceCategory; item: PriceItem; kind: BundleKind }[] = []
+  for (const c of cats) for (const item of c.items) {
+    if (!item.kind || isKindCategory(item.kind, c) || !isBuildCategory(c)) continue
+    out.push({ cat: c, item, kind: item.kind })
+  }
+  return out
+}
