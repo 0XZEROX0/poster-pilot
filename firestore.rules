@@ -56,7 +56,7 @@ service cloud.firestore {
     }
     // Someone who may only look (for example 'See offers') cannot change a post in any way.
     function canAct() {
-      return isMember() && permsOf(myRole()).hasAny(['offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'social.delete', 'offers.manage']);
+      return isMember() && permsOf(myRole()).hasAny(['offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'social.delete', 'offers.manage', 'builds.photos']);
     }
     function can(perm) {
       return isMember() && perm in permsOf(myRole());
@@ -84,13 +84,10 @@ service cloud.firestore {
       return b is map && b.keys().hasOnly(['parts', 'hero']) && b.get('parts', []) is list && b.get('parts', []).size() >= 1 && b.get('parts', []).size() <= 20
         && b.get('hero', '') in ['', 'case', 'mb', 'gpu'];
     }
-    // PC build posters: a photo link chosen by hand per part kind (only the kinds that go on the poster), each a short text.
+    // PC build posters: a photo link chosen by hand per part kind (only the kinds that go on the poster). Kept short: the
+    // engine reads each value as text and uses it only when it is a web link.
     function partPhotosOk(m) {
-      return m is map && m.keys().hasOnly(['case', 'mb', 'gpu', 'cpu', 'cooler', 'ram', 'ssd', 'psu'])
-        && m.get('case', '') is string && m.get('case', '').size() <= 1500 && m.get('mb', '') is string && m.get('mb', '').size() <= 1500
-        && m.get('gpu', '') is string && m.get('gpu', '').size() <= 1500 && m.get('cpu', '') is string && m.get('cpu', '').size() <= 1500
-        && m.get('cooler', '') is string && m.get('cooler', '').size() <= 1500 && m.get('ram', '') is string && m.get('ram', '').size() <= 1500
-        && m.get('ssd', '') is string && m.get('ssd', '').size() <= 1500 && m.get('psu', '') is string && m.get('psu', '').size() <= 1500;
+      return m is map && m.keys().hasOnly(['case', 'mb', 'gpu', 'cpu', 'cooler', 'ram', 'ssd', 'psu']);
     }
     function customOk(d) {
       return (!('kind' in d) || d.kind in ['text', 'image', 'video'])

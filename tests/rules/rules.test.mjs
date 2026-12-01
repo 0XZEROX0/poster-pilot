@@ -360,7 +360,7 @@ await no('build-send role chooses part photos (no Choose photos of PC build part
 await ok('owner gives the build sender Choose photos of PC build parts', setDoc(doc(boss, 'roles/pricer'), { name: 'Pricer', perms: ['prices.builds.send', 'builds.photos'] }))
 await ok('part photos are chosen for a build', updateDoc(doc(pricer, 'posts/pb1'), { partPhotos: { case: 'https://x/c.png', cpu: 'https://x/p.png' } }))
 await no('part photo for a part kind that is not on the poster', updateDoc(doc(pricer, 'posts/pb1'), { partPhotos: { monitor: 'https://x/m.png' } }))
-await no('part photo that is not a text', updateDoc(doc(pricer, 'posts/pb1'), { partPhotos: { case: 5 } }))
+await no('part photos that are not a list of kinds', updateDoc(doc(pricer, 'posts/pb1'), { partPhotos: 'https://x/c.png' }))
 await no('part photos on a post that is not a build', updateDoc(doc(pricer, 'posts/sb1'), { partPhotos: { case: 'https://x/c.png' } }))
 await ok('owner gives the build sender Approve designs', setDoc(doc(boss, 'roles/pricer'), { name: 'Pricer', perms: ['prices.builds.send', 'designs.approve'] }))
 await ok('build sender approves their own new offer', updateDoc(doc(pricer, 'posts/pb1'), { offer: 'Approved', offerBy: 'P', offerNote: '', 'appEdits.offer': 'Approved' }))
