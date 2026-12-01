@@ -2209,5 +2209,4 @@ export const ar: Record<string, string> = {
   "Chosen, not saved yet": "تم الاختيار، لم يُحفظ بعد",
   "Photo chosen. Press Save when all the photos are chosen.": "تم اختيار الصورة. اضغط حفظ بعد اختيار كل الصور.",
   "Press Save to make the poster again once, with all the chosen photos.": "اضغط حفظ لإعادة عمل التصميم مرة واحدة بكل الصور المختارة.",
-  "Clear": "مسح",
 }
