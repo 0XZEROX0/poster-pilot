@@ -1,6 +1,6 @@
 import { addDays } from './logic'
 import { judgeDay, monthOf, shiftOn, toMonth, toSettings, toShifts, type DayResult, type Month, type Penalty, type Shifts } from './hr'
-import { lateRule, monthsIn, stepFor, timesBefore, toPenaltyRules, type PenaltyRules, type Rule, type Trigger } from './penalties'
+import { earlyRule, lateRule, monthsIn, stepFor, timesBefore, toPenaltyRules, type PenaltyRules, type Rule, type Trigger } from './penalties'
 
 // Automatic penalties: what the n8n workflow 'Static OS - Automatic penalties' adds each morning.
 // This file is the whole judgement; n8n/penalties/build.cjs bundles it into the workflow's code node, so the app,
@@ -44,8 +44,11 @@ export function datesToJudge(today: string, from: string, last: string): string[
   return out
 }
 
-/** What a judged day breaks, if anything: the trigger, the rule, and the words for the reason. */
-export function brokenOn(r: DayResult, rules: PenaltyRules, leaveWaiting: boolean, grace = 0): { when: Trigger; rule: Rule; detail: string }[] {
+/**
+ * What a judged day breaks, if anything: the trigger, the rule, and the words for the reason.
+ * lateCount: which late arrival of the month this day is (1 = the first), for 'lateTimes' rules.
+ */
+export function brokenOn(r: DayResult, rules: PenaltyRules, leaveWaiting: boolean, grace = 0, lateCount = 0): { when: Trigger; rule: Rule; detail: string }[] {
   const on = (when: Trigger) => rules.list.find((x) => x.on && x.when === when)
   const out: { when: Trigger; rule: Rule; detail: string }[] = []
   if (r.state === 'absent' && !leaveWaiting) {
@@ -57,11 +60,13 @@ export function brokenOn(r: DayResult, rules: PenaltyRules, leaveWaiting: boolea
   if (r.late > 0) {
     const rule = lateRule(rules, r.late)
     if (rule) out.push({ when: 'late', rule, detail: `${r.late} min` })
+    // 'Late N times in a month': fires on the Nth late arrival (once a month for each rule).
+    for (const x of rules.list) if (x.on && x.when === 'lateTimes' && lateCount === x.from) out.push({ when: 'lateTimes', rule: x, detail: `#${lateCount}` })
   }
   // Left early without asking: a reason typed when clocking out goes to HR instead (accept, or decline with a penalty).
   // The grace minutes count here too, so leaving 2 minutes early is not a penalty.
   if (r.early > grace && !r.auto && !r.day.leaveWhy) {
-    const rule = on('early')
+    const rule = earlyRule(rules, r.early)
     if (rule) out.push({ when: 'early', rule, detail: `${r.early} min` })
   }
   if (r.auto) {
@@ -87,7 +92,9 @@ export function planAuto(x: AutoInput): AutoPlan {
       const m = byId.get(`${uid}_${monthOf(date)}`)
       const r = judgeDay(date, shiftOn(x.shifts[uid], date), m?.days[date.slice(8, 10)], x.grace, x.now)
       const waiting = x.waiting.some((w) => w.uid === uid && w.from <= date && w.to >= date)
-      for (const b of brokenOn(r, x.rules, waiting, x.grace)) {
+      // Which late arrival of the month this is: the late days (not excused) from the 1st up to this day.
+      const lateCount = r.late > 0 && m ? Object.keys(m.days).filter((dd) => `${m.month}-${dd}` <= date && judgeDay(`${m.month}-${dd}`, shiftOn(x.shifts[uid], `${m.month}-${dd}`), m.days[dd], x.grace, x.now).late > 0).length : 0
+      for (const b of brokenOn(r, x.rules, waiting, x.grace, lateCount)) {
         const had = pens.get(uid) ?? []
         const times = timesBefore(had, b.rule.id, date, x.rules.window)
         const step = stepFor(b.rule, times)

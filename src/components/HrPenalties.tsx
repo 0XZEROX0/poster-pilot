@@ -17,7 +17,7 @@ const refused = (e: unknown) => {
   showToast(/permission/i.test(String(e)) ? t('Your role does not allow this. Make sure the latest rules are published in Firebase.') : t('Could not save. Check the connection and try again.'))
 }
 
-export const TRIGGER_LABEL: Record<Trigger, string> = { '': 'Given by hand', absent: 'From attendance: absent', late: 'From attendance: late', early: 'From attendance: left early', noOut: 'From attendance: no clock-out' }
+export const TRIGGER_LABEL: Record<Trigger, string> = { '': 'Given by hand', absent: 'From attendance: absent', late: 'From attendance: late', early: 'From attendance: left early', noOut: 'From attendance: no clock-out', lateTimes: 'From attendance: late several times in a month' }
 const TIMES = ['1st time', '2nd time', '3rd time', '4th time and after']
 const fraction = (n: number) => {
   const whole = Math.floor(n)
@@ -34,6 +34,42 @@ export function stepText(s: Step): string {
 }
 const ruleName = (r: Rule) => t(r.name)
 const minutesText = (r: Rule) => (r.to ? tn('%a to %b minutes late', { a: r.from, b: r.to }) : tn('More than %a minutes late', { a: Math.max(0, r.from - 1) }))
+const earlyText = (r: Rule) => (r.to ? tn('Left %a to %b minutes early', { a: r.from, b: r.to }) : r.from > 1 ? tn('Left more than %a minutes early', { a: r.from - 1 }) : t('From attendance: left early'))
+/** What an automatic rule is found from, in words. */
+export const whenText = (r: Rule) => (r.when === 'late' ? minutesText(r) : r.when === 'early' ? earlyText(r) : r.when === 'lateTimes' ? tn('Late %n times in a month (on the %n time)', { n: r.from }) : t(TRIGGER_LABEL[r.when]))
+const blankAuto = (): Rule => ({ id: newRuleId(), name: '', when: 'late', from: 1, to: 0, steps: [{ warn: true, amount: 0, unit: 'days' }, { warn: false, amount: 0.5, unit: 'days' }, { warn: false, amount: 1, unit: 'days' }], on: true })
+
+/** Rows of rules: the violation, where it comes from, and what it costs the 1st to 4th time. */
+function RuleRows({ list, onPick, label }: { list: Rule[]; onPick?: (r: Rule) => void; label: string }) {
+  const steps = (r: Rule) => Array.from({ length: MAX_STEPS }, (_, i) => (i < r.steps.length ? r.steps[i] : null))
+  return (
+    <div className="pr-table" role="table" aria-label={label}>
+      <div className="pr-row pr-row-head" role="row">
+        <span role="columnheader">{t('Violation')}</span>
+        {TIMES.map((x) => <span key={x} role="columnheader">{t(x)}</span>)}
+      </div>
+      {list.map((r) => {
+        const Tag = onPick ? 'button' : 'div'
+        return (
+          <Tag key={r.id} className={`pr-row${r.on ? '' : ' off'}`} role="row" onClick={onPick ? () => onPick(r) : undefined}>
+            <span className="pr-name" role="cell">
+              <b dir="auto">{ruleName(r)}</b>
+              <small>
+                {r.when ? <span className="pr-auto"><Icon name="clock" size={13} />{whenText(r)}</span> : <span>{t('Given by hand')}</span>}
+                {!r.on && <span className="chip">{t('Not used')}</span>}
+              </small>
+            </span>
+            {steps(r).map((s, i) => (
+              <span key={i} role="cell" className={`pr-step${!s ? ' same' : s.warn ? ' warn' : ''}`} data-time={t(TIMES[i])}>
+                {s ? stepText(s) : t('same')}
+              </span>
+            ))}
+          </Tag>
+        )
+      })}
+    </div>
+  )
+}
 
 // ---------- The rules page ----------
 
@@ -67,6 +103,8 @@ export function PenaltyRulesBoard({ rules, canEdit, canAuto, people, onSaved }: 
   const changedHead = head.window !== rules.window || head.cap !== rules.cap
   const active = rules.list.filter((r) => r.on)
   const steps = (r: Rule) => Array.from({ length: MAX_STEPS }, (_, i) => (i < r.steps.length ? r.steps[i] : null))
+  const AUTO_FIRST = (r: Rule) => (r.when ? 0 : 1)
+  active.sort((x, y) => AUTO_FIRST(x) - AUTO_FIRST(y))
 
   return (
     <div className="pr">
@@ -104,43 +142,22 @@ export function PenaltyRulesBoard({ rules, canEdit, canAuto, people, onSaved }: 
         </div>
         <div className="pr-tools">
           <button className="btn btn-small" onClick={() => setPrinting(true)}><Icon name="print" size={16} />{t('Print for the shop')}</button>
-          {canEdit && <button className="btn btn-small btn-primary" disabled={rules.list.length >= MAX_RULES} onClick={() => setEditing({ id: newRuleId(), name: '', when: '', from: 0, to: 0, steps: [{ warn: true, amount: 0, unit: 'days' }, { warn: false, amount: 0.5, unit: 'days' }, { warn: false, amount: 1, unit: 'days' }], on: true })}><Icon name="plus" size={16} />{t('Add a rule')}</button>}
         </div>
       </section>
 
-      {(canAuto || rules.auto.on) && <AutoPenalties rules={rules} people={people} canEdit={canAuto} onSaved={onSaved} />}
+      <AutoPenalties rules={rules} people={people} canEdit={canAuto} canRules={canEdit || canAuto} onEditRule={setEditing} onSaved={onSaved} />
 
-      <div className="pr-table" role="table" aria-label={t('Penalty rules')}>
-        <div className="pr-row pr-row-head" role="row">
-          <span role="columnheader">{t('Violation')}</span>
-          {TIMES.map((x) => <span key={x} role="columnheader">{t(x)}</span>)}
-        </div>
-        {rules.list.map((r) => {
-          const Tag = canEdit ? 'button' : 'div'
-          return (
-            <Tag key={r.id} className={`pr-row${r.on ? '' : ' off'}`} role="row" onClick={canEdit ? () => setEditing(r) : undefined}>
-              <span className="pr-name" role="cell">
-                <b dir="auto">{ruleName(r)}</b>
-                <small>
-                  {r.when ? <span className="pr-auto"><Icon name="clock" size={13} />{r.when === 'late' ? minutesText(r) : t(TRIGGER_LABEL[r.when])}</span> : <span>{t('Given by hand')}</span>}
-                  {!r.on && <span className="chip">{t('Not used')}</span>}
-                </small>
-              </span>
-              {steps(r).map((s, i) => (
-                <span key={i} role="cell" className={`pr-step${!s ? ' same' : s.warn ? ' warn' : ''}`} data-time={t(TIMES[i])}>
-                  {s ? stepText(s) : t('same')}
-                </span>
-              ))}
-            </Tag>
-          )
-        })}
+      <div className="pr-hand-head">
+        <h3>{t('Penalties given by hand')}</h3>
+        {canEdit && <button className="btn btn-small btn-primary" disabled={rules.list.length >= MAX_RULES} onClick={() => setEditing({ ...blankAuto(), when: '', from: 0 })}><Icon name="plus" size={16} />{t('Add a rule')}</button>}
       </div>
-      <p className="hint">{t('Lines marked with a clock come from attendance: they will be added by themselves once automatic penalties are switched on. The rest are given by hand from a person\'s month (Report). Following the labour law, each person can reply to a penalty before HR keeps or cancels it.')}</p>
+      <RuleRows list={rules.list.filter((r) => !r.when)} onPick={canEdit ? setEditing : undefined} label={t('Penalties given by hand')} />
+      <p className="hint">{t('These are given by hand from a person\'s month (Report). Following the labour law, each person can reply to a penalty before HR keeps or cancels it.')}</p>
       {canEdit && <p className="hint">
         <button className="btn btn-small btn-ghost" disabled={busy} onClick={() => { if (confirm(t('Put back the starting list? Your changes to the list are lost.'))) void save(structuredClone(DEFAULT_PENALTY_RULES), t('Starting list put back')) }}>{t('Put back the starting list')}</button>
       </p>}
 
-      {editing && <RuleEditor rule={editing} isNew={!rules.list.some((x) => x.id === editing.id)} busy={busy} onClose={() => setEditing(null)}
+      {editing && <RuleEditor rule={editing} isNew={!rules.list.some((x) => x.id === editing.id)} busy={busy} auto={Boolean(editing.when)} canHand={canEdit} onClose={() => setEditing(null)}
         onSave={async (r) => {
           const list = rules.list.some((x) => x.id === r.id) ? rules.list.map((x) => (x.id === r.id ? r : x)) : [...rules.list, r]
           if (await save({ ...rules, list }, r.name)) setEditing(null)
@@ -155,33 +172,37 @@ export function PenaltyRulesBoard({ rules, canEdit, canAuto, people, onSaved }: 
 
 const UNIT_OPTIONS: { v: 'warn' | Unit; label: string }[] = [{ v: 'warn', label: 'Warning' }, { v: 'hours', label: 'Hours of pay' }, { v: 'days', label: 'Days of pay' }, { v: 'EGP', label: 'EGP' }]
 
-function RuleEditor({ rule, isNew, busy, onSave, onDelete, onClose }: { rule: Rule; isNew: boolean; busy: boolean; onSave: (r: Rule) => void; onDelete: () => void; onClose: () => void }) {
+function RuleEditor({ rule, isNew, busy, auto, canHand, onSave, onDelete, onClose }: { rule: Rule; isNew: boolean; busy: boolean; auto: boolean; canHand: boolean; onSave: (r: Rule) => void; onDelete: () => void; onClose: () => void }) {
   const [r, setR] = useState<Rule>({ ...rule, name: rule.name ? t(rule.name) : '' })
   const setStep = (i: number, s: Step) => setR({ ...r, steps: r.steps.map((x, j) => (j === i ? s : x)) })
   function done() {
     if (!r.name.trim()) return showToast(t('Type what the violation is.'))
-    if (r.when === 'late' && r.to && r.to < r.from) return showToast(t('The minutes must go from low to high.'))
+    if ((r.when === 'late' || r.when === 'early') && r.to && r.to < r.from) return showToast(t('The minutes must go from low to high.'))
     if (r.steps.some((s) => !s.warn && !(s.amount > 0))) return showToast(t('Type how much for each time, or make it a warning.'))
     onSave(r)
   }
   return (
-    <Sheet title={isNew ? t('Add a rule') : t('Change rule')} onClose={onClose} footer={<>
+    <Sheet title={isNew ? t(auto ? 'Add an automatic rule' : 'Add a rule') : t('Change rule')} onClose={onClose} footer={<>
       {!isNew && <button className="btn btn-ghost pr-del" disabled={busy} onClick={onDelete}>{t('Delete')}</button>}
       <button className="btn btn-primary" disabled={busy} onClick={done}>{t('Save')}</button>
     </>}>
       <div className="form">
         <label><span>{t('Violation')}</span><input value={r.name} dir="auto" maxLength={200} onChange={(e) => setR({ ...r, name: e.target.value })} placeholder={t('For example: Late up to 15 minutes')} autoFocus={isNew} /></label>
         <label><span>{t('Found from')}</span>
-          <select value={r.when} onChange={(e) => { const when = e.target.value as Trigger; setR({ ...r, when, ...(when === 'late' ? { from: r.from || 1, to: r.to } : { from: 0, to: 0 }) }) }}>
-            {TRIGGERS.map((x) => <option key={x} value={x}>{t(TRIGGER_LABEL[x])}</option>)}
+          <select value={r.when} onChange={(e) => { const when = e.target.value as Trigger; setR({ ...r, when, from: when === 'late' ? r.from || 1 : when === 'lateTimes' ? r.from || 3 : when === 'early' ? r.from : 0, to: when === 'late' || when === 'early' ? r.to : 0 }) }}>
+            {TRIGGERS.filter((x) => (isNew ? (auto ? x !== '' : x === '') : x !== '' || canHand)).map((x) => <option key={x} value={x}>{t(TRIGGER_LABEL[x])}</option>)}
           </select>
         </label>
-        {r.when === 'late' && (
+        {(r.when === 'late' || r.when === 'early') && (
           <div className="hr-one">
-            <label><span>{t('Late from (minutes)')}</span><input type="number" min="0" max="1440" inputMode="numeric" value={r.from} onChange={(e) => setR({ ...r, from: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></label>
+            <label><span>{t(r.when === 'late' ? 'Late from (minutes)' : 'Early from (minutes)')}</span><input type="number" min="0" max="1440" inputMode="numeric" value={r.from} onChange={(e) => setR({ ...r, from: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></label>
             <label><span>{t('Up to (minutes, empty = no end)')}</span><input type="number" min="0" max="1440" inputMode="numeric" value={r.to || ''} onChange={(e) => setR({ ...r, to: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></label>
           </div>
         )}
+        {r.when === 'lateTimes' && (
+          <label><span>{t('On which late arrival in the month')}</span><input type="number" min="1" max="31" inputMode="numeric" value={r.from} onChange={(e) => setR({ ...r, from: Math.min(31, Math.max(1, Math.round(Number(e.target.value) || 1))) })} /></label>
+        )}
+        {r.when && <p className="hint">{t(r.when === 'late' || r.when === 'early' ? 'Minutes counted after the grace minutes. Add one rule for each range (for example 1 to 15, 16 to 30, more than 30).' : r.when === 'lateTimes' ? 'Added once a month, on that late arrival (for example 3 = the 3rd time late this month), on top of the late penalty of that day.' : r.when === 'absent' ? 'A shift day with no clock-in, no accepted day off and no waiting request.' : 'They forgot to clock out and were clocked out by themselves at midnight.')}</p>}
         <div className="pr-steps">
           <span className="pr-steps-label">{t('What it costs each time')}</span>
           {r.steps.map((s, i) => (
@@ -290,7 +311,7 @@ const atText = (ms: number) => new Date(ms).toLocaleString(locale(), { weekday: 
  * checks yesterday for everyone with shifts and adds the penalties the rules above set. HR switches it on or off,
  * picks the first day, and leaves people out (owners, managers, someone on a trial week).
  */
-export function AutoPenalties({ rules, people, canEdit, onSaved }: { rules: PenaltyRules; people: { uid: string; name: string }[]; canEdit: boolean; onSaved: (r: PenaltyRules) => void }) {
+export function AutoPenalties({ rules, people, canEdit, canRules, onEditRule, onSaved }: { rules: PenaltyRules; people: { uid: string; name: string }[]; canEdit: boolean; canRules: boolean; onEditRule: (r: Rule) => void; onSaved: (r: PenaltyRules) => void }) {
   const today = cairoNow().date
   const [a, setA] = useState<AutoSettings>(rules.auto)
   const [run, setRun] = useState<AutoRun | null | undefined>(undefined)
@@ -299,8 +320,7 @@ export function AutoPenalties({ rules, people, canEdit, onSaved }: { rules: Pena
   useEffect(() => setA(rules.auto), [rules.auto])
   useEffect(() => { penaltyRules.autoRun().then(setRun, () => setRun(null)) }, [])
   const changed = a.on !== rules.auto.on || a.from !== rules.auto.from || a.skip.join() !== rules.auto.skip.join()
-  const used = rules.list.filter((r) => r.on && r.when)
-  const kinds = (['absent', 'late', 'early', 'noOut'] as const).filter((w) => used.some((r) => r.when === w))
+  const autoRules = rules.list.filter((r) => r.when)
   const left = people.filter((p) => a.skip.includes(p.uid))
 
   async function save() {
@@ -326,10 +346,15 @@ export function AutoPenalties({ rules, people, canEdit, onSaved }: { rules: Pena
         </div>
       </div>
 
-      <ul className="pr-autolist">
-        {kinds.length ? kinds.map((w) => <li key={w}>{t(AUTO_LINE[w])}</li>) : <li className="muted">{t('No line with a clock is in use, so nothing is added.')}</li>}
-        <li className="muted">{t('Never counted: days off, accepted days off, excused days and excused minutes. An absence with a day-off request still waiting is left for you.')}</li>
-      </ul>
+      <div className="pr-autorules">
+        <div className="pr-hand-head">
+          <h4>{t('Automatic rules')}</h4>
+          {canRules && <button className="btn btn-small btn-primary" disabled={rules.list.length >= MAX_RULES} onClick={() => onEditRule(blankAuto())}><Icon name="plus" size={16} />{t('Add an automatic rule')}</button>}
+        </div>
+        {autoRules.length ? <RuleRows list={autoRules} onPick={canRules ? onEditRule : undefined} label={t('Automatic rules')} /> : <p className="muted small">{t('No automatic rules yet, so nothing is added.')}</p>}
+        {canRules && autoRules.length > 0 && <p className="hint">{t('Tap a rule to change it, stop using it or delete it.')}</p>}
+        <p className="muted small">{t('Never counted: days off, accepted days off, excused days and excused minutes. An absence with a day-off request still waiting is left for you.')}</p>
+      </div>
 
       {canEdit ? (
         <div className="pr-autoform">
@@ -368,11 +393,4 @@ export function AutoPenalties({ rules, people, canEdit, onSaved }: { rules: Pena
       )}
     </section>
   )
-}
-
-const AUTO_LINE: Record<Exclude<Trigger, ''>, string> = {
-  absent: 'Absent on a shift day without a day off: the absence line.',
-  late: 'Clocked in late, past the grace minutes: the late line for those minutes.',
-  early: 'Clocked out early without sending a reason: the early leave line. A reason goes to HR to accept or decline.',
-  noOut: 'Did not clock out (clocked out by itself at midnight): the no clock-out line.',
 }
