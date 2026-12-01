@@ -344,6 +344,8 @@ section h2 { font-size: 0.8125rem; font-weight: 600; color: var(--muted); text-t
 .form-group { display: flex; flex-direction: column; gap: 8px; }
 .form-group .results { margin-top: 0; }
 .item-box .results { margin-top: 0; }
+.part-photo { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); min-width: 0; }
+.part-photo > p { margin: 0; overflow-wrap: anywhere; }
 .add-item { align-self: flex-start; }
 .alert { background: var(--bad-soft); color: var(--bad); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
 .alert b { display: flex; align-items: center; gap: 6px; }

@@ -7,6 +7,7 @@
 // PC build sent from Prices ('Build parts' column): one photo job for each part kind that goes on the poster (case, motherboard,
 // graphics card, CPU, cooler, RAM, SSD, PSU; the first part of each kind), up to 8; Multi Item Layout puts them around the hero part.
 // The build itself (Item 1) gets no photo. 'Redo next image' moves every part to its next photo.
+// 'Part photos' (JSON { slot: link }, chosen by hand in the app): a part's link wins over every other photo for that part.
 const listing = $input.first().json;
 const files = Array.isArray(listing.files) ? listing.files : [];
 const posts = $('Read Posts Rows').all().map(i => i.json);
@@ -31,7 +32,7 @@ const buildPhotos = p => {
   try { const v = JSON.parse(String(p['Build parts'] || '')); if (Array.isArray(v)) list = v; } catch (e) {}
   if (!list) return null;
   const out = [];
-  for (const k of BUILD_PHOTO) { const q = list.find(x => x && x.slot === k && norm(x.name)); if (q) out.push(norm(q.name)); }
+  for (const k of BUILD_PHOTO) { const q = list.find(x => x && x.slot === k && norm(x.name)); if (q) out.push({ slot: k, name: norm(q.name) }); }
   return out.length >= 2 ? out : null;
 };
 
@@ -45,7 +46,10 @@ for (const p of posts) {
   // Item 4 is only filled for a post with versions of one product (2-4 colours etc.).
   const bphotos = buildPhotos(p);
   const slotNums = bphotos ? bphotos.map((x, i) => 100 + i) : [1, 2, 3, 4].filter(n => norm(p['Item ' + n]) !== '');
-  const names = bphotos || slotNums.map(n => norm(p['Item ' + n]));
+  const names = bphotos ? bphotos.map(x => x.name) : slotNums.map(n => norm(p['Item ' + n]));
+  let partLinks = {};
+  try { const v = JSON.parse(String(p['Part photos'] || '{}')); if (v && typeof v === 'object') partLinks = v; } catch (e) {}
+  const manualOf = (idx, slot) => norm(bphotos ? partLinks[bphotos[idx].slot] : p['Manual photo ' + slot]).replace(/,+$/, '');
   if (names.length === 0) continue;
   // Price after is the main price; when it is empty, Price before is used as the main price (and no old price is shown).
   const priceAfter = norm(p['Price after']) !== '' ? p['Price after'] : p['Price before'];
@@ -62,7 +66,7 @@ for (const p of posts) {
   // A manual photo link that could not be downloaded (the site refused it) is not tried again until the link changes
   // or that item's Next photo is ticked. The row shows the problem in the app instead of being built forever.
   const failedLink = (norm(p['Photo status']).match(/^MISSING - PHOTO LINK FAILED: (\S+)/i) || [])[1] || '';
-  if (failedLink && slotNums.some(n => norm(p['Manual photo ' + n]).replace(/,+$/, '') === failedLink && !(nextAll || (redo && ticked(p['Next photo ' + n]))))) continue;
+  if (failedLink && slotNums.some((n, i) => manualOf(i, n) === failedLink && !(nextAll || (redo && ticked(p['Next photo ' + n]))))) continue;
   // A row left on 'WORKING <time>' for more than 30 minutes was dropped by a run that never finished it: build it again (the items keep their photos).
   const wm = norm(p['Photo status']).match(/^WORKING\s+(\S+)/i);
   const stuck = !!wm && isFinite(Date.parse(wm[1])) && Date.now() - Date.parse(wm[1]) > 30 * 60 * 1000;
@@ -87,7 +91,7 @@ for (const p of posts) {
     // The Product image column also records a Drive link when the photo came from the Drive cache or items folder.
     // Only real web links are treated as a manual override; Drive links are ignored here, and so is the link when the next image is wanted.
     const rawOverride = norm(productLines[idx] || '');
-    const manualRaw = norm(p['Manual photo ' + slot]).replace(/,+$/, '');
+    const manualRaw = manualOf(idx, slot);
     const manualLink = (!nextImage && /^https?:\/\//i.test(manualRaw)) ? manualRaw : '';
     const manualInputOk = !!manualLink;
     const override = manualInputOk ? manualLink : ((nextImage || /drive\.google\.com|docs\.google\.com/i.test(rawOverride)) ? '' : rawOverride);

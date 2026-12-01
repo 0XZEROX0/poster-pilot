@@ -12,7 +12,7 @@ import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, onSnapsh
 //   roles/{id}       { name, perms, pages }                    the roles the owner made, and what each may do
 
 /** What a role may do. The same list is in firestore.rules, which is what really enforces it. */
-export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'prices.quick', 'schedule.together', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus'] as const
+export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'prices.quick', 'schedule.together', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus'] as const
 export type Perm = (typeof PERMS)[number]
 export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.view': ['See offers', 'See the Offers page and the price comparison, without approving or changing anything.'],
@@ -34,6 +34,7 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   'prices.bulk': ['Change many products at once', 'Tick several products in Prices (or all of them) and delete them, or change their category, stock, company, warranty, group or prices together. Needs Edit prices too.'],
   'prices.designer': ['Send products to Designer', 'Tick products in Prices and send them to Designer as offers, choosing the design and caption there, one offer for each product or one offer with all of them. Works without Create offers. With Approve designs too, these offers skip offer approval and go straight to their design.'],
   'prices.bundles.send': ['Send bundles to Designer', 'A Send to Designer button on bundles in Prices (and in their Quick view) that sends the bundle to Designer as an offer, like Send products to Designer. With Approve designs too, the offer skips offer approval and goes straight to its design.'],
+  'builds.photos': ['Choose photos of PC build parts', 'In Designer, a PC build offer shows each part that goes on its poster (case, motherboard, graphics card...). A photo link can be pasted, or a website photo chosen, for each part, and the poster is made again with it.'],
   'prices.builds.send': ['Send PC builds to Designer', 'A Send to Designer button on PC builds in Prices (and in their Quick view). The build goes to Designer as an offer, and its poster shows every part around one part in the middle (the case, the motherboard or the graphics card) with the spec list and the price. With Approve designs too, the offer skips offer approval and goes straight to its design.'],
   'prices.quick': ['Quick view of builds and bundles', 'See a Quick view button on PC builds and bundles in Prices that opens a large window with all their parts and prices, and copy the list. It changes nothing, so it also works for people who can only look at prices.'],
   'prices.web': ['See website prices', 'See Price before and Price after (the static-eg.com prices) in Prices, the product form and the price changes. Hidden from everyone else. The owner always sees them.'],
@@ -78,7 +79,7 @@ export const PAGE_LABEL: Record<Page, string> = { prices: 'Prices', builder: 'Bu
  */
 export const PERM_GROUPS: { title: string; hint: string; pages: Page[]; perms: Perm[]; permPages?: { perm: Perm; label: string }[] }[] = [
   { title: 'Shop', hint: 'Prices, the PC builder, website orders and maintenance tickets.', pages: ['prices', 'builder'], perms: ['prices.edit', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'prices.quick', 'prices.web', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'tickets', 'tickets.edit'], permPages: [{ perm: 'orders', label: 'Orders' }, { perm: 'tickets', label: 'Maintenance' }] },
-  { title: 'Posters', hint: 'Offers, posters, the schedule and Facebook.', pages: ['offers', 'review', 'fix', 'calendar', 'posted', 'database'], perms: ['offers.view', 'offers.create', 'offers.approve', 'offers.manage', 'designs.approve', 'fix', 'schedule', 'schedule.together', 'brainstorm', 'delete', 'social.delete', 'templates.edit'], permPages: [{ perm: 'brainstorm', label: 'Brainstorm' }] },
+  { title: 'Posters', hint: 'Offers, posters, the schedule and Facebook.', pages: ['offers', 'review', 'fix', 'calendar', 'posted', 'database'], perms: ['offers.view', 'offers.create', 'offers.approve', 'offers.manage', 'designs.approve', 'builds.photos', 'fix', 'schedule', 'schedule.together', 'brainstorm', 'delete', 'social.delete', 'templates.edit'], permPages: [{ perm: 'brainstorm', label: 'Brainstorm' }] },
   { title: 'People', hint: 'Who is in the system, what everyone did, and how the system is doing.', pages: [], perms: ['people', 'activity.view', 'health.view'] },
   { title: 'HR', hint: 'Clocking in at the shop, shifts, late minutes and penalties.', pages: [], perms: ['hr.clock', 'hr.fix', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr'], permPages: [{ perm: 'hr.clock', label: 'HR' }] },
 ]
@@ -121,12 +122,14 @@ export function newCode(): string {
 
 const out = (access: Access): Standing => ({ access, role: '', roleName: '', perms: [], pages: [] })
 /** Permissions that came after roles were first saved. A role saved before one existed (no `v`, or a lower one) keeps seeing it, so nothing disappears. */
-const ROLE_VERSION = 6
+const ROLE_VERSION = 7
 // HR is off unless the owner ticks it for a role (they test it with some people first), so 'hr.clock' is not given to older roles.
 // Quick view of builds and bundles only shows what the role already sees, so roles saved before it get it too.
 const ADDED_IN: [number, Perm][] = [[2, 'prices.web'], [4, 'prices.quick']]
 // Sending bundles (and later PC builds) to Designer goes to roles saved before it that approve designs or send products to Designer.
-const ADDED_IF: [number, Perm, Perm[]][] = [[5, 'prices.bundles.send', ['designs.approve', 'prices.designer']], [6, 'prices.builds.send', ['designs.approve', 'prices.designer']]]
+const ADDED_IF: [number, Perm, Perm[]][] = [[5, 'prices.bundles.send', ['designs.approve', 'prices.designer']], [6, 'prices.builds.send', ['designs.approve', 'prices.designer']],
+  // Choosing the photos of PC build parts goes to roles saved before it that could already change a poster's photos.
+  [7, 'builds.photos', ['offers.create', 'designs.approve', 'fix', 'offers.manage']]]
 const asRole = (id: string, data: { name?: string; perms?: string[]; pages?: string[]; v?: number } | undefined): RoleDef | null => {
   if (!data) return null
   const v = typeof data.v === 'number' ? data.v : 1

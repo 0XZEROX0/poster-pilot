@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { autoHero, postBuildOf } from '../src/data/bundles'
+import { autoHero, postBuildOf, posterParts } from '../src/data/bundles'
 import { BUILT_IN, PERM_GROUPS } from '../src/data/team'
 
 const part = (slot: string, name: string, qty = 1) => ({ slot, cat: '', pid: '', name, qty, in: 100, alone: 100, warranty: null })
@@ -19,5 +19,14 @@ describe('PC builds sent to Designer', () => {
   it('has its own permission in the Shop group, which members get', () => {
     expect(PERM_GROUPS.find((g) => g.title === 'Shop')?.perms).toContain('prices.builds.send')
     expect(BUILT_IN.find((r) => r.id === 'member')?.perms).toContain('prices.builds.send')
+  })
+  it('lists the parts with a photo in the poster builder order, the first of each kind', () => {
+    const parts = [{ slot: 'cpu', name: 'Ryzen', qty: 1 }, { slot: 'ram', name: 'RAM A', qty: 1 }, { slot: 'ram', name: 'RAM B', qty: 1 }, { slot: 'case', name: 'Case', qty: 1 }, { slot: 'monitor', name: 'Screen', qty: 1 }]
+    expect(posterParts({ parts, hero: '' }).map((p) => p.name)).toEqual(['Case', 'Ryzen', 'RAM A'])
+    expect(posterParts({ parts: [parts[0]], hero: '' })).toEqual([])
+  })
+  it('gives Choose photos of PC build parts its own tick box, which members get', () => {
+    expect(PERM_GROUPS.find((g) => g.title === 'Posters')?.perms).toContain('builds.photos')
+    expect(BUILT_IN.find((r) => r.id === 'member')?.perms).toContain('builds.photos')
   })
 })

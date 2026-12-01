@@ -79,6 +79,11 @@ export type Post = {
    * hero part (case, motherboard or graphics card) with the spec list in a text block. The only item is the build itself.
    */
   build?: PostBuild
+  /**
+   * PC build posters: a photo link chosen by hand for a part, by part kind ('case', 'mb'...). It wins over the photo the
+   * poster builder finds itself. Empty or missing: the poster builder finds one.
+   */
+  partPhotos?: Partial<Record<string, string>>
   company: string
   priceBefore: string
   priceAfter: string

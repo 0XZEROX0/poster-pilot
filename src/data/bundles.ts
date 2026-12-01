@@ -128,6 +128,16 @@ export const bundleBefore = (item: PriceItem, cats: PriceCategory[]): number => 
 /** The part kinds that get a photo on a PC build poster. Everything else (monitor, keyboard...) is only in the spec list. */
 export const POSTER_SLOTS = ['case', 'mb', 'gpu', 'cpu', 'cooler', 'ram', 'ssd', 'psu'] as const
 
+/**
+ * The parts that get a photo on a PC build poster, in the poster builder's order: the first part of each kind in
+ * POSTER_SLOTS. The poster builder reads the photo links (ex.productImage) one line per part in this same order.
+ */
+export function posterParts(build: PostBuild | undefined): PostBuildPart[] {
+  const out: PostBuildPart[] = []
+  for (const k of POSTER_SLOTS) { const p = build?.parts.find((x) => x.slot === k && x.name.trim()); if (p) out.push(p) }
+  return out.length >= 2 ? out : []
+}
+
 /** The part in the middle of the poster when the person leaves it to the poster: the case, else the motherboard, else the graphics card. */
 export function autoHero(parts: PostBuildPart[]): BuildHero {
   for (const k of ['case', 'mb', 'gpu'] as const) if (parts.some((p) => p.slot === k)) return k
