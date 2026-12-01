@@ -114,12 +114,21 @@ export function BundleSheet({ cats, cat: startCat, item, onClose, onSaved }: { c
       if (target === NEW_CAT) {
         target = kindCategory(kind, cats)?.id ?? await prices.addCategory(KIND_CAT_NAME[kind], Math.max(0, ...cats.map((c) => c.order)) + 1)
       }
-      const id = item?.id ?? newProductId()
+      // Another category for a saved one: it is added there with a new id, then taken out of the old one. Its cost follows.
+      const moving = Boolean(item && startCat && target !== startCat)
+      const id = item && !moving ? item.id : newProductId()
       // In build and Alone are both the fixed price; nothing but a person changes them later.
-      await prices.save(target, id, { name: finalName, company: item?.company || 'Static', kind, parts: partsOf(live), in: price, alone: price, warranty: w }, item, true)
+      const fields = { name: finalName, company: item?.company || 'Static', kind, parts: partsOf(live), in: price, alone: price, warranty: w }
+      if (moving && item && startCat) {
+        const keep = { online: item.online, onlineSale: item.onlineSale, web: item.web && (JSON.parse(JSON.stringify(item.web)) as typeof item.web), hidden: item.hidden, out: item.out, group: item.group }
+        await prices.save(target, id, { ...keep, ...fields }, null, true)
+        await prices.remove(startCat, item)
+        const was = costMap[costKey(startCat, item.id)]
+        if (seeCost && was !== undefined && was !== null) await costs.move({ cat: startCat, pid: item.id }, { cat: target, pid: id }, was).catch(() => {})
+      } else await prices.save(target, id, fields, item, true)
       // What it costs the shop is the parts' cost today, kept with the product so the price list shows its profit.
       if (seeCost && bc.cost > 0) {
-        const before = item ? costMap[costKey(target, id)] ?? null : null
+        const before = item ? costMap[costKey(moving && startCat ? startCat : target, item.id)] ?? null : null
         if (before !== bc.cost) await costs.save(target, id, finalName, bc.cost, before).catch(() => {})
       }
       showToast(t('Saved'))
@@ -171,7 +180,7 @@ export function BundleSheet({ cats, cat: startCat, item, onClose, onSaved }: { c
             <label><span>{t('Name')}</span><input dir="auto" value={name} placeholder={suggestion || (kind === 'build' ? t('For example: Gaming PC i5 + RTX 5060') : t('For example: Keyboard + mouse + pad'))} onChange={(e) => setName(e.target.value)} /></label>
             <div className="form-row two">
               <label><span>{t('Category')}</span>
-                <select value={cat} disabled={Boolean(item)} onChange={(e) => setCat(e.target.value)}>
+                <select value={cat} onChange={(e) => setCat(e.target.value)}>
                   {canCats && !kindCategory(kind, cats) && <option value={NEW_CAT}>{tn('New category: %s', { s: KIND_CAT_NAME[kind] })}</option>}
                   {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
