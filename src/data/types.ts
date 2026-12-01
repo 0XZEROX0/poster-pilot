@@ -51,6 +51,16 @@ export type Post = {
   media?: PostMedia[]
   /** With kind: where it goes. Missing = Facebook and Instagram (a text post: Facebook only). */
   places?: PostPlaces
+  /**
+   * "Post together": this photo post was made from several approved designs (their ids, in order), so they go out as
+   * one Facebook album and one Instagram carousel. Set when it is made; never changes.
+   */
+  albumOf?: string[]
+  /**
+   * This design was put into the "Post together" post with this id. While that post exists, this one is hidden from the
+   * Planner and never posted on its own (its time is emptied). Deleting that post brings it back.
+   */
+  album?: string
   /** Position in the list, lowest first. */
   order: number
   items: PostItem[]
@@ -213,7 +223,7 @@ export type Data = {
   results: Results | null
 }
 
-export type NewPost = Pick<Post, 'items' | 'variants' | 'title' | 'company' | 'priceBefore' | 'priceAfter' | 'style' | 'details' | 'captionStyle' | 'postDate' | 'postTime' | 'story' | 'kind' | 'media' | 'places'> & Partial<Pick<Post, 'caption'>>
+export type NewPost = Pick<Post, 'items' | 'variants' | 'title' | 'company' | 'priceBefore' | 'priceAfter' | 'style' | 'details' | 'captionStyle' | 'postDate' | 'postTime' | 'story' | 'kind' | 'media' | 'places'> & Partial<Pick<Post, 'caption' | 'albumOf'>>
 
 export const emptyData: Data = { loaded: false, posts: [], products: [], styles: [], templates: [], health: null, results: null }
 

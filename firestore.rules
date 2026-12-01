@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.quick', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.quick', 'schedule.together', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -120,6 +120,10 @@ service cloud.firestore {
         && (!keys.hasAny(['photoAsk']) || canAny(['offers.create', 'fix', 'designs.approve', 'offers.manage']))
         && (!keys.hasAny(['items', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details', 'caption', 'captionStyle', 'media', 'places']) || canAny(['offers.create', 'fix', 'designs.approve', 'offers.manage']) || (was.get('kind', '') != '' && can('schedule')))
         && customOk(now) && customOk(edits)
+        // "Post together": a design is put into (or taken out of) a post together only with its own permission.
+        // The list of designs a post together was made from never changes.
+        && (!keys.hasAny(['album']) || (can('schedule.together') && now.get('album', '') is string && now.get('album', '').size() <= 40))
+        && !keys.hasAny(['albumOf'])
         // An offer is approved by someone other than the person who made it. The owner always may.
         && (!keys.hasAny(['offer', 'offerNote', 'offerBy'])
           || (can('offers.approve') && (isOwner() || isAdmin() || was.get('createdBy', '') != request.auth.uid))
@@ -133,7 +137,7 @@ service cloud.firestore {
         // Only the fields the app is meant to change. Everything else is written by the engine only: competitor prices,
         // where a post stands (zone, order, the workflow queues `q`), what Facebook and the poster maker report, and
         // the workflows' own notes (`ex`: Facebook photo ids, story ids...), so nobody can point a workflow at another post.
-        && keys.hasOnly(['postDate', 'postTime', 'postNow', 'story', 'storyDelay', 'storyDesign', 'feedback', 'appDeleted', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd',
+        && keys.hasOnly(['album', 'postDate', 'postTime', 'postNow', 'story', 'storyDelay', 'storyDesign', 'feedback', 'appDeleted', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd',
           'ignoredProblem', 'priceIgnored', 'photoAsk', 'marketAsk', 'retriedAt', 'items', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details',
           'caption', 'captionStyle', 'media', 'places', 'offer', 'offerNote', 'offerBy', 'appEdits', 'appDirty', 'appEditedAt']);
     }
@@ -274,7 +278,10 @@ service cloud.firestore {
         && request.resource.data.get('createdBy', '') == request.auth.uid
         && request.resource.data.keys().hasOnly(['kind', 'media', 'places', 'order', 'items', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details',
           'posterUrl', 'photoStatus', 'feedback', 'postDate', 'postTime', 'scheduledFor', 'caption', 'captionStyle', 'fbStatus', 'igStatus', 'fbPostId', 'createdAt',
-          'story', 'zone', 'createdBy', 'createdByName', 'appNew', 'appDirty', 'appEditedAt'])
+          'story', 'zone', 'createdBy', 'createdByName', 'appNew', 'appDirty', 'appEditedAt', 'albumOf'])
+        // "Post together": a photo post made from 2 to 10 approved designs, only with its own permission.
+        && (!('albumOf' in request.resource.data) || (can('schedule.together') && request.resource.data.get('kind', '') == 'image'
+          && request.resource.data.albumOf is list && request.resource.data.albumOf.size() >= 2 && request.resource.data.albumOf.size() <= 10))
         && request.resource.data.get('photoStatus', '') == ''
         && (!('story' in request.resource.data) || can('schedule'))
         && request.resource.data.get('zone', 'offer') == 'offer'
