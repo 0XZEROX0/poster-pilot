@@ -90,3 +90,17 @@ describe('helpers', () => {
     expect(cats[0].items.map((i) => i.id)).toEqual(['p'])
   })
 })
+
+describe('builds and bundles in the wrong category', () => {
+  it('finds PC builds in Bundles and bundles in PC build, and leaves the rest', async () => {
+    const { misplaced } = await import('../src/data/bundles')
+    const I = (id: string, kind?: 'build' | 'bundle') => ({ id, name: id, in: 1, alone: 1, ...(kind ? { kind, parts: [] } : {}) })
+    const cats = [
+      { id: 'bun', name: 'Bundles', order: 1, items: [I('b1', 'build'), I('n1', 'bundle'), I('p1')] },
+      { id: 'pc', name: 'PC build', order: 2, items: [I('b2', 'build'), I('n2', 'bundle')] },
+      { id: 'both', name: 'PC builds & bundles', order: 3, items: [I('b3', 'build'), I('n3', 'bundle')] },
+      { id: 'off', name: 'Offers', order: 4, items: [I('b4', 'build')] },
+    ] as never
+    expect(misplaced(cats).map((x) => x.item.id)).toEqual(['b1', 'n2', 'b3', 'n3'])
+  })
+})

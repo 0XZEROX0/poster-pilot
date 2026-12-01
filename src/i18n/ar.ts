@@ -2178,4 +2178,6 @@ export const ar: Record<string, string> = {
   "PC builds cannot be sent to Designer yet, so they were left out.": "لا يمكن إرسال تجميعات PC إلى المصمم بعد، لذلك تم استبعادها.",
   "Send bundles to Designer": "إرسال الباقات إلى المصمم",
   "A Send to Designer button on bundles in Prices (and in their Quick view) that sends the bundle to Designer as an offer, like Send products to Designer. With Approve designs too, the offer skips offer approval and goes straight to its design. PC builds cannot be sent yet.": "زر إرسال إلى المصمم على الباقات في الأسعار (وفي العرض السريع) يرسل الباقة إلى المصمم كعرض، مثل إرسال المنتجات إلى المصمم. مع اعتماد التصميمات أيضًا، يتخطى العرض الاعتماد ويذهب مباشرة لتصميمه. لا يمكن إرسال تجميعات PC بعد.",
+  "%n PC builds moved to their own category": "تم نقل %n تجميعات PC إلى فئتها",
+  "%n builds and bundles moved to their own categories": "تم نقل %n تجميعات وباقات إلى فئاتها",
 }
