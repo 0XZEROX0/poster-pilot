@@ -9,7 +9,7 @@ import { CompetitorShopsSheet } from './CompetitorShops'
 import { CategoriesSheet } from './PriceCategories'
 import { BundleSheet } from './BundleSheet'
 import { QuickViewButton, QuickViewSheet, SendBundleButton } from './PriceQuickView'
-import { KIND_CAT_NAME, kindCategory, misplaced, partsOut } from '../data/bundles'
+import { bundleBefore, KIND_CAT_NAME, kindCategory, misplaced, partsOut } from '../data/bundles'
 import { isCheaperElsewhere, mktOf } from '../data/priceMarket'
 import { Sheet } from './Sheet'
 import { Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
@@ -242,13 +242,13 @@ export function PricesView({ data }: { data: Data }) {
                 {showCost && <span role="columnheader" className="ptable-num ptable-cost">{t('Cost')}</span>}
               </div>
               {shown.map(({ cat: c, item }, i) => (
-                <ListRow key={`${c.id}/${item.id}`} cat={c} item={item} tick={tickOf(c, item)} onQuick={quickFor(c, item)} onSendBundle={sendFor(c, item)} partsOut={outOf(item)} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
+                <ListRow key={`${c.id}/${item.id}`} cat={c} item={item} tick={tickOf(c, item)} onQuick={quickFor(c, item)} onSendBundle={sendFor(c, item)} partsOut={outOf(item)} before={item.kind ? bundleBefore(item, cats) : 0} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
               ))}
             </div>
           ) : (
             <div className="pgrid">
               {shown.map(({ cat: c, item }, i) => (
-                <PriceCard key={`${c.id}/${item.id}`} cat={c} item={item} tick={tickOf(c, item)} onQuick={quickFor(c, item)} onSendBundle={sendFor(c, item)} partsOut={outOf(item)} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
+                <PriceCard key={`${c.id}/${item.id}`} cat={c} item={item} tick={tickOf(c, item)} onQuick={quickFor(c, item)} onSendBundle={sendFor(c, item)} partsOut={outOf(item)} before={item.kind ? bundleBefore(item, cats) : 0} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
               ))}
             </div>
           )}
@@ -263,7 +263,7 @@ export function PricesView({ data }: { data: Data }) {
         return c && item ? <MarketSheet cat={c} item={item} cell={priceCell} onClose={() => setMkt(null)} /> : null
       })()}
       {quick && <QuickViewSheet cat={quick.cat} item={quick.item} cats={cats} onSend={sendFor(quick.cat, quick.item) && (() => { setSendOne(quick); setQuick(null) })} onClose={() => setQuick(null)} />}
-      {sendOne && <NewPostSheet data={data} start={[productOf(sendOne.cat, sendOne.item, data.products)]} onClose={() => setSendOne(null)} />}
+      {sendOne && <NewPostSheet data={data} start={[productOf(sendOne.cat, sendOne.item, data.products)]} startPrices={{ before: String(bundleBefore(sendOne.item, cats) || ''), after: String(priceOf(sendOne.item) ?? '') }} onClose={() => setSendOne(null)} />}
       {bundle && <BundleSheet cats={cats} cat={bundle.cat} item={bundle.item} onClose={() => setBundle(null)} onSaved={(c) => { if (cat && cat !== c) setCat(c) }} />}
       {catsOpen && <CategoriesSheet cats={cats} onClose={() => setCatsOpen(false)} onAdded={setCat} />}
       {changes && <ChangesSheet cats={cats} withCost={canCost} onClose={() => setChanges(false)} />}
@@ -287,7 +287,7 @@ export function PricesView({ data }: { data: Data }) {
 }
 
 /** cost: the costs when they are on screen, else null. onMkt: opens the competitor prices (only for those who may see them). */
-type RowProps = { cat: PriceCategory; item: PriceItem; tick?: { on: boolean; onToggle: () => void }; canEdit: boolean; cost: CostMap | null; catHead: string; groupHead: string; onOpen?: () => void; onMkt?: () => void; onQuick?: () => void; onSendBundle?: () => void; partsOut?: number }
+type RowProps = { cat: PriceCategory; item: PriceItem; tick?: { on: boolean; onToggle: () => void }; canEdit: boolean; cost: CostMap | null; catHead: string; groupHead: string; onOpen?: () => void; onMkt?: () => void; onQuick?: () => void; onSendBundle?: () => void; partsOut?: number; before?: number }
 
 /**
  * The name part of a row or card. Not a <button>, so the product name can be selected and copied.
@@ -358,7 +358,7 @@ const savePrice = (cat: PriceCategory, item: PriceItem) => (value: number | null
 const priceOf = (item: PriceItem) => item.alone ?? item.in
 
 /** One line of the table: name and company, specs, then the two prices you can type into. */
-function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt, onQuick, onSendBundle, partsOut: out = 0 }: RowProps) {
+function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt, onQuick, onSendBundle, partsOut: out = 0, before = 0 }: RowProps) {
   const save = saver(cat, item)
   const red = Boolean(onMkt) && isCheaperElsewhere(item)
   return (
@@ -383,7 +383,10 @@ function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, o
         <span className="ptable-specs" role="cell">{specsOf(item).map((s) => <Chip key={s} tone="info">{s}</Chip>)}</span>
         <span className="ptable-stock" role="cell"><StockToggle cat={cat} item={item} canEdit={canEdit} /></span>
         {item.kind ? (
-          <span className="ptable-one"><small>{t('Price')}</small><PriceCell value={priceOf(item)} label={t('Price')} canEdit={canEdit} onSave={savePrice(cat, item)} /></span>
+          <span className="ptable-one">
+            {before > 0 && <span className="price-before"><small>{t('Before')}</small><s>{money(before)}</s></span>}
+            <small>{t('After')}</small><PriceCell value={priceOf(item)} label={t('After')} canEdit={canEdit} onSave={savePrice(cat, item)} />
+          </span>
         ) : <>
           <PriceCell value={item.in} label={t('In build')} canEdit={canEdit} onSave={(v) => save('in', v)} />
           <PriceCell value={item.alone} label={t('Alone')} canEdit={canEdit} onSave={(v) => save('alone', v)} />
@@ -402,7 +405,7 @@ function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, o
 }
 
 /** The same product as a card: tap the top to open it, type into either price at the bottom. */
-function PriceCard({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt, onQuick, onSendBundle, partsOut: out = 0 }: RowProps) {
+function PriceCard({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt, onQuick, onSendBundle, partsOut: out = 0, before = 0 }: RowProps) {
   const save = saver(cat, item)
   const red = Boolean(onMkt) && isCheaperElsewhere(item)
   return (
@@ -429,7 +432,10 @@ function PriceCard({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen,
         {onMkt && <MarketLine item={item} onOpen={onMkt} />}
         <div className="pcard-prices">
           {item.kind
-            ? <label className="pcard-one"><span>{t('Price')}</span><PriceCell value={priceOf(item)} label={t('Price')} canEdit={canEdit} onSave={savePrice(cat, item)} /></label>
+            ? <>
+              <div className="pcard-before"><span>{t('Before')}</span><s>{before > 0 ? money(before) : '—'}</s></div>
+              <label><span>{t('After')}</span><PriceCell value={priceOf(item)} label={t('After')} canEdit={canEdit} onSave={savePrice(cat, item)} /></label>
+            </>
             : <>
               <label><span>{t('In build')}</span><PriceCell value={item.in} label={t('In build')} canEdit={canEdit} onSave={(v) => save('in', v)} /></label>
               <label><span>{t('Alone')}</span><PriceCell value={item.alone} label={t('Alone')} canEdit={canEdit} onSave={(v) => save('alone', v)} /></label>

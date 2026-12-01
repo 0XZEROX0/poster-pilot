@@ -104,3 +104,13 @@ describe('builds and bundles in the wrong category', () => {
     expect(misplaced(cats).map((x) => x.item.id)).toEqual(['b1', 'n2', 'b3', 'n3'])
   })
 })
+
+describe('Before and After of a build or bundle', () => {
+  it('adds up the parts alone at today\'s prices', async () => {
+    const { bundleBefore } = await import('../src/data/bundles')
+    const cats = [{ id: 'cpu', name: 'CPU', order: 1, items: [{ id: 'a', name: 'A', in: 900, alone: 1000 }] }] as never
+    const P = (pid: string, qty: number, alone: number) => ({ slot: 'cpu', cat: 'cpu', pid, name: pid, qty, in: alone, alone, warranty: null })
+    const item = { id: 'b', name: 'B', in: 2500, alone: 2500, kind: 'bundle', parts: [P('a', 2, 800), P('gone', 1, 700)] } as never
+    expect(bundleBefore(item, cats)).toBe(2 * 1000 + 700)
+  })
+})

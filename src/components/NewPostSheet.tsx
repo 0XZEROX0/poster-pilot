@@ -13,7 +13,7 @@ import { VersionPicker, type PickedVersion } from './VersionPicker'
 // Text, photo and video posts are made in the Planner (NewCustomPostSheet), by the people who schedule.
 // From Prices ("Send to Designer", perm 'prices.designer'): `start` holds the ticked products. With more than one, they
 // become one offer each (each with its own prices) or, up to 3, one offer with all of them.
-export function NewPostSheet({ data, onClose, start }: { data: Data; onClose: () => void; start?: Product[] }) {
+export function NewPostSheet({ data, onClose, start, startPrices }: { data: Data; onClose: () => void; start?: Product[]; startPrices?: { before: string; after: string } }) {
   const [picked, setPicked] = useState<Product[]>(start ?? [])
   const fromPrices = Boolean(start)
   // One offer for each ticked product, or one offer with them all (only up to 3).
@@ -26,8 +26,9 @@ export function NewPostSheet({ data, onClose, start }: { data: Data; onClose: ()
   // Versions tapped on the website photos of the first picked product. When there are any, they are the post's items.
   const [versions, setVersions] = useState<PickedVersion[]>([])
   const max = maxItems(variants)
-  const [priceAfter, setPriceAfter] = useState('')
-  const [priceBefore, setPriceBefore] = useState('')
+  // A bundle sent from Prices starts with its Before (the parts alone) and After (its own price).
+  const [priceAfter, setPriceAfter] = useState(startPrices?.after ?? '')
+  const [priceBefore, setPriceBefore] = useState(startPrices?.before ?? '')
   const [style, setStyle] = useState(data.styles.includes('Static Dark') ? 'Static Dark' : (data.styles[0] ?? 'Static Dark'))
   const [captionStyle, setCaptionStyle] = useState('')
   const [details, setDetails] = useState('')

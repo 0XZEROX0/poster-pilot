@@ -2193,4 +2193,7 @@ export const ar: Record<string, string> = {
   "Ticked posts": "المنشورات المحددة",
   "ticked": "محدد",
   "Made from %n designs posted together (an album on Facebook, a carousel on Instagram). Deleting this post brings them back to the Planner.": "مكون من %n تصميمات منشورة معًا (ألبوم على فيسبوك، كاروسيل على إنستجرام). حذف هذا المنشور يعيدها إلى المخطط.",
+  "Before": "قبل",
+  "After": "بعد",
+  "Save %s": "وفّر %s",
 }

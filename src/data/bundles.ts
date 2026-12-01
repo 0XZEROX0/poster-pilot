@@ -117,3 +117,9 @@ export function misplaced(cats: PriceCategory[]): { cat: PriceCategory; item: Pr
   }
   return out
 }
+
+/**
+ * "Before" for a build or bundle: what its parts cost bought alone, at today's Alone prices (a part no longer in the
+ * price list counts at the price it had when saved). The build's own fixed price is its "After".
+ */
+export const bundleBefore = (item: PriceItem, cats: PriceCategory[]): number => (item.kind ? partsDrift(item.parts, cats).now : 0)
