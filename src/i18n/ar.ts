@@ -2206,4 +2206,8 @@ export const ar: Record<string, string> = {
   "Photos of the parts": "صور القطع",
   "Paste a photo link or choose a website photo for any part. Parts left empty get the photo the poster builder finds.": "الصق رابط صورة أو اختر صورة من الموقع لأي قطعة. القطع المتروكة فارغة تأخذ الصورة التي يجدها صانع التصميم.",
   "Paste a photo link for this part": "الصق رابط صورة لهذه القطعة",
+  "Chosen, not saved yet": "تم الاختيار، لم يُحفظ بعد",
+  "Photo chosen. Press Save when all the photos are chosen.": "تم اختيار الصورة. اضغط حفظ بعد اختيار كل الصور.",
+  "Press Save to make the poster again once, with all the chosen photos.": "اضغط حفظ لإعادة عمل التصميم مرة واحدة بكل الصور المختارة.",
+  "Clear": "مسح",
 }

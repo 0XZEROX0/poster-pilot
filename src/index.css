@@ -346,6 +346,8 @@ section h2 { font-size: 0.8125rem; font-weight: 600; color: var(--muted); text-t
 .item-box .results { margin-top: 0; }
 .part-photo { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); min-width: 0; }
 .part-photo > p { margin: 0; overflow-wrap: anywhere; }
+.part-chosen { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.part-chosen img { width: 64px; height: 64px; object-fit: contain; border-radius: 8px; background: #fff; border: 1px solid var(--border); }
 .add-item { align-self: flex-start; }
 .alert { background: var(--bad-soft); color: var(--bad); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
 .alert b { display: flex; align-items: center; gap: 6px; }

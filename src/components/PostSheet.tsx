@@ -163,21 +163,12 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
       setBusy(false)
     }
   }
-  /** PC build: the website photo chosen for one part becomes its photo link, and the poster is made again with it. */
-  async function choosePartPhoto(slot: string, src: string) {
-    setBusy(true)
-    const partPhotos = cleanPartPhotos({ ...(draft.partPhotos ?? {}), [slot]: src })
-    try {
-      if (stage === 'offer' && !post.posterUrl && !isBusy(post)) await save({ partPhotos }, 'Photo saved. The poster will use it.')
-      else await save({ partPhotos, feedback: 'Redo' }, 'The poster is being made again with this photo')
-    } finally {
-      setBusy(false)
-    }
-  }
   const setPartPhoto = (slot: string, link: string) => set({ partPhotos: { ...(draft.partPhotos ?? {}), [slot]: link } })
   // PC build: the parts that get a photo on its poster. The build itself is the only item and gets no photo.
   const parts = posterParts(post.build)
   const mayPartPhotos = allowed('builds.photos')
+  // Photos are chosen part by part first; the poster is made again only once, with all of them, when Save is pressed.
+  const partsChanged = JSON.stringify(cleanPartPhotos(draft.partPhotos)) !== JSON.stringify(cleanPartPhotos(post.partPhotos))
   const useNextSlot = () => {
     const slot = nextFreeSlot(data.posts.filter((p) => p.id !== post.id))
     set({ postDate: slot.date, postTime: slot.time })
@@ -331,9 +322,17 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
                     <span>{t('Photo link')}</span>
                     <input type="url" inputMode="url" dir="ltr" disabled={!mayPartPhotos} placeholder={t('Paste a photo link for this part')} value={draft.partPhotos?.[p.slot] ?? ''} onChange={(e) => setPartPhoto(p.slot, e.target.value.trim())} />
                   </label>
-                  {mayPartPhotos && <NamePhotoPicker name={p.name} current={post.partPhotos?.[p.slot] || photoLine(post, k)} busy={busy} onPick={(src) => choosePartPhoto(p.slot, src)} />}
+                  {draft.partPhotos?.[p.slot] && (
+                    <div className="part-chosen">
+                      <img src={draft.partPhotos[p.slot]} alt="" referrerPolicy="no-referrer" />
+                      <span className="small">{t(draft.partPhotos[p.slot] === post.partPhotos?.[p.slot] ? 'On the poster' : 'Chosen, not saved yet')}</span>
+                      {mayPartPhotos && <button type="button" className="link link-danger" onClick={() => setPartPhoto(p.slot, '')}><Icon name="close" size={16} />{t('Clear')}</button>}
+                    </div>
+                  )}
+                  {mayPartPhotos && <NamePhotoPicker name={p.name} current={draft.partPhotos?.[p.slot] || photoLine(post, k)} busy={busy} onPick={(src) => { setPartPhoto(p.slot, src); showToast(t('Photo chosen. Press Save when all the photos are chosen.')) }} />}
                 </div>
               ))}
+              {partsChanged && <p className="hint">{t('Press Save to make the poster again once, with all the chosen photos.')}</p>}
             </fieldset>
           )}
           {!posted && parts.length === 0 && draft.items.map((it, i) => (
