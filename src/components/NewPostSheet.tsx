@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { buildCaption, commonTitle, duplicatesOf, formatPrice, maxItems, stageOf, toNumber, whenOf } from '../data/logic'
 import { allowed, backend, myName } from '../data/store'
-import type { Data, NewPost, Post, PostItem, Product } from '../data/types'
+import { autoHero, POSTER_SLOTS } from '../data/bundles'
+import { slotOf } from '../data/builder'
+import type { BuildHero, Data, NewPost, Post, PostBuild, PostItem, Product } from '../data/types'
 import { t, tn } from '../i18n'
 import { ProductSearch } from './ProductSearch'
 import { Sheet } from './Sheet'
@@ -13,7 +15,9 @@ import { VersionPicker, type PickedVersion } from './VersionPicker'
 // Text, photo and video posts are made in the Planner (NewCustomPostSheet), by the people who schedule.
 // From Prices ("Send to Designer", perm 'prices.designer'): `start` holds the ticked products. With more than one, they
 // become one offer each (each with its own prices) or, up to 3, one offer with all of them.
-export function NewPostSheet({ data, onClose, start, startPrices }: { data: Data; onClose: () => void; start?: Product[]; startPrices?: { before: string; after: string } }) {
+// A PC build ('Send PC builds to Designer') comes with `startBuild`: its parts go on the post, and the person picks
+// which part stands in the middle of the poster.
+export function NewPostSheet({ data, onClose, start, startPrices, startBuild }: { data: Data; onClose: () => void; start?: Product[]; startPrices?: { before: string; after: string }; startBuild?: PostBuild }) {
   const [picked, setPicked] = useState<Product[]>(start ?? [])
   const fromPrices = Boolean(start)
   // One offer for each ticked product, or one offer with them all (only up to 3).
@@ -36,6 +40,8 @@ export function NewPostSheet({ data, onClose, start, startPrices }: { data: Data
   const [postTime, setPostTime] = useState('')
   const [story, setStory] = useState(() => allowed('schedule') && storyByDefault())
   const [error, setError] = useState('')
+  const [hero, setHero] = useState<BuildHero>(startBuild?.hero ?? '')
+  const build: PostBuild | undefined = startBuild ? { parts: startBuild.parts, hero } : undefined
 
   /** The list price follows the picked products until the person types their own. */
   // Versions: the poster shows one price, the highest of them (same rule as the engine).
@@ -56,6 +62,7 @@ export function NewPostSheet({ data, onClose, start, startPrices }: { data: Data
     ...(variants ? { variants: true, title: title.trim() || (fromPhotos ? picked[0].name : commonTitle(picked.map((p) => p.name))) } : {}),
     company: [...new Set((fromPhotos ? picked.slice(0, 1) : picked).map((p) => p.company).filter(Boolean))].join(' + '),
     priceBefore: before, priceAfter, style, details, captionStyle, postDate, postTime,
+    ...(build ? { build } : {}),
     ...(STORIES_ON && story ? { story: 'fb+ig' as const } : {}),
   }
   // Posts that already use these products, so the same offer is not made twice by accident.
@@ -80,7 +87,7 @@ export function NewPostSheet({ data, onClose, start, startPrices }: { data: Data
   const [busy, setBusy] = useState(false)
   // Someone who approves designs and sends from Prices skips the offer approval: their offer is approved at once and
   // goes straight to its design, which they approve and schedule (the database checks the same two permissions).
-  const selfApprove = fromPrices && allowed('designs.approve') && (allowed('prices.designer') || allowed('prices.bundles.send'))
+  const selfApprove = fromPrices && allowed('designs.approve') && (allowed('prices.designer') || allowed('prices.bundles.send') || allowed('prices.builds.send'))
   async function send(post: NewPost) {
     const id = await backend.addPost(post)
     if (selfApprove) await backend.updatePost(id, { offer: 'Approved', offerBy: myName(), offerNote: '' })
@@ -149,18 +156,20 @@ export function NewPostSheet({ data, onClose, start, startPrices }: { data: Data
               {picked.map((p) => (
                 <span key={p.name} className="pick" dir="auto">
                   {p.name}
-                  <button onClick={() => { setPicked(picked.filter((x) => x !== p)); if (p === picked[0]) setVersions([]) }} aria-label={t('Delete')}><Icon name="close" size={14} /></button>
+                  {!build && <button onClick={() => { setPicked(picked.filter((x) => x !== p)); if (p === picked[0]) setVersions([]) }} aria-label={t('Delete')}><Icon name="close" size={14} /></button>}
                 </span>
               ))}
             </div>
           )}
-          {picked.length < max && !fromPhotos && <ProductSearch products={data.products} skip={picked.map((p) => p.name)} onPick={add} autoFocus />}
+          {picked.length < max && !fromPhotos && !build && <ProductSearch products={data.products} skip={picked.map((p) => p.name)} onPick={add} autoFocus />}
         </label>
+        {build ? <BuildParts build={build} onHero={setHero} /> : <>
         <p className="hint">{error ? <b className="bad">{error}</b> : t(variants ? 'Pick the product, then tap its versions on the website photos. Or add up to 4 products from the list.' : 'Add up to 3 products.')}</p>
         <label className="check">
           <input type="checkbox" checked={variants} onChange={(e) => { setVariants(e.target.checked); setError('') }} />
           <span>{t('Versions of one product (colours, switches…): one name and one price, up to 4')}</span>
         </label>
+        </>}
         {variants && picked.length > 0 && (picked.length === 1 || fromPhotos) && (
           <VersionPicker product={picked[0].name} max={max} value={versions} onChange={(v) => { setVersions(v); setError('') }} />
         )}
@@ -215,5 +224,34 @@ export function NewPostSheet({ data, onClose, start, startPrices }: { data: Data
         )}
       </div>
     </Sheet>
+  )
+}
+
+/** A PC build's parts and the part that stands in the middle of its poster. Parts with a photo are marked. */
+function BuildParts({ build, onHero }: { build: PostBuild; onHero: (h: BuildHero) => void }) {
+  const has = (k: string) => build.parts.some((p) => p.slot === k)
+  const auto = autoHero(build.parts)
+  const label = (k: string) => t(slotOf(k).label)
+  return (
+    <>
+      <div className="build-parts">
+        <span className="muted small">{t('On the poster')}</span>
+        <ul>
+          {build.parts.map((p, i) => (
+            <li key={i} dir="auto">
+              <Icon name={(POSTER_SLOTS as readonly string[]).includes(p.slot) ? 'image' : 'text'} size={14} />
+              <b>{label(p.slot)}</b> {p.qty > 1 ? `${p.qty}x ` : ''}{p.name}
+            </li>
+          ))}
+        </ul>
+        <p className="hint">{t('Parts with a photo stand around the part in the middle. All parts are in the spec list on the poster.')}</p>
+      </div>
+      <label><span>{t('In the middle of the poster')}</span>
+        <select value={build.hero} onChange={(e) => onHero(e.target.value as BuildHero)}>
+          <option value="">{auto ? `${t('Automatic')} (${label(auto)})` : t('Automatic')}</option>
+          {(['case', 'mb', 'gpu'] as const).filter(has).map((k) => <option key={k} value={k}>{label(k)}</option>)}
+        </select>
+      </label>
+    </>
   )
 }

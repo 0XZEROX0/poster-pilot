@@ -1,5 +1,6 @@
 import { emptyLine, lineId, SLOTS, slotOf, START_SLOTS, totals, type Line } from './builder'
 import { type BundleKind, type BundlePart, type PriceCategory, type PriceItem } from './prices'
+import type { BuildHero, PostBuild, PostBuildPart } from './types'
 
 // Builds and bundles in the price list (Prices > "Build / bundle", perm 'prices.builds').
 // A build or bundle is a normal price-list product with `kind` and `parts`. Its In build and Alone prices are
@@ -123,3 +124,24 @@ export function misplaced(cats: PriceCategory[]): { cat: PriceCategory; item: Pr
  * price list counts at the price it had when saved). The build's own fixed price is its "After".
  */
 export const bundleBefore = (item: PriceItem, cats: PriceCategory[]): number => (item.kind ? partsDrift(item.parts, cats).now : 0)
+
+/** The part kinds that get a photo on a PC build poster. Everything else (monitor, keyboard...) is only in the spec list. */
+export const POSTER_SLOTS = ['case', 'mb', 'gpu', 'cpu', 'cooler', 'ram', 'ssd', 'psu'] as const
+
+/** The part in the middle of the poster when the person leaves it to the poster: the case, else the motherboard, else the graphics card. */
+export function autoHero(parts: PostBuildPart[]): BuildHero {
+  for (const k of ['case', 'mb', 'gpu'] as const) if (parts.some((p) => p.slot === k)) return k
+  return ''
+}
+
+/** A PC build from the price list as it goes on a post: its parts (slot, name, how many), in the Builder's order. */
+export function postBuildOf(item: Pick<PriceItem, 'parts'>, hero: BuildHero = ''): PostBuild {
+  const rank = (slot: string) => { const i = SLOTS.findIndex((s) => s.key === slot); return i < 0 ? 99 : i }
+  const parts = (item.parts ?? [])
+    .filter((p) => p.name.trim() && p.qty !== 0)
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => rank(a.p.slot) - rank(b.p.slot) || a.i - b.i)
+    .slice(0, 20)
+    .map(({ p }) => ({ slot: p.slot, name: p.name.replace(/\s+/g, ' ').trim().slice(0, 200), qty: Math.max(1, Math.min(99, Math.round(p.qty) || 1)) }))
+  return { parts, hero }
+}
