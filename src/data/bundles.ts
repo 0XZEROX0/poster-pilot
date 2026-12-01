@@ -76,3 +76,12 @@ export const isBuildCategory = (c: PriceCategory) => /build|bundle|تجميع|ب
 
 /** Products that can go into a build or bundle: not other builds or bundles. */
 export const partCats = (cats: PriceCategory[]): PriceCategory[] => cats.map((c) => ({ ...c, items: c.items.filter((i: PriceItem) => !i.kind) }))
+
+/** A build or bundle as plain text for Quick view's "Copy list": its name, one line per part, then `priceLine` of its price. */
+export function quickText(item: PriceItem, web: boolean, priceLine: (price: number) => string): string {
+  const lines = [item.name]
+  for (const p of item.parts ?? []) lines.push(`- ${p.qty > 1 ? `${p.qty} x ` : ''}${p.name}`)
+  const price = (web && item.onlineSale) || item.alone || item.in
+  if (price) lines.push(priceLine(price))
+  return lines.join('\n')
+}

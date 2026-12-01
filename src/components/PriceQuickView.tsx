@@ -1,0 +1,72 @@
+import type { KeyboardEvent, MouseEvent } from 'react'
+import { slotOf } from '../data/builder'
+import { quickText } from '../data/bundles'
+import { money, type PriceCategory, type PriceItem } from '../data/prices'
+import { allowed } from '../data/store'
+import { t, tn } from '../i18n'
+import { Sheet } from './Sheet'
+import { Chip, Icon, showToast } from './ui'
+
+// Prices > "Quick view" (perm 'prices.quick'): a PC build or bundle lists many parts that do not fit on its card,
+// so this opens a large read-only window with all of them. It changes nothing, so it is also for roles that
+// cannot open the product window (no Edit prices, no cost).
+
+/** The small "Quick view" button on a build or bundle. It does not open the product window under it. */
+export function QuickViewButton({ onOpen }: { onOpen: () => void }) {
+  const go = (e: MouseEvent | KeyboardEvent) => { e.stopPropagation(); onOpen() }
+  return (
+    <button type="button" className="quick-btn" onClick={go} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(e) } }} aria-label={t('Quick view')}>
+      <Icon name="eye" size={14} /> {t('Quick view')}
+    </button>
+  )
+}
+
+/** The large window: name, prices and every part with its quantity and warranty. */
+export function QuickViewSheet({ cat, item, onClose }: { cat: PriceCategory; item: PriceItem; onClose: () => void }) {
+  const web = allowed('prices.web')
+  const webShown = web && (item.online != null || item.onlineSale != null)
+  const parts = item.parts ?? []
+  const count = parts.reduce((a, p) => a + p.qty, 0)
+  const copy = () => navigator.clipboard.writeText(quickText(item, web, (n) => `${t('Price')}: ${money(n)}`)).then(() => showToast(t('Copied. Paste it in WhatsApp or anywhere.')), () => showToast(t('Could not copy. Select the text and copy it by hand.')))
+  return (
+    <Sheet
+      title={item.kind === 'build' ? t('PC build') : t('Bundle')}
+      onClose={onClose}
+      wide
+      footer={<>
+        <button className="btn" onClick={copy}>{t('Copy list')}</button>
+        <button className="btn btn-primary" onClick={onClose}>{t('Close')}</button>
+      </>}
+    >
+      <div className="quick-view">
+        <div className="quick-head">
+          <span className="muted" dir="auto">{item.company || cat.name}</span>
+          <h3 dir="auto">{item.name || t('(no name)')}</h3>
+          <span className="quick-tags">
+            <Chip tone="info"><Icon name="lock" size={12} /> {tn('%n parts', { n: count })}</Chip>
+            {item.warranty ? <Chip>{tn('%n y', { n: item.warranty })}</Chip> : null}
+            {item.out && <Chip tone="bad">{t('Out of stock')}</Chip>}
+          </span>
+        </div>
+        <dl className="quick-prices">
+          <div><dt>{t('In build')}</dt><dd>{item.in != null ? money(item.in) : '—'}</dd></div>
+          <div><dt>{t('Alone')}</dt><dd>{item.alone != null ? money(item.alone) : '—'}</dd></div>
+          {webShown && <div><dt>{t('Price before')}</dt><dd>{item.online != null ? money(item.online) : '—'}</dd></div>}
+          {webShown && <div><dt>{t('Price after')}</dt><dd>{item.onlineSale != null ? money(item.onlineSale) : '—'}</dd></div>}
+        </dl>
+        {parts.length ? (
+          <ol className="quick-parts">
+            {parts.map((p, i) => (
+              <li key={i}>
+                <span className="quick-slot">{t(slotOf(p.slot).label)}</span>
+                <span className="quick-name" dir="auto">{p.qty > 1 && <b>{p.qty} × </b>}{p.name}</span>
+                {p.warranty ? <span className="quick-war">{tn('%n y', { n: p.warranty })}</span> : null}
+              </li>
+            ))}
+          </ol>
+        ) : <p className="hint">{t('No parts saved.')}</p>}
+        <p className="hint"><Icon name="lock" size={14} /> {item.kind === 'build' ? t('A PC build with a fixed price: it does not follow its parts’ prices.') : t('A bundle with a fixed price: it does not follow its products’ prices.')}</p>
+      </div>
+    </Sheet>
+  )
+}

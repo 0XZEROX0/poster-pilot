@@ -8,6 +8,7 @@ import { MarketLine, MarketPanel, MarketSheet, type PriceCellFn } from './PriceM
 import { CompetitorShopsSheet } from './CompetitorShops'
 import { CategoriesSheet } from './PriceCategories'
 import { BundleSheet } from './BundleSheet'
+import { QuickViewButton, QuickViewSheet } from './PriceQuickView'
 import { isCheaperElsewhere, mktOf } from '../data/priceMarket'
 import { Sheet } from './Sheet'
 import { Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
@@ -70,6 +71,10 @@ export function PricesView({ data }: { data: Data }) {
   // Builds and bundles with a fixed price ('Add builds and bundles', together with 'Edit prices').
   const canBuilds = canEdit && allowed('prices.builds')
   const [bundle, setBundle] = useState<{ cat?: string; item: PriceItem | null } | null>(null)
+  // Quick view of a build or bundle with all its parts, for everyone with 'Quick view of builds and bundles' (view-only roles too).
+  const canQuick = allowed('prices.quick')
+  const [quick, setQuick] = useState<{ cat: PriceCategory; item: PriceItem } | null>(null)
+  const quickFor = (c: PriceCategory, item: PriceItem) => (canQuick && item.kind ? () => setQuick({ cat: c, item }) : undefined)
   const openItem = (c: PriceCategory, item: PriceItem) => (item.kind && canBuilds ? setBundle({ cat: c.id, item }) : setOpen({ cat: c.id, item }))
   // Ticking products: to change or delete many at once ('prices.bulk'), or send them to Designer ('prices.designer').
   const canMany = canEdit && allowed('prices.bulk')
@@ -196,13 +201,13 @@ export function PricesView({ data }: { data: Data }) {
                 {showCost && <span role="columnheader" className="ptable-num ptable-cost">{t('Cost')}</span>}
               </div>
               {shown.map(({ cat: c, item }, i) => (
-                <ListRow key={`${c.id}/${item.id}`} cat={c} item={item} tick={tickOf(c, item)} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
+                <ListRow key={`${c.id}/${item.id}`} cat={c} item={item} tick={tickOf(c, item)} onQuick={quickFor(c, item)} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
               ))}
             </div>
           ) : (
             <div className="pgrid">
               {shown.map(({ cat: c, item }, i) => (
-                <PriceCard key={`${c.id}/${item.id}`} cat={c} item={item} tick={tickOf(c, item)} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
+                <PriceCard key={`${c.id}/${item.id}`} cat={c} item={item} tick={tickOf(c, item)} onQuick={quickFor(c, item)} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
               ))}
             </div>
           )}
@@ -216,6 +221,7 @@ export function PricesView({ data }: { data: Data }) {
         const item = c?.items.find((i) => i.id === mkt.id)
         return c && item ? <MarketSheet cat={c} item={item} cell={priceCell} onClose={() => setMkt(null)} /> : null
       })()}
+      {quick && <QuickViewSheet cat={quick.cat} item={quick.item} onClose={() => setQuick(null)} />}
       {bundle && <BundleSheet cats={cats} cat={bundle.cat} item={bundle.item} onClose={() => setBundle(null)} onSaved={(c) => { if (cat && cat !== c) setCat(c) }} />}
       {catsOpen && <CategoriesSheet cats={cats} onClose={() => setCatsOpen(false)} onAdded={setCat} />}
       {changes && <ChangesSheet cats={cats} withCost={canCost} onClose={() => setChanges(false)} />}
@@ -234,7 +240,7 @@ export function PricesView({ data }: { data: Data }) {
 }
 
 /** cost: the costs when they are on screen, else null. onMkt: opens the competitor prices (only for those who may see them). */
-type RowProps = { cat: PriceCategory; item: PriceItem; tick?: { on: boolean; onToggle: () => void }; canEdit: boolean; cost: CostMap | null; catHead: string; groupHead: string; onOpen?: () => void; onMkt?: () => void }
+type RowProps = { cat: PriceCategory; item: PriceItem; tick?: { on: boolean; onToggle: () => void }; canEdit: boolean; cost: CostMap | null; catHead: string; groupHead: string; onOpen?: () => void; onMkt?: () => void; onQuick?: () => void }
 
 /**
  * The name part of a row or card. Not a <button>, so the product name can be selected and copied.
@@ -302,7 +308,7 @@ function WebChip({ item }: { item: PriceItem }) {
 const saver = (cat: PriceCategory, item: PriceItem) => (field: 'in' | 'alone' | 'online' | 'onlineSale', value: number | null) => prices.save(cat.id, item.id, { [field]: value }, item).catch(fail)
 
 /** One line of the table: name and company, specs, then the two prices you can type into. */
-function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt }: RowProps) {
+function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt, onQuick }: RowProps) {
   const save = saver(cat, item)
   const red = Boolean(onMkt) && isCheaperElsewhere(item)
   return (
@@ -318,6 +324,7 @@ function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, o
             {item.warranty ? <span>{tn('%n y', { n: item.warranty })}</span> : null}
             {item.hidden && <Chip tone="warn">{t('Hidden')}</Chip>}
             <KindChip item={item} />
+            {onQuick && <QuickViewButton onOpen={onQuick} />}
             <WebChip item={item} />
           </span>
         </Opener>
@@ -339,7 +346,7 @@ function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, o
 }
 
 /** The same product as a card: tap the top to open it, type into either price at the bottom. */
-function PriceCard({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt }: RowProps) {
+function PriceCard({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt, onQuick }: RowProps) {
   const save = saver(cat, item)
   const red = Boolean(onMkt) && isCheaperElsewhere(item)
   return (
@@ -357,6 +364,7 @@ function PriceCard({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen,
             {item.warranty ? <Chip>{tn('%n y', { n: item.warranty })}</Chip> : null}
             {item.hidden && <Chip tone="warn">{t('Hidden')}</Chip>}
             <KindChip item={item} />
+            {onQuick && <QuickViewButton onOpen={onQuick} />}
             <WebChip item={item} />
           </span>
         </Opener>
