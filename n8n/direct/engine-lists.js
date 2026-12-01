@@ -14,10 +14,24 @@ const ORDER = Object.keys(TAB_OF);
 const cats = (($('Read price list').first().json.documents) || []).map(docOf).filter(d => d.id !== '_meta');
 cats.sort((a, b) => (ORDER.indexOf(a.id) + 1 || 99) - (ORDER.indexOf(b.id) + 1 || 99));
 const products = [];
+// A PC build or bundle (kind + parts) is priced here at what its parts cost alone today, so its offer's Price before
+// is that sum and its own fixed price is the Price after (as the app's Send to Designer fills them in).
+const num = v => (v === null || v === undefined || v === '' || !isFinite(Number(v))) ? null : Number(v);
+const itemsOf = c => (c && c.f.items && typeof c.f.items === 'object') ? c.f.items : {};
+const partsNow = parts => (Array.isArray(parts) ? parts : []).reduce((sum, p) => {
+  if (!p || typeof p !== 'object') return sum;
+  const cur = itemsOf(cats.find(c => c.id === clean(p.cat)))[clean(p.pid)];
+  const one = cur ? (num(cur.alone) ?? num(cur.in) ?? 0) : (num(p.alone) ?? num(p.in) ?? 0);
+  return sum + one * (Number(p.qty) || 1);
+}, 0);
 for (const c of cats) {
-  const items = Object.values((c.f.items && typeof c.f.items === 'object') ? c.f.items : {}).filter(it => it && clean(it.name));
+  const items = Object.values(itemsOf(c)).filter(it => it && clean(it.name));
   items.sort((a, b) => (Number(a.n) || 1e9) - (Number(b.n) || 1e9));
-  for (const it of items) products.push({ category: TAB_OF[c.id] || clean(c.f.tab) || clean(c.f.name) || c.id, name: clean(it.name), price: (it.alone === null || it.alone === undefined || it.alone === '') ? '' : Number(it.alone).toLocaleString('en-US'), company: clean(it.company) });
+  for (const it of items) {
+    const set = (it.kind === 'build' || it.kind === 'bundle') ? partsNow(it.parts) : 0;
+    const price = set > 0 ? set : num(it.alone);
+    products.push({ category: TAB_OF[c.id] || clean(c.f.tab) || clean(c.f.name) || c.id, name: clean(it.name), price: price === null ? '' : price.toLocaleString('en-US'), company: clean(it.company) });
+  }
 }
 const priced = products.filter(p => isNum(p.price)).length;
 const have = {};
