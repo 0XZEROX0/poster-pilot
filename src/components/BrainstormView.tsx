@@ -9,6 +9,7 @@ import { useDesktop } from './useDesktop'
 import { Poster } from './Poster'
 import { CategoryPick, categoryOn, dayLabel, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast, StylePick, styleOn, timeLabel } from './ui'
 import { useKept } from '../data/kept'
+import { inAlbum } from '../data/together'
 
 /** Approved and not out yet: what can be planned. */
 const plannable = (p: Post) => {
@@ -59,7 +60,8 @@ export function BrainstormView({ data, onOpen }: { data: Data; onOpen: (id: stri
   const byId = new Map(data.posts.map((p) => [p.id, p]))
   const dayOf = new Map<string, string>()
   for (const [d, ids] of Object.entries(plan)) for (const id of ids) dayOf.set(id, d)
-  const allTray = data.posts.filter(plannable)
+  // Designs that went into a "Post together" post are posted with it, not on their own.
+  const allTray = data.posts.filter((p) => plannable(p) && !inAlbum(p, data.posts))
   const tray = allTray
     .filter((p) => (!styleOn(allTray, style) || p.style === style) && (!categoryOn(allTray, category) || categoryOf(p) === category) && matchesSearch(p, query))
     .sort(byWhen)

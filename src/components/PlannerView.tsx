@@ -12,6 +12,8 @@ import { CardSize } from './CardSize'
 import { draftWasOpen, mayMakeCustom, NewCustomPostSheet } from './CustomPost'
 import { CategoryPick, categoryOn, Empty, FilterBar, Icon, SearchBox, StylePick, styleOn, dayLabel, showToast, timeLabel } from './ui'
 import { useKept } from '../data/kept'
+import { canGoTogether, inAlbum } from '../data/together'
+import { mayPostTogether, PostTogetherSheet } from './PostTogether'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 /** The steps of the day view, in minutes, from widest to finest. */
@@ -83,9 +85,12 @@ export function PlannerView({ data, onOpen }: { data: Data; onOpen: (id: string)
   const sheet = making && <NewCustomPostSheet data={data} day={making} onClose={() => setMaking(null)} />
   const newPost = (d: string) => (mayMakeCustom() ? <button className="btn btn-primary new-post-btn" onClick={() => setMaking(d)}><Icon name="plus" size={18} />{t('New post')}</button> : null)
 
+  const [together, setTogether] = useState<string[] | null>(null)
   const byDay = new Map<string, Post[]>()
   const waiting: Post[] = []
   for (const p of data.posts) {
+    // A design that went into a "Post together" post is posted with it, not on its own.
+    if (inAlbum(p, data.posts)) continue
     const stage = stageOf(p)
     if (stage !== 'posted' && !movable(p)) continue
     const when = whenOf(p)
@@ -103,13 +108,15 @@ export function PlannerView({ data, onOpen }: { data: Data; onOpen: (id: string)
   const post = (id: string) => data.posts.find((p) => p.id === id)
   const free = (id: string) => { const p = post(id); return p && !onFacebook(p) && p.feedback !== 'Cancel' ? p : null }
   const actions: BulkAction[] = [
+    // Several designs (for example one product in 4 colours) as one Facebook album and one Instagram carousel.
+    ...(mayPostTogether() ? [{ label: 'Post together', icon: 'image', tone: 'primary' as const, min: 2, group: (ids: string[]) => setTogether(ids) }] : []),
     // The engine takes the post off Facebook, empties its date and time and leaves it approved.
     ...(allowed('schedule') ? [{ label: 'Cancel schedule', run: (id: string) => { const p = post(id); return p && p.feedback === 'Done' && whenOf(p) ? backend.updatePost(id, { feedback: 'Cancel' }) : false } }] : []),
     ...(allowed('designs.approve') ? [{ label: 'Back to review', icon: 'redo', run: (id: string) => (free(id) ? backend.updatePost(id, { feedback: '' }) : false) }] : []),
     ...(allowed('delete') ? [{ label: 'Delete', icon: 'trash', tone: 'danger' as const, confirm: true, run: (id: string) => (free(id) ? backend.removePost(id) : false) }] : []),
   ]
 
-  if (day) return <>{<DayView day={day} setDay={setDay} posts={data.posts} onOpen={onOpen} newPost={newPost(day < today ? today : day)} />}{sheet}</>
+  if (day) return <>{<DayView day={day} setDay={setDay} data={data} onOpen={onOpen} newPost={newPost(day < today ? today : day)} />}{sheet}</>
 
   const first = `${month}-01`
   const lead = new Date(`${first}T12:00:00Z`).getUTCDay()
@@ -172,13 +179,37 @@ export function PlannerView({ data, onOpen }: { data: Data; onOpen: (id: string)
         </section>
       )}
       <BulkBar bulk={bulk} actions={actions} />
+      {together && <PostTogetherSheet data={data} ids={together} day={today} onClose={() => setTogether(null)} onDone={bulk.stop} />}
       {sheet}
     </div>
   )
 }
 
 /** One day as a timeline. Approved posts wait at the side and are dragged, or tapped, onto a time. */
-function DayView({ day, setDay, posts, onOpen, newPost }: { day: string; setDay: (d: string | null) => void; posts: Post[]; onOpen: (id: string) => void; newPost: React.ReactNode }) {
+function DayView({ day, setDay, data, onOpen, newPost }: { day: string; setDay: (d: string | null) => void; data: Data; onOpen: (id: string) => void; newPost: React.ReactNode }) {
+  // Designs that went into a "Post together" post are posted with it, not on their own.
+  const posts = data.posts.filter((p) => !inAlbum(p, data.posts))
+  // Ticked posts (in the order they were ticked), to post together at one time. Dropping one of them on a time,
+  // or "Post together", opens the window that makes them one post.
+  const [ticked, setTicked] = useState<string[]>([])
+  const [together, setTogether] = useState<{ ids: string[]; time?: string } | null>(null)
+  const canTick = mayPostTogether()
+  const tickedNow = ticked.filter((id) => posts.some((p) => p.id === id && movable(p)))
+  const tick = (id: string) => setTicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
+  const tickBox = (id: string) => canTick && posts.some((p) => p.id === id && canGoTogether(p)) && (
+    <button
+      type="button"
+      className={`tick${tickedNow.includes(id) ? ' on' : ''}`}
+      role="checkbox"
+      aria-checked={tickedNow.includes(id)}
+      aria-label={t('Tick to post together')}
+      title={t('Tick to post together')}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => { e.stopPropagation(); tick(id) }}
+    >
+      {tickedNow.includes(id) && <Icon name="check" size={14} />}
+    </button>
+  )
   const [zoom, setZoom] = useState(savedZoom)
   const [early, setEarly] = useState(false)
   const [picked, setPicked] = useState<string | null>(null)
@@ -216,6 +247,8 @@ function DayView({ day, setDay, posts, onOpen, newPost }: { day: string; setDay:
   function place(id: string, time: string) {
     setPicked(null)
     if (!open(time)) return showToast(t('That time has passed. Pick a later one.'))
+    // A ticked post brings the other ticked posts with it: they become one post at that time.
+    if (tickedNow.length >= 2 && tickedNow.includes(id)) return setTogether({ ids: tickedNow, time })
     const post = posts.find((p) => p.id === id)
     const when = post && whenOf(post)
     if (when?.date === day && when.time === time) return
@@ -329,10 +362,11 @@ function DayView({ day, setDay, posts, onOpen, newPost }: { day: string; setDay:
                     return (
                       <div
                         key={p.id}
-                        className={`tl-post${posted ? ' tl-done' : ''}${holding === p.id ? ' held' : ''}${problemOf(p) ? ' tl-bad' : ''}`}
+                        className={`tl-post${posted ? ' tl-done' : ''}${holding === p.id ? ' held' : ''}${problemOf(p) ? ' tl-bad' : ''}${tickedNow.includes(p.id) ? ' ticked' : ''}`}
                         {...(posted ? {} : cardProps(p))}
                         onClick={(e) => tap(e, p.id)}
                       >
+                        {!posted && tickBox(p.id)}
                         {!posted && <span className="grip" title={t('Move to another time')}><Icon name="grip" size={18} /></span>}
                         <span className={STORIES_ON && p.story ? 'story-ring' : undefined} title={STORIES_ON && p.story ? t('Also post as a story') : undefined}><Poster post={p} small /></span>
                         <span className="tl-text">
@@ -350,7 +384,7 @@ function DayView({ day, setDay, posts, onOpen, newPost }: { day: string; setDay:
 
         <aside className="tray">
           <div className="review-bar"><h2>{t('Approved posts')} <span className="group-count">{tray.length}</span></h2><CardSize /></div>
-          <p className="hint">{picked ? t('Now tap a time to place it.') : t('Tap a post to edit it. To plan it, drag it onto a time, or tap its handle and then a time.')}</p>
+          <p className="hint">{picked ? t('Now tap a time to place it.') : t('Tap a post to edit it. To plan it, drag it onto a time, or tap its handle and then a time.')}{canTick && !picked && <> {t('To post several together as one album, tick them and drag one onto a time.')}</>}</p>
           {allTray.length > 4 || query ? <SearchBox value={query} onChange={setQuery} /> : null}
           <FilterBar>
             <CategoryPick posts={allTray.filter((p) => (!active || p.style === active) && matchesSearch(p, query))} from={allTray} value={category} onChange={setCategory} />
@@ -361,8 +395,9 @@ function DayView({ day, setDay, posts, onOpen, newPost }: { day: string; setDay:
               {tray.map((p) => {
                 const when = whenOf(p)
                 return (
-                  <div key={p.id} className={`tray-card${holding === p.id ? ' held' : ''}`} {...cardProps(p)} onClick={(e) => tap(e, p.id)}>
+                  <div key={p.id} className={`tray-card${holding === p.id ? ' held' : ''}${tickedNow.includes(p.id) ? ' ticked' : ''}`} {...cardProps(p)} onClick={(e) => tap(e, p.id)}>
                     <Poster post={p} small />
+                    {tickBox(p.id)}
                     <span className="grip" title={t('Move to another time')}><Icon name="grip" size={18} /></span>
                     <span className="tray-title" dir="auto">{titleOf(p)}</span>
                     <span className={`tray-when${when ? '' : ' tray-none'}${problemOf(p) ? ' bad' : ''}`}>{when ? `${dayLabel(when.date)} · ${timeLabel(when.time)}` : t('No time yet')}</span>
@@ -375,6 +410,17 @@ function DayView({ day, setDay, posts, onOpen, newPost }: { day: string; setDay:
           )}
         </aside>
       </div>
+
+      {canTick && tickedNow.length > 0 && (
+        <div className="bulk-bar" role="toolbar" aria-label={t('Ticked posts')}>
+          <span className="bulk-count"><b>{tickedNow.length}</b> {t('ticked')}</span>
+          <span className="bulk-actions">
+            <button className="btn btn-small btn-primary" disabled={tickedNow.length < 2} onClick={() => setTogether({ ids: tickedNow })}><Icon name="image" size={16} />{t('Post together')}</button>
+          </span>
+          <button className="icon-btn" onClick={() => setTicked([])} aria-label={t('Cancel')}><Icon name="close" size={18} /></button>
+        </div>
+      )}
+      {together && <PostTogetherSheet data={data} ids={together.ids} day={day} time={together.time} onClose={() => setTogether(null)} onDone={() => setTicked([])} />}
 
       {dragged && drag && (
         <div className="ghost" style={{ left: drag.x, top: drag.y }}>

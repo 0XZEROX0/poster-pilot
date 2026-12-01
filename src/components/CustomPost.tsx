@@ -172,7 +172,7 @@ export function kindText(kind: PostKind, media?: PostMedia[]): string {
 const NOTICE_MIN = 20
 
 /** The first free quarter hour on `day` that Facebook still takes, from 17:00 (or from now, today). */
-function freeTimeOn(day: string, data: Data): string {
+export function freeTimeOn(day: string, data: Data): string {
   const now = cairoNow()
   if (day < now.date) return ''
   const taken = new Set(data.posts.map(whenOf).filter((w) => w?.date === day).map((w) => w!.time))

@@ -834,6 +834,18 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   await no('social media cannot make an offer', setDoc(doc(soc, 'posts/s2'), { ...mine, items: [{ name: 'X', category: 'PSU' }] }))
   await no('social media cannot approve a product poster', updateDoc(doc(soc, 'posts/new1'), { feedback: 'Done', 'appEdits.feedback': 'Done' }))
   await no('an offer maker cannot make a text post', setDoc(doc(pm, 'posts/s3'), { ...base, createdBy: 'u-pm', kind: 'text', places: 'fb' }))
+  // "Post together": a photo post made from 2 to 10 approved designs, with its own permission ('schedule.together').
+  await ok('owner posts two designs together', setDoc(doc(boss, 'posts/al1'), { ...base, kind: 'image', media, places: 'fb+ig', albumOf: ['k1', 's1'] }))
+  await ok('owner puts a design into it and empties its time', updateDoc(doc(boss, 'posts/k1'), { album: 'al1', postDate: '', postTime: '', 'appEdits.postDate': '', 'appEdits.postTime': '' }))
+  await no('a post together needs at least 2 designs', setDoc(doc(boss, 'posts/al2'), { ...base, kind: 'image', media, albumOf: ['k1'] }))
+  await no('a post together is a photo post', setDoc(doc(boss, 'posts/al3'), { ...base, kind: 'text', places: 'fb', albumOf: ['k1', 's1'] }))
+  await no('its list of designs never changes', updateDoc(doc(boss, 'posts/al1'), { albumOf: ['k1'] }))
+  await no('schedule alone cannot post together', setDoc(doc(soc, 'posts/al4'), { ...mine, kind: 'image', media, albumOf: ['k1', 's1'] }))
+  await no('schedule alone cannot put a design into a post together', updateDoc(doc(soc, 'posts/s1'), { album: 'al1' }))
+  await env.withSecurityRulesDisabled(async (c) => { const db = c.firestore(); await setDoc(doc(db, 'roles/social2'), { name: 'Social 2', perms: ['schedule', 'schedule.together'] }); await setDoc(doc(db, 'members/u-soc2'), m('u-soc2@x.com', 'social2')) })
+  const soc2 = P('u-soc2')
+  await ok('with Post designs together it can', setDoc(doc(soc2, 'posts/al5'), { ...base, createdBy: 'u-soc2', kind: 'image', media, albumOf: ['k1', 's1'] }))
+  await ok('and put a design into it', updateDoc(doc(soc2, 'posts/s1'), { album: 'al5', postDate: '', postTime: '', 'appEdits.postDate': '', 'appEdits.postTime': '' }))
 }
 // Security check 2026-11-18: only the fields the app is meant to write.
 {

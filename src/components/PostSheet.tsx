@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from 'react'
 import { buildCaption, cairoNow, formatPrice, itemName, listPriceOf, maxItems, nextFreeSlot, isBusy, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
 import { allowed, backend, isOwner, myId, myName, ownOffer } from '../data/store'
 import type { Data, ItemLayer, Post, PostItem, PostPlaces, Product } from '../data/types'
-import { t } from '../i18n'
+import { t, tn } from '../i18n'
 import { customProblem, MediaPicker, PlacesPicker } from './CustomPost'
 import { problemText } from './FixView'
 import { PostHistory } from './History'
@@ -351,6 +351,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
           )}
           {!posted && custom && (
             <>
+              {(post.albumOf?.length ?? 0) > 1 && <p className="hint">{tn('Made from %n designs posted together (an album on Facebook, a carousel on Instagram). Deleting this post brings them back to the Planner.', { n: post.albumOf!.length })}</p>}
               {custom !== 'text' && <MediaPicker kind={custom} toInstagram={placesOf(draft).includes('ig')} value={draft.media ?? []} disabled={!mayEdit} onChange={(media) => set({ media })} />}
               <PlacesPicker kind={custom} value={draft.places ?? 'fb+ig'} disabled={!mayEdit} onChange={(places: PostPlaces) => set({ places })} />
               {locked && <p className="hint">{t('A change here takes the post off the Facebook schedule and schedules it again with the change.')}</p>}

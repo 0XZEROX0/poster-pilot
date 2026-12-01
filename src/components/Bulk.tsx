@@ -57,7 +57,11 @@ export type BulkAction = {
   /** Asks once more before it runs. */
   confirm?: boolean
   /** Does it for one post. Return false for a post it does not apply to. */
-  run: (id: string) => Promise<unknown> | false
+  run?: (id: string) => Promise<unknown> | false
+  /** Instead of `run`: does one thing with all the selected posts together (for example "Post together"). */
+  group?: (ids: string[]) => void
+  /** The fewest selected posts it needs (default 1). */
+  min?: number
 }
 
 /** The bar with what can be done to the selected cards. */
@@ -67,10 +71,13 @@ export function BulkBar({ bulk, actions }: { bulk: Bulk; actions: BulkAction[] }
   if (!bulk.on) return null
   const n = bulk.picked.length
   async function go(a: BulkAction) {
+    if (a.group) return a.group(bulk.picked)
+    if (!a.run) return
     if (a.confirm && asking !== a.label) return setAsking(a.label)
     setAsking('')
     setBusy(true)
-    const jobs = bulk.picked.map((id) => a.run(id))
+    const run = a.run
+    const jobs = bulk.picked.map((id) => run(id))
     const skipped = jobs.filter((j) => j === false).length
     const done = await Promise.allSettled(jobs.filter((j) => j !== false) as Promise<unknown>[])
     const ok = done.filter((d) => d.status === 'fulfilled').length
@@ -85,7 +92,7 @@ export function BulkBar({ bulk, actions }: { bulk: Bulk; actions: BulkAction[] }
       <button className="link" onClick={() => bulk.setAll(n < bulk.total)}>{t(n < bulk.total ? 'Select all' : 'Select none')}</button>
       <span className="bulk-actions">
         {actions.map((a) => (
-          <button key={a.label} disabled={!n || busy} className={`btn btn-small${asking === a.label || a.tone === 'danger' ? ' btn-danger' : a.tone === 'primary' ? ' btn-primary' : ''}`} onClick={() => go(a)}>
+          <button key={a.label} disabled={n < (a.min ?? 1) || busy} className={`btn btn-small${asking === a.label || a.tone === 'danger' ? ' btn-danger' : a.tone === 'primary' ? ' btn-primary' : ''}`} onClick={() => go(a)}>
             {a.icon && <Icon name={a.icon} size={16} />}{asking === a.label ? `${t('Yes')}, ${t(a.label).toLowerCase()} ${n}` : t(a.label)}
           </button>
         ))}
