@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -333,6 +333,7 @@ service cloud.firestore {
           || (d.app == 'hr' && d.act == 'hr.leave_rules' && can('hr.leave'))
           // 'hr.auto_penalties' (the morning's automatic penalties) is written only by the workflow's service account.
           || (d.app == 'hr' && d.act == 'hr.penalty_rules' && canAny(['hr.rules', 'hr.auto']))
+          || (d.app == 'hr' && d.act in ['hr.kpi', 'hr.kpi_setup'] && canAny(['hr', 'hr.kpis']))
           || (d.app == 'hr' && d.act in ['hr.settings', 'hr.shifts', 'hr.fixed', 'hr.penalty', 'hr.penalty_removed', 'hr.file', 'hr.note', 'hr.leave_ok', 'hr.leave_no', 'hr.review'] && can('hr')));
     }
     match /activity/{id} {
@@ -701,7 +702,14 @@ service cloud.firestore {
         && d.get('outFrom', '').matches('([0-9]{2}:[0-9]{2})?') && d.get('outTo', '').matches('([0-9]{2}:[0-9]{2})?');
     }
     match /hr/{id} {
-      allow read: if canClock() || canAny(['hr', 'hr.fix', 'hr.device', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report']);
+      // hr/kpis holds everyone's targets: only 'KPIs and targets' and Manage HR read it.
+      allow read: if (id != 'kpis' && (canClock() || canAny(['hr', 'hr.fix', 'hr.device', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report'])))
+        || (id == 'kpis' && canAny(['hr', 'hr.kpis']));
+      // hr/kpis: the measures (Sales...) and each person's usual monthly targets.
+      allow create, update: if id == 'kpis' && canAny(['hr', 'hr.kpis'])
+        && request.resource.data.keys().hasOnly(['measures', 'people'])
+        && kpiMeasuresOk(request.resource.data.measures)
+        && request.resource.data.people is map && request.resource.data.people.size() <= 300;
       // hr/penalties: the penalty rules (violations, what each costs the 1st to 4th time, how long repeats count, the
       // monthly cap). Everyone who clocks in reads it; only 'Penalty rules' changes it.
       // 'Automatic penalties' changes the auto part and the rules; 'Penalty rules' changes everything but the auto part. hr/autopen (the last day
@@ -737,6 +745,25 @@ service cloud.firestore {
         // Ready-made shifts (name, hours, days off) HR gives to several people at once.
         || (id == 'templates' && request.resource.data.keys().hasOnly(['list']) && request.resource.data.list is list && request.resource.data.list.size() <= 20));
       allow delete: if false;
+    }
+    function kpiMeasuresOk(m) {
+      return m is list && m.size() <= 10;
+    }
+    // KPIs: kpi/{uid}_{YYYY-MM} { uid, month, measures, rows: { [measureId]: { target, actual? } }, note, at, byName }.
+    // 'KPIs and targets' (and Manage HR) types targets and the real numbers; 'See my KPIs' reads one's own month.
+    match /kpi/{id} {
+      allow read: if canAny(['hr', 'hr.kpis']) || (can('hr.mykpi') && id.matches(request.auth.uid + '_[0-9]{4}-[0-9]{2}'));
+      allow create, update: if canAny(['hr', 'hr.kpis'])
+        && request.resource.data.keys().hasOnly(['uid', 'month', 'measures', 'rows', 'note', 'at', 'byName'])
+        && request.resource.data.uid is string && request.resource.data.month is string
+        && request.resource.data.month.matches('[0-9]{4}-[0-9]{2}')
+        && id == request.resource.data.uid + '_' + request.resource.data.month
+        && kpiMeasuresOk(request.resource.data.measures)
+        && request.resource.data.rows is map && request.resource.data.rows.size() <= 10
+        && request.resource.data.note is string && request.resource.data.note.size() <= 500
+        && request.resource.data.at is number
+        && request.resource.data.byName is string && request.resource.data.byName.size() <= 200;
+      allow delete: if canAny(['hr', 'hr.kpis']);
     }
     // Attendance: attendance/{uid}_{YYYY-MM}, one document per person per month { uid, month, last, days: { DD: day }, pens }.
     // A person clocks in and out for themselves only: the time must be the server's time, and the place must
