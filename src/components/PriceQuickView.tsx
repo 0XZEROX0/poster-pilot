@@ -1,6 +1,6 @@
 import type { KeyboardEvent, MouseEvent } from 'react'
 import { slotOf } from '../data/builder'
-import { partsOut, quickText } from '../data/bundles'
+import { bundleBefore, partsOut, quickText } from '../data/bundles'
 import { money, type PriceCategory, type PriceItem } from '../data/prices'
 import { allowed } from '../data/store'
 import { t, tn } from '../i18n'
@@ -34,11 +34,13 @@ export function SendBundleButton({ onSend }: { onSend: () => void }) {
 /** The large window: name, prices and every part with its quantity and warranty. */
 export function QuickViewSheet({ cat, item, cats, onSend, onClose }: { cat: PriceCategory; item: PriceItem; cats: PriceCategory[]; onSend?: () => void; onClose: () => void }) {
   const out = partsOut(item.parts, cats)
+  const before = bundleBefore(item, cats)
+  const after = item.alone ?? item.in
   const web = allowed('prices.web')
   const webShown = web && (item.online != null || item.onlineSale != null)
   const parts = item.parts ?? []
   const count = parts.reduce((a, p) => a + p.qty, 0)
-  const copy = () => navigator.clipboard.writeText(quickText(item, web, (n) => `${t('Price')}: ${money(n)}`)).then(() => showToast(t('Copied. Paste it in WhatsApp or anywhere.')), () => showToast(t('Could not copy. Select the text and copy it by hand.')))
+  const copy = () => navigator.clipboard.writeText(quickText(item, web, (n) => `${before > n ? `${t('Before')}: ${money(before)}\n` : ''}${t('After')}: ${money(n)}`)).then(() => showToast(t('Copied. Paste it in WhatsApp or anywhere.')), () => showToast(t('Could not copy. Select the text and copy it by hand.')))
   return (
     <Sheet
       title={item.kind === 'build' ? t('PC build') : t('Bundle')}
@@ -62,7 +64,8 @@ export function QuickViewSheet({ cat, item, cats, onSend, onClose }: { cat: Pric
           </span>
         </div>
         <dl className="quick-prices">
-          <div><dt>{t('Price')}</dt><dd>{(item.alone ?? item.in) != null ? money((item.alone ?? item.in)!) : '—'}</dd></div>
+          <div><dt>{t('Before')}</dt><dd><s>{before > 0 ? money(before) : '—'}</s></dd></div>
+          <div className="quick-after"><dt>{t('After')}</dt><dd>{after != null ? money(after) : '—'}{after != null && before > after && <small> · {tn('Save %s', { s: money(before - after) })}</small>}</dd></div>
           {webShown && <div><dt>{t('Price before')}</dt><dd>{item.online != null ? money(item.online) : '—'}</dd></div>}
           {webShown && <div><dt>{t('Price after')}</dt><dd>{item.onlineSale != null ? money(item.onlineSale) : '—'}</dd></div>}
         </dl>
