@@ -6,7 +6,7 @@ import { askProblem, balanceOf, daysOf, earliestFor, leaveRules, leaveYear, noti
 import { leaveDates, overallOf, prevQuarter, quarterMonths, quarterOf, staff, tenure, CRITERIA, NOTE_KINDS, type Criterion, type Leave, type LeaveKind, type NoteKind, type Review, type Staff } from '../data/staff'
 import { locale, t, tn } from '../i18n'
 import { Sheet } from './Sheet'
-import { Avatar, Empty, showToast } from './ui'
+import { Avatar, Empty, Icon, showToast } from './ui'
 
 // HR records: leave requests (everyone who clocks in) and employee files (HR only).
 
@@ -37,6 +37,47 @@ export function useLeaves(manager: boolean, mineToo: boolean, yearStart: string 
 }
 
 // ---------- Leave ----------
+
+/**
+ * 'My days off' on My attendance: what is left of each kind, the person's requests and how each went, and
+ * 'Ask for a day off' in a pop-up (the balance and the form), without leaving the page.
+ */
+export function MyDaysOff({ mine, rules, person }: { mine: Leave[] | null; rules: LeaveRules; person?: Person }) {
+  const [asking, setAsking] = useState(false)
+  const [all, setAll] = useState(false)
+  const bal = mine ? balanceOf(mine, myUid(), rules, cairoNow().date) : null
+  const list = [...(mine ?? [])].sort((a, b) => b.at - a.at)
+  const count = (st: Leave['state']) => list.filter((l) => l.state === st).length
+  const shown = all ? list : list.slice(0, 4)
+  return (
+    <section className="hr-card hr-mydays">
+      <div className="hr-bar"><h3>{t('My days off')}</h3><button className="btn btn-small btn-primary" disabled={!bal} onClick={() => setAsking(true)}><Icon name="plus" size={16} />{t('Ask for a day off')}</button></div>
+      {!bal ? <p className="muted">{t('Loading…')}</p> : <Balances bal={bal} compact />}
+      <div className="hr-mydays-head">
+        <h4>{t('My requests')}</h4>
+        {list.length > 0 && <span className="hr-mydays-count">
+          {count('pending') > 0 && <span className="chip chip-warn">{tn('%n waiting', { n: count('pending') })}</span>}
+          {count('ok') > 0 && <span className="chip chip-good">{tn('%n accepted', { n: count('ok') })}</span>}
+          {count('no') > 0 && <span className="chip chip-bad">{tn('%n declined', { n: count('no') })}</span>}
+        </span>}
+      </div>
+      {!mine ? <p className="muted small">{t('Loading…')}</p> : !list.length ? <p className="muted small hr-mydays-empty">{t('No requests yet. Ask for a day off and HR answers here.')}</p> : (
+        <div className="hr-mydays-list">
+          {shown.map((l) => <MyLeave key={l.id} l={l} />)}
+          {list.length > shown.length && <button className="btn btn-small btn-ghost" onClick={() => setAll(true)}>{tn('Show all %n', { n: list.length })}</button>}
+        </div>
+      )}
+      {asking && bal && (
+        <Sheet title={t('Ask for a day off')} onClose={() => setAsking(false)}>
+          <div className="hr-ask-sheet">
+            <Balances bal={bal} compact />
+            <AskLeave rules={rules} bal={bal} person={person} bare onSent={() => setAsking(false)} />
+          </div>
+        </Sheet>
+      )}
+    </section>
+  )
+}
 
 /** The three balances: what is left of each, out of the year's days. Casual comes out of annual too. */
 export function Balances({ bal, compact }: { bal: Balance; compact?: boolean }) {
@@ -85,7 +126,7 @@ export function LeaveBoard({ manager, canAsk, canRules, all, mine, shifts, rules
       )}
       {canAsk && (
         <section className="hr-off-box">
-          <h3>{t('My leave balance')}</h3>
+          <h3>{t('My days off')}</h3>
           {!myBal ? <p className="muted">{t('Loading…')}</p> : <Balances bal={myBal} />}
         </section>
       )}
@@ -118,7 +159,7 @@ const PROBLEM: Record<AskProblem, string> = {
   over: 'Not enough days left for this kind of leave (waiting requests count too).',
 }
 
-function AskLeave({ rules, bal, person }: { rules: LeaveRules; bal: Balance; person?: Person }) {
+function AskLeave({ rules, bal, person, bare, onSent }: { rules: LeaveRules; bal: Balance; person?: Person; bare?: boolean; onSent?: () => void }) {
   const today = cairoNow().date
   const [f, setF] = useState({ from: earliestFor(rules, 'casual', today), to: '', kind: 'casual' as LeaveKind, why: '' })
   const [busy, setBusy] = useState(false)
@@ -138,12 +179,13 @@ function AskLeave({ rules, bal, person }: { rules: LeaveRules; bal: Balance; per
       await staff.askLeave({ from: f.from, to, kind: f.kind, why: f.why, days })
       setF({ ...f, to: '', why: '' })
       showToast(t('Sent to HR.'))
+      onSent?.()
     } catch (e) { refused(e) }
     setBusy(false)
   }
   return (
-    <section className="hr-off-box">
-      <h3>{t('Ask for days off')}</h3>
+    <section className={bare ? 'hr-ask' : 'hr-off-box'}>
+      {!bare && <h3>{t('Ask for days off')}</h3>}
       <div className="form">
         <div className="hr-one">
           <label><span>{t('Kind')}</span><select value={f.kind} onChange={(e) => setKind(e.target.value as LeaveKind)}>{ASK_KINDS.map((k) => <option key={k} value={k}>{t(KIND_LABEL[k])}</option>)}</select></label>

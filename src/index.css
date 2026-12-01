@@ -2140,3 +2140,21 @@ button.pr-row:hover { background: var(--surface-2); }
 .hr-bal-good { box-shadow: inset 0 -3px 0 var(--good); }
 .hr-bal-warn { box-shadow: inset 0 -3px 0 var(--warn); }
 .hr-bal-bad { box-shadow: inset 0 -3px 0 var(--bad); }
+
+/* HR: My days off beside the clock card (same height), requests under the balances, ask in a pop-up */
+@media (min-width: 900px) { .hr-me-top { align-items: stretch; } }
+.hr-mydays { min-width: 0; }
+.hr-mydays-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--border); }
+.hr-mydays-head h4 { margin: 0; font-size: 0.9rem; }
+.hr-mydays-count { display: flex; gap: 4px; flex-wrap: wrap; }
+.hr-mydays-list { display: flex; flex-direction: column; min-height: 0; }
+.hr-mydays-list .hr-leave { padding: 10px 2px; }
+.hr-mydays-list .hr-leave + .hr-leave { border-top: 1px solid var(--border); }
+.hr-mydays-list > .btn { align-self: center; margin-top: 4px; }
+.hr-mydays-empty { margin: 0; padding: 18px 8px; text-align: center; border: 1px dashed var(--border); border-radius: 12px; }
+@media (min-width: 900px) {
+  .hr-mydays { height: 100%; }
+  .hr-mydays-list { flex: 1; overflow-y: auto; max-height: 340px; }
+}
+.hr-ask-sheet { display: flex; flex-direction: column; gap: 14px; }
+.hr-ask .form { display: flex; flex-direction: column; gap: 12px; }

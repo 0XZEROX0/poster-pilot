@@ -1997,4 +1997,10 @@ export const ar: Record<string, string> = {
   "late, early, absent": "تأخير، انصراف مبكر، غياب",
   "of %s in shifts": "من %s في الورديات",
   "Open HR, Penalty rules and change the shop's penalty list: each violation, what it costs the 1st, 2nd, 3rd and 4th time, how long repeats count, and the most a month's penalties can take. Everyone who clocks in can read the list.": "فتح الموارد البشرية، لائحة الجزاءات وتعديل لائحة المحل: كل مخالفة، وجزاؤها في المرة الأولى والثانية والثالثة والرابعة، ومدة حساب التكرار، وأقصى ما تخصمه الجزاءات في الشهر. كل من يسجل الحضور يستطيع قراءة اللائحة.",
+  "My days off": "إجازاتي",
+  "Ask for a day off": "طلب إجازة",
+  "%n accepted": "%n مقبول",
+  "%n declined": "%n مرفوض",
+  "No requests yet. Ask for a day off and HR answers here.": "لا توجد طلبات بعد. اطلب إجازة وسيرد عليك قسم الموارد البشرية هنا.",
+  "Show all %n": "عرض الكل (%n)",
 }

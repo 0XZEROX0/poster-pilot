@@ -11,8 +11,9 @@ import {
 import { locale, t, tn } from '../i18n'
 import { Sheet } from './Sheet'
 import { useDesktop } from './useDesktop'
-import { Balances, LeaveBoard, StaffFiles, useLeaves } from './HrRecords'
-import { balanceOf, leaveRules, DEFAULT_RULES, type LeaveRules } from '../data/leave'
+import { LeaveBoard, MyDaysOff, StaffFiles, useLeaves } from './HrRecords'
+import type { Leave } from '../data/staff'
+import { leaveRules, DEFAULT_RULES, type LeaveRules } from '../data/leave'
 import { LeaveWhy, locate, locateError, punchNow, type PunchResult } from './HrClock'
 import { Avatar, Empty, Icon, showToast } from './ui'
 import { printSheet } from './hrPrint'
@@ -46,7 +47,7 @@ export function HrView() {
   const canRules = allowed('hr.leave')
   // 'Penalty rules': changes the shop's penalty list. Everyone who clocks in reads it.
   const canPenRules = allowed('hr.rules')
-  const sections: Section[] = [...(clocks ? ['me' as const] : []), ...(manager ? ['today', 'leave', 'shifts', 'report', 'files'] as const : [...(canFix ? ['today', 'report'] as const : []), ...(clocks || canRules ? ['leave' as const] : [])]), ...(clocks || canPenRules ? ['rules' as const] : []), ...(manager ? ['setup' as const] : []), ...(canDevice ? ['device' as const] : [])]
+  const sections: Section[] = [...(clocks ? ['me' as const] : []), ...(manager ? ['today', 'leave', 'shifts', 'report', 'files'] as const : [...(canFix ? ['today', 'report'] as const : []), ...(canRules ? ['leave' as const] : [])]), ...(clocks || canPenRules ? ['rules' as const] : []), ...(manager ? ['setup' as const] : []), ...(canDevice ? ['device' as const] : [])]
   const [section, setSection] = useKept<Section>('hr.section', canFix ? 'today' : clocks ? 'me' : canRules ? 'leave' : 'device', (v) => sections.includes(v as Section))
   const [settings, setSettings] = useState<HrSettings | null>(null)
   const [rules, setRules] = useState<LeaveRules | null>(null)
@@ -90,7 +91,7 @@ export function HrView() {
       {sections.length > 1 && <HrNav sections={sections} section={section} onPick={setSection} badges={{ today: pending, leave: waitingLeaves }} />}
       <div className="hr-main">
       {(error || leaves.error) && <p className="banner banner-bad hr-banner" dir="ltr">{/permission/i.test(error || leaves.error) ? t('Your role does not allow this. Make sure the latest rules are published in Firebase.') : error || leaves.error}</p>}
-      {section === 'me' && <MyAttendance settings={settings} person={shifts[myUid()]} mine={mine} leave={leaves.mine ? balanceOf(leaves.mine, myUid(), rules, cairoNow().date) : null} onLeave={() => setSection('leave')} />}
+      {section === 'me' && <MyAttendance settings={settings} person={shifts[myUid()]} mine={mine} leaves={leaves.mine} rules={rules} />}
       {section === 'today' && <TodayBoard settings={settings} shifts={shifts} months={all} people={people} manager={manager} />}
       {section === 'shifts' && <ShiftsBoard shifts={shifts} people={people} onSaved={(changed) => setShifts({ ...shifts, ...changed })} />}
       {section === 'report' && <Report settings={settings} shifts={shifts} months={all} month={month} setMonth={setMonth} people={people} manager={manager} penRules={penRules} />}
@@ -155,7 +156,7 @@ function HrNav({ sections, section, onPick, badges }: { sections: Section[]; sec
   )
 }
 
-function MyAttendance({ settings, person, mine, leave, onLeave }: { settings: HrSettings; person?: Person; mine?: Month; leave: ReturnType<typeof balanceOf> | null; onLeave: () => void }) {
+function MyAttendance({ settings, person, mine, leaves, rules }: { settings: HrSettings; person?: Person; mine?: Month; leaves: Leave[] | null; rules: LeaveRules }) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 20_000); return () => clearInterval(id) }, [])
   const today = cairoNow(new Date(now)).date
@@ -216,16 +217,9 @@ function MyAttendance({ settings, person, mine, leave, onLeave }: { settings: Hr
             )}
           </div>
         </section>
-        <div className="hr-me-side">
-          {leave && (
-            <section className="hr-card">
-              <div className="hr-bar"><h3>{t('My leave balance')}</h3><button className="btn btn-small" onClick={onLeave}>{t('Ask for days off')}</button></div>
-              <Balances bal={leave} compact />
-            </section>
-          )}
-          <Penalties list={mine?.pens ?? []} mine />
-        </div>
+        <MyDaysOff mine={leaves} rules={rules} person={person} />
       </div>
+      <Penalties list={mine?.pens ?? []} mine />
       <h3 className="hr-h">{tn('This month · %m', { m: monthLabel(monthOf(today)) })}</h3>
       <TotalsTiles totals={month.totals} />
       <MonthDays days={month.days} />
