@@ -2167,4 +2167,10 @@ export const ar: Record<string, string> = {
   "Add a level": "إضافة مستوى",
   "Example: with a full commission of 10,000 EGP, reaching %p% pays %a.": "مثال: بعمولة كاملة 10,000 جنيه، تحقيق %p% يعطي %a.",
   "Perfect attendance": "الانضباط",
+  "Quick view": "عرض سريع",
+  "Copy list": "نسخ القائمة",
+  "No parts saved.": "لا توجد قطع محفوظة.",
+  "Could not copy. Select the text and copy it by hand.": "تعذر النسخ. حدد النص وانسخه يدويًا.",
+  "Quick view of builds and bundles": "عرض سريع للتجميعات والباقات",
+  "See a Quick view button on PC builds and bundles in Prices that opens a large window with all their parts and prices, and copy the list. It changes nothing, so it also works for people who can only look at prices.": "زر عرض سريع على تجميعات PC والباقات في الأسعار يفتح نافذة كبيرة بكل القطع والأسعار، مع نسخ القائمة. لا يغيّر أي شيء، لذلك يعمل أيضًا لمن يرى الأسعار فقط.",
 }
