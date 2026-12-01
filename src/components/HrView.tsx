@@ -21,9 +21,10 @@ import { GivePenalty, PenaltyRulesBoard, penText, timeText, type GivePen } from 
 import { penaltyRules, DEFAULT_PENALTY_RULES, type PenaltyRules } from '../data/penalties'
 import { MonthEndReport } from './HrMonthEnd'
 import { KpiBoard, MyKpis } from './HrKpis'
+import { BonusBoard, MyBonuses } from './HrBonus'
 
-type Section = 'me' | 'leave' | 'today' | 'shifts' | 'report' | 'kpis' | 'files' | 'rules' | 'setup' | 'device'
-const SECTION_LABEL: Record<Section, string> = { me: 'My attendance', leave: 'Days off', today: 'Today', shifts: 'Shifts', report: 'Report', kpis: 'KPIs and targets', files: 'Employee files', rules: 'Penalty rules', setup: 'Shop location', device: 'Attendance device' }
+type Section = 'me' | 'leave' | 'today' | 'shifts' | 'report' | 'kpis' | 'bonus' | 'files' | 'rules' | 'setup' | 'device'
+const SECTION_LABEL: Record<Section, string> = { me: 'My attendance', leave: 'Days off', today: 'Today', shifts: 'Shifts', report: 'Report', kpis: 'KPIs and targets', bonus: 'Bonuses', files: 'Employee files', rules: 'Penalty rules', setup: 'Shop location', device: 'Attendance device' }
 
 const STATE_LABEL: Record<DayState, string> = { off: 'Day off', upcoming: 'Shift later', notIn: 'Not in yet', absent: 'Absent', working: 'Working', noOut: 'No clock-out', done: 'Done', extra: 'Extra day' }
 const STATE_TONE: Record<DayState, string> = { off: '', upcoming: '', notIn: 'chip-warn', absent: 'chip-bad', working: 'chip-info', noOut: 'chip-warn', done: 'chip-good', extra: 'chip-info' }
@@ -55,7 +56,9 @@ export function HrView() {
   const canMonthEnd = manager || allowed('hr.report')
   // 'KPIs and targets': measures, monthly targets and the real numbers typed at month end.
   const canKpis = manager || allowed('hr.kpis')
-  const sections: Section[] = [...(clocks ? ['me' as const] : []), ...(manager ? ['today', 'leave', 'shifts', 'report', 'files'] as const : [...(canFix ? ['today', 'report'] as const : canMonthEnd ? ['report' as const] : []), ...(canRules ? ['leave' as const] : [])]), ...(canKpis ? ['kpis' as const] : []), ...(clocks || canPenRules || canAuto ? ['rules' as const] : []), ...(manager ? ['setup' as const] : []), ...(canDevice ? ['device' as const] : [])]
+  // 'Bonuses': the perfect-attendance bonus and one-time bonuses with a reason.
+  const canBonus = manager || allowed('hr.bonus')
+  const sections: Section[] = [...(clocks ? ['me' as const] : []), ...(manager ? ['today', 'leave', 'shifts', 'report', 'files'] as const : [...(canFix ? ['today', 'report'] as const : canMonthEnd ? ['report' as const] : []), ...(canRules ? ['leave' as const] : [])]), ...(canKpis ? ['kpis' as const] : []), ...(canBonus ? ['bonus' as const] : []), ...(clocks || canPenRules || canAuto ? ['rules' as const] : []), ...(manager ? ['setup' as const] : []), ...(canDevice ? ['device' as const] : [])]
   const [section, setSection] = useKept<Section>('hr.section', canFix ? 'today' : clocks ? 'me' : canMonthEnd ? 'report' : canRules ? 'leave' : 'device', (v) => sections.includes(v as Section))
   const [settings, setSettings] = useState<HrSettings | null>(null)
   const [rules, setRules] = useState<LeaveRules | null>(null)
@@ -103,6 +106,7 @@ export function HrView() {
       {section === 'today' && <TodayBoard settings={settings} shifts={shifts} months={all} people={people} manager={manager} />}
       {section === 'shifts' && <ShiftsBoard shifts={shifts} people={people} onSaved={(changed) => setShifts({ ...shifts, ...changed })} />}
       {section === 'report' && <Report settings={settings} shifts={shifts} months={all} month={month} setMonth={setMonth} people={people} manager={manager} canFix={canFix} canMonthEnd={canMonthEnd} penRules={penRules} />}
+      {section === 'bonus' && <BonusBoard shifts={shifts} people={peopleOf(shifts, null, people)} grace={settings.grace} />}
       {section === 'kpis' && <KpiBoard people={peopleOf(shifts, null, people)} />}
       {section === 'leave' && <LeaveBoard manager={manager} canAsk={clocks} canRules={canRules} all={leaves.all} mine={leaves.mine} shifts={shifts} rules={rules} onRules={setRules} people={peopleOf(shifts, null, people)} onShiftsSaved={(changed) => setShifts({ ...shifts, ...changed })} />}
       {section === 'files' && <StaffFiles people={peopleOf(shifts, null, people)} all={leaves.all} shifts={shifts} grace={settings.grace} rules={rules} />}
@@ -116,10 +120,10 @@ export function HrView() {
 
 const NAV_GROUPS: { title: string; list: Section[] }[] = [
   { title: 'Me', list: ['me'] },
-  { title: 'Team', list: ['today', 'leave', 'shifts', 'report', 'kpis', 'files'] },
+  { title: 'Team', list: ['today', 'leave', 'shifts', 'report', 'kpis', 'bonus', 'files'] },
   { title: 'Rules and setup', list: ['rules', 'setup', 'device'] },
 ]
-const SECTION_ICON: Record<Section, string> = { me: 'clock', today: 'users', leave: 'calendar', shifts: 'rows', report: 'database', kpis: 'pulse', files: 'user', rules: 'shield', setup: 'globe', device: 'server' }
+const SECTION_ICON: Record<Section, string> = { me: 'clock', today: 'users', leave: 'calendar', shifts: 'rows', report: 'database', kpis: 'pulse', bonus: 'heart', files: 'user', rules: 'shield', setup: 'globe', device: 'server' }
 
 /**
  * HR's pages. Three or fewer: one row of buttons. More (HR managers): a menu down the side on a wide screen,
@@ -227,6 +231,7 @@ function MyAttendance({ settings, person, mine, leaves, rules }: { settings: HrS
           </div>
         </section>
         <MyDaysOff mine={leaves} rules={rules} person={person} />
+        <MyBonuses person={person} mine={mine} grace={settings.grace} />
         {allowed('hr.mykpi') && <MyKpis />}
       </div>
       <Penalties list={mine?.pens ?? []} replies={mine?.replies} mine onReply={mine ? async (p, text) => {

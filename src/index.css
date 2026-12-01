@@ -1692,6 +1692,21 @@ button.hr-person:hover { background: var(--surface-2); }
 .hr-week tbody tr, .hr-report tbody tr { cursor: pointer; }
 .me-report { display: flex; flex-direction: column; gap: 12px; }
 .kpi-board { display: flex; flex-direction: column; gap: 12px; }
+.kpi-commission { grid-column: 1 / -1; font-size: 0.85rem; color: var(--text-2); }
+.kpi-bands { display: flex; flex-direction: column; gap: 10px; }
+.kpi-bands p { margin: 0; }
+.kpi-band { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.875rem; }
+.kpi-band input { width: 72px; }
+.kpi-edit label.check { flex-direction: row; align-items: center; gap: 10px; color: var(--text); font-size: 0.9rem; }
+.kpi-edit label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
+.bonus-board { display: flex; flex-direction: column; gap: 12px; }
+.bonus-board .hr-card p { margin: 0; }
+.bonus-list { display: flex; flex-direction: column; gap: 10px; }
+.bonus-person { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
+.bonus-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bonus-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.875rem; color: var(--text-2); }
+.bonus-line .icon-btn { width: 32px; height: 32px; margin-inline-start: auto; }
+.bonus-line .link-btn { font-size: 0.8rem; color: var(--accent); font-weight: 600; text-decoration: underline; }
 .kpi-board > .muted.small { margin: 0; }
 .kpi-bar { display: block; width: 100%; min-width: 64px; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
 .kpi-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
