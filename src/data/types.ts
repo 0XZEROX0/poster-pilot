@@ -2,6 +2,12 @@
 export type StoryWhere = '' | 'fb' | 'ig' | 'fb+ig'
 
 /** One product on a poster. A post holds 1 to 3 of them (the sheet's Item 1 to 3 columns), or up to 4 versions of one product. */
+/** A part of a PC build on a poster: the Builder slot ('case', 'mb', 'gpu'...), the price list name and how many. */
+export type PostBuildPart = { slot: string; name: string; qty: number }
+/** Which part stands in the middle of a PC build poster. '' = the poster decides (the case, else the motherboard, else the graphics card). */
+export type BuildHero = '' | 'case' | 'mb' | 'gpu'
+export type PostBuild = { parts: PostBuildPart[]; hero: BuildHero }
+
 export type PostItem = {
   category: string
   name: string
@@ -68,6 +74,11 @@ export type Post = {
   variants?: boolean
   /** With variants: the product name shown once on the poster and in the caption. */
   title?: string
+  /**
+   * A PC build sent from Prices (perm 'prices.builds.send'): its parts, so the poster shows every part around one
+   * hero part (case, motherboard or graphics card) with the spec list in a text block. The only item is the build itself.
+   */
+  build?: PostBuild
   company: string
   priceBefore: string
   priceAfter: string
@@ -223,7 +234,7 @@ export type Data = {
   results: Results | null
 }
 
-export type NewPost = Pick<Post, 'items' | 'variants' | 'title' | 'company' | 'priceBefore' | 'priceAfter' | 'style' | 'details' | 'captionStyle' | 'postDate' | 'postTime' | 'story' | 'kind' | 'media' | 'places'> & Partial<Pick<Post, 'caption' | 'albumOf'>>
+export type NewPost = Pick<Post, 'items' | 'variants' | 'title' | 'company' | 'priceBefore' | 'priceAfter' | 'style' | 'details' | 'captionStyle' | 'postDate' | 'postTime' | 'story' | 'kind' | 'media' | 'places'> & Partial<Pick<Post, 'caption' | 'albumOf' | 'build'>>
 
 export const emptyData: Data = { loaded: false, posts: [], products: [], styles: [], templates: [], health: null, results: null }
 

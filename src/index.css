@@ -2302,3 +2302,10 @@ button.pr-row:hover { background: var(--surface-2); }
 .pcard-before s { font-size: 1.05rem; margin-top: 4px; }
 .quick-after dd { color: var(--accent); }
 .quick-after small { font-size: 0.8rem; color: var(--good); font-weight: 700; }
+
+/* Send to Designer for a PC build: its parts, the ones with a photo marked. */
+.build-parts { display: grid; gap: 6px; }
+.build-parts ul { list-style: none; margin: 0; padding: 8px 10px; display: grid; gap: 4px; border: 1px solid var(--border); border-radius: 10px; max-height: 220px; overflow: auto; }
+.build-parts li { display: flex; align-items: baseline; gap: 6px; font-size: 0.9rem; min-width: 0; overflow-wrap: anywhere; }
+.build-parts li svg { flex: none; align-self: center; color: var(--muted); }
+.build-parts li b { flex: none; font-weight: 600; }

@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.quick', 'schedule.together', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'prices.quick', 'schedule.together', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -31,7 +31,7 @@ service cloud.firestore {
       return role == 'owner' ? allPerms()
         : exists(rolePath(role)) ? get(rolePath(role)).data.perms
         : role == 'admin' ? allPerms()
-        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.quick']
+        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'prices.quick']
         : [];
     }
     // Pages a role is shown. A role only reads the posts that belong to its pages: every post carries
@@ -79,6 +79,11 @@ service cloud.firestore {
     }
     // Text, photo and video posts (`kind`): the kind is set when the post is made and never changes; up to 10
     // uploaded files (Drive ids); where it goes. A text post goes to Facebook only.
+    // A PC build on a post: up to 20 parts and the part in the middle of its poster. Set when the post is made; never changes.
+    function buildOk(b) {
+      return b is map && b.keys().hasOnly(['parts', 'hero']) && b.get('parts', []) is list && b.get('parts', []).size() >= 1 && b.get('parts', []).size() <= 20
+        && b.get('hero', '') in ['', 'case', 'mb', 'gpu'];
+    }
     function customOk(d) {
       return (!('kind' in d) || d.kind in ['text', 'image', 'video'])
         && (!('media' in d) || (d.media is list && d.media.size() <= 10))
@@ -129,7 +134,7 @@ service cloud.firestore {
           || (can('offers.approve') && (isOwner() || isAdmin() || was.get('createdBy', '') != request.auth.uid))
           // Someone who approves designs and sends products to Designer from Prices approves their own new offer at
           // once, so it goes straight to its design (and then to the Planner). Only from waiting to Approved.
-          || (can('designs.approve') && canAny(['prices.designer', 'prices.bundles.send']) && was.get('createdBy', '') == request.auth.uid && was.get('offer', '') == ''
+          || (can('designs.approve') && canAny(['prices.designer', 'prices.bundles.send', 'prices.builds.send']) && was.get('createdBy', '') == request.auth.uid && was.get('offer', '') == ''
             && now.get('offer', '') == 'Approved' && edits.get('offer', 'Approved') == 'Approved' && now.get('offerNote', '') == '')
           // The maker may send an offer that was sent back in again, and nothing else.
           || (can('offers.create') && was.get('createdBy', '') == request.auth.uid && was.get('offer', '') == 'Rejected'
@@ -272,17 +277,19 @@ service cloud.firestore {
       // A new post always starts as an offer waiting for approval: nothing approved, scheduled or posted.
       // Text, photo and video posts (`kind`) are made in the Planner, only by the people who schedule.
       // 'Send products to Designer' and 'Send bundles to Designer' make offers from the price list, with or without 'Create offers'.
-      allow create: if (request.resource.data.get('kind', '') != '' ? can('schedule') : canAny(['offers.create', 'prices.designer', 'prices.bundles.send']))
+      allow create: if (request.resource.data.get('kind', '') != '' ? can('schedule') : canAny(['offers.create', 'prices.designer', 'prices.bundles.send', 'prices.builds.send']))
         // Always in the maker's own name (so "approved by someone else" cannot be dodged by leaving the name out), and
         // only with the fields the app sends for a new post: nothing the engine or a later step writes.
         && request.resource.data.get('createdBy', '') == request.auth.uid
-        && request.resource.data.keys().hasOnly(['kind', 'media', 'places', 'order', 'items', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details',
+        && request.resource.data.keys().hasOnly(['kind', 'media', 'places', 'order', 'items', 'variants', 'title', 'build', 'company', 'priceBefore', 'priceAfter', 'style', 'details',
           'posterUrl', 'photoStatus', 'feedback', 'postDate', 'postTime', 'scheduledFor', 'caption', 'captionStyle', 'fbStatus', 'igStatus', 'fbPostId', 'createdAt',
           'story', 'zone', 'createdBy', 'createdByName', 'appNew', 'appDirty', 'appEditedAt', 'albumOf'])
         // "Post together": a photo post made from 2 to 10 approved designs, only with its own permission.
         && (!('albumOf' in request.resource.data) || (can('schedule.together') && request.resource.data.get('kind', '') == 'image'
           && request.resource.data.albumOf is list && request.resource.data.albumOf.size() >= 2 && request.resource.data.albumOf.size() <= 10))
         && request.resource.data.get('photoStatus', '') == ''
+        // A PC build sent from Prices carries its parts (for its poster): only with 'Send PC builds to Designer'.
+        && (!('build' in request.resource.data) || (can('prices.builds.send') && buildOk(request.resource.data.build)))
         && (!('story' in request.resource.data) || can('schedule'))
         && request.resource.data.get('zone', 'offer') == 'offer'
         && request.resource.data.get('feedback', '') == ''

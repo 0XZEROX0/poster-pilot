@@ -11,3 +11,19 @@ the versions, and for 4 items a grid / staggered stack. The Posts store gives ea
 only a sent-back offer (`Offer approval` = Rejected) is skipped. `queuesOf` in `n8n/direct/lib.js` (engine
 "Plan app changes" and Posts store "Apply") puts waiting offers in the `poster` queue the same way, so a new offer gets
 its design at once and the person approving it sees the design on the offer card. After approval it goes to Review.
+
+## PC build posters (2026-12-01)
+
+A PC build sent from Prices ("Send PC builds to Designer", perm `prices.builds.send`) is a post whose only item is the
+build, with `build: { parts: [{ slot, name, qty }], hero: '' | 'case' | 'mb' | 'gpu' }`. The Posts store adds two
+read-only columns from it (`Build parts` as JSON, `Build hero`; see `n8n/direct/store-out.js`).
+
+- `build-prompt-per-item.js` ("Build Prompt Per Item"): one photo job per part kind that goes on the poster (case,
+  motherboard, graphics card, CPU, cooler, RAM, SSD, PSU; the first part of each kind). Monitors, keyboards and the like
+  are only in the spec list. A part without a photo marks the post `MISSING - NO PHOTO FOR <part>`.
+- `multi-item-layout.js`: the hero part (case, else motherboard, else graphics card, or the one picked) stands in the
+  middle; every other part has a set place and depth around it (table `BT` in the page script), learned from shop build
+  posters: the motherboard and graphics card behind it and higher, the cooler at the side, the PSU / RAM / SSD / CPU box
+  in front and low. Other parts are kept between 30% and 92% of the hero's size; a graphics card hero is shown 1.45x.
+  The group may be up to 920 px wide. The name block becomes the build name plus the spec list (two short parts per
+  line, words with a digit in the accent colour), which "Place Text Smartly" moves to a free spot. The price keeps its badge.

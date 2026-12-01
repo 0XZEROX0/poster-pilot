@@ -9,7 +9,7 @@ import { CompetitorShopsSheet } from './CompetitorShops'
 import { CategoriesSheet } from './PriceCategories'
 import { BundleSheet } from './BundleSheet'
 import { QuickViewButton, QuickViewSheet, SendBundleButton } from './PriceQuickView'
-import { bundleBefore, KIND_CAT_NAME, kindCategory, misplaced, partsOut } from '../data/bundles'
+import { bundleBefore, KIND_CAT_NAME, kindCategory, misplaced, partsOut, postBuildOf } from '../data/bundles'
 import { isCheaperElsewhere, mktOf } from '../data/priceMarket'
 import { Sheet } from './Sheet'
 import { Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
@@ -110,10 +110,12 @@ export function PricesView({ data }: { data: Data }) {
   const canQuick = allowed('prices.quick')
   const [quick, setQuick] = useState<{ cat: PriceCategory; item: PriceItem } | null>(null)
   const quickFor = (c: PriceCategory, item: PriceItem) => (canQuick && item.kind ? () => setQuick({ cat: c, item }) : undefined)
-  // 'Send bundles to Designer': a bundle (not a PC build, not yet) goes to Designer as an offer on its own.
+  // 'Send bundles to Designer' / 'Send PC builds to Designer': one bundle or build goes to Designer as an offer on its own.
+  // A PC build takes its parts along, so its poster shows every part around one part in the middle.
   const canBundleSend = allowed('prices.bundles.send')
+  const canBuildSend = allowed('prices.builds.send')
   const [sendOne, setSendOne] = useState<{ cat: PriceCategory; item: PriceItem } | null>(null)
-  const sendFor = (c: PriceCategory, item: PriceItem) => (canBundleSend && item.kind === 'bundle' ? () => setSendOne({ cat: c, item }) : undefined)
+  const sendFor = (c: PriceCategory, item: PriceItem) => ((item.kind === 'bundle' && canBundleSend) || (item.kind === 'build' && canBuildSend) ? () => setSendOne({ cat: c, item }) : undefined)
   // A build or bundle with a part that is out of stock in the price list is marked, and so is that part.
   const outOf = (item: PriceItem) => (item.kind ? partsOut(item.parts, cats).length : 0)
   const openItem = (c: PriceCategory, item: PriceItem) => (item.kind && canBuilds ? setBundle({ cat: c.id, item }) : setOpen({ cat: c.id, item }))
@@ -263,7 +265,7 @@ export function PricesView({ data }: { data: Data }) {
         return c && item ? <MarketSheet cat={c} item={item} cell={priceCell} onClose={() => setMkt(null)} /> : null
       })()}
       {quick && <QuickViewSheet cat={quick.cat} item={quick.item} cats={cats} onSend={sendFor(quick.cat, quick.item) && (() => { setSendOne(quick); setQuick(null) })} onClose={() => setQuick(null)} />}
-      {sendOne && <NewPostSheet data={data} start={[productOf(sendOne.cat, sendOne.item, data.products)]} startPrices={{ before: String(bundleBefore(sendOne.item, cats) || ''), after: String(priceOf(sendOne.item) ?? '') }} onClose={() => setSendOne(null)} />}
+      {sendOne && <NewPostSheet data={data} start={[productOf(sendOne.cat, sendOne.item, data.products)]} startPrices={{ before: String(bundleBefore(sendOne.item, cats) || ''), after: String(priceOf(sendOne.item) ?? '') }} startBuild={sendOne.item.kind === 'build' ? postBuildOf(sendOne.item) : undefined} onClose={() => setSendOne(null)} />}
       {bundle && <BundleSheet cats={cats} cat={bundle.cat} item={bundle.item} onClose={() => setBundle(null)} onSaved={(c) => { if (cat && cat !== c) setCat(c) }} />}
       {catsOpen && <CategoriesSheet cats={cats} onClose={() => setCatsOpen(false)} onAdded={setCat} />}
       {changes && <ChangesSheet cats={cats} withCost={canCost} onClose={() => setChanges(false)} />}
@@ -272,9 +274,9 @@ export function PricesView({ data }: { data: Data }) {
       {canTick && !manyOpen && !sendOpen && (
         <PriceBulkBar n={tickedRows.length} total={rows.length} onAll={tickAll} onNone={tickNone}
           onSend={canSend ? () => {
-            // PC builds are not sent to Designer yet: they are left out of the ticked products.
+            // A PC build has its own poster with all its parts, so it is sent on its own (its Send to Designer button).
             const builds = tickedRows.filter((r) => r.item.kind === 'build').length
-            if (builds) showToast(t('PC builds cannot be sent to Designer yet, so they were left out.'))
+            if (builds) showToast(t('PC builds were left out: send each PC build with its own Send to Designer button.'))
             if (builds < tickedRows.length) setSendOpen(true)
           } : undefined}
           onEdit={canMany ? () => setManyOpen(true) : undefined}

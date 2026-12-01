@@ -2196,4 +2196,11 @@ export const ar: Record<string, string> = {
   "Before": "قبل",
   "After": "بعد",
   "Save %s": "وفّر %s",
+  "Send PC builds to Designer": "إرسال تجميعات PC إلى المصمم",
+  "A Send to Designer button on PC builds in Prices (and in their Quick view). The build goes to Designer as an offer, and its poster shows every part around one part in the middle (the case, the motherboard or the graphics card) with the spec list and the price. With Approve designs too, the offer skips offer approval and goes straight to its design.": "زر إرسال إلى المصمم على تجميعات PC في الأسعار (وفي العرض السريع). يذهب التجميع إلى المصمم كعرض، ويعرض تصميمه كل القطع حول قطعة في المنتصف (الكيسة أو المازربورد أو كارت الشاشة) مع قائمة المواصفات والسعر. مع اعتماد التصميمات أيضًا، يتخطى العرض الاعتماد ويذهب مباشرة لتصميمه.",
+  "A Send to Designer button on bundles in Prices (and in their Quick view) that sends the bundle to Designer as an offer, like Send products to Designer. With Approve designs too, the offer skips offer approval and goes straight to its design.": "زر إرسال إلى المصمم على الباقات في الأسعار (وفي العرض السريع) يرسل الباقة إلى المصمم كعرض، مثل إرسال المنتجات إلى المصمم. مع اعتماد التصميمات أيضًا، يتخطى العرض الاعتماد ويذهب مباشرة لتصميمه.",
+  "PC builds were left out: send each PC build with its own Send to Designer button.": "تم استبعاد تجميعات PC: أرسل كل تجميع بزر إرسال إلى المصمم الخاص به.",
+  "On the poster": "على التصميم",
+  "Parts with a photo stand around the part in the middle. All parts are in the spec list on the poster.": "القطع التي لها صورة تظهر حول القطعة التي في المنتصف. كل القطع مكتوبة في قائمة المواصفات على التصميم.",
+  "In the middle of the poster": "في منتصف التصميم",
 }

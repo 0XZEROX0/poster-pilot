@@ -1,20 +1,30 @@
 // Posters with 2 or 3 items (or 2-4 versions of one product, post.variants): products fill the product box as a group, each scaled by its real-world size and standing on the same line. All items stand straight. The layout (row, stack or pyramid) is picked in the page so the group fills the product box best: wide flat items like a keyboard and mouse pad are stacked upwards instead of sitting in one thin row. The item names are stacked one under the other (one line per item).
 // Real sizes come from the 'Sizes' tab (category + optional word in the name -> longest side in mm), so a CPU is much smaller than a motherboard,
 // a cooler smaller than a case, and so on. Posters with one item pass through unchanged.
+// PC builds sent from Prices ('Build parts' column, up to 8 parts with a photo): one hero part (the case, else the motherboard,
+// else the graphics card, or the one the person picked in 'Build hero') stands in the middle and the other parts are put
+// around it at set places and depths, like shop build posters: some behind it (up, left, right), the small parts in front
+// (down). The name block becomes the spec list (every part, model numbers in the accent colour) and the price stays in its badge.
 const item = JSON.parse(JSON.stringify($('Build Poster Page').first().json));
 const info = $('Merge Photo Paths').first().json;
 const products = Array.isArray(info.products) ? info.products : [];
 const n = products.length;
-if (n < 2 || n > 4 || !item.screenshot_request || !item.screenshot_request.html) return [{ json: item }];
+let prow = {};
+try { prow = $('Read Posts Rows').all().map(i => i.json).find(r => r.row_number === info.row_number) || {}; } catch (e) {}
+let bparts = null;
+try { const v = JSON.parse(String(prow['Build parts'] || '')); if (Array.isArray(v) && v.length) bparts = v; } catch (e) {}
+const isBuild = !!bparts && n >= 2 && n <= 9;
+if (!isBuild && (n < 2 || n > 4)) return [{ json: item }];
+if (!item.screenshot_request || !item.screenshot_request.html) return [{ json: item }];
 let h = item.screenshot_request.html;
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
 // 0) Real size (mm) of every product from its category (Category 1-3 next to Item 1-3) and its name.
 const sizeRows = (($input.first().json && $input.first().json.values) || []).map(r => ({ cat: String(r[0] || '').trim().toLowerCase(), kw: String(r[1] || '').trim().toLowerCase(), mm: Number(r[2]) })).filter(r => r.cat && isFinite(r.mm) && r.mm > 0);
 const normName = s => String(s === undefined || s === null ? '' : s).replace(/\s+/g, ' ').trim().toLowerCase();
-let prow = {};
-try { prow = $('Read Posts Rows').all().map(i => i.json).find(r => r.row_number === info.row_number) || {}; } catch (e) {}
-const catFor = name => { for (const k of [1, 2, 3, 4]) { if (normName(prow['Item ' + k]) === normName(name)) return String(prow['Category ' + k] || '').trim(); } return ''; };
+const SLOT_CAT = { case: 'case', mb: 'mb', gpu: 'vga', cpu: 'cpu', cooler: 'cooler', ram: 'ram', ssd: 'ssd', psu: 'psu', fans: 'case fans' };
+const partOf = name => (bparts || []).find(p => normName(p.name) === normName(name)) || null;
+const catFor = name => { if (isBuild) { const p = partOf(name); return p ? (SLOT_CAT[p.slot] || '') : ''; } for (const k of [1, 2, 3, 4]) { if (normName(prow['Item ' + k]) === normName(name)) return String(prow['Category ' + k] || '').trim(); } return ''; };
 const DEF = { 'monitor': 600, 'case': 450, 'case fans': 120, 'mb': 305, 'cpu': 120, 'vga': 300, 'cooler': 160, 'ram': 140, 'ssd': 100, 'psu': 160, 'acc': 150, 'laptop': 380 };
 const ACC_NAME = [[/mouse\s*pad|mousepad|desk\s*mat/i, 800], [/wrist/i, 380], [/keyboard|\bPD\d{2}|\bWKL-?\d|\b\d{2,3}%/i, 380], [/\bmouse\b|\bP1-1K|\bGWH\d/i, 125], [/headset|headphone/i, 200], [/gamepad|controller/i, 160], [/monitor\s*arm/i, 450]];
 const mmFor = (cat, name) => {
@@ -29,10 +39,25 @@ const mmFor = (cat, name) => {
   return DEF[c] || 200;
 };
 const dims = products.map(p => mmFor(catFor(p.name), p.name));
+// PC build: which part is the hero, and the role of every part. The hero is always the biggest: other parts are kept
+// under 92% of its size, and small parts (CPU box, SSD) at least 30% of it so they still read on the poster.
+let build = null;
+if (isBuild) {
+  const roles = products.map(p => { const q = partOf(p.name); return q ? q.slot : ''; });
+  const want = String(prow['Build hero'] || '').trim().toLowerCase();
+  let kind = ['case', 'mb', 'gpu'].includes(want) && roles.includes(want) ? want : (['case', 'mb', 'gpu'].find(k => roles.includes(k)) || '');
+  let hero = kind ? roles.indexOf(kind) : dims.indexOf(Math.max(...dims));
+  if (!kind) kind = 'case';
+  // A graphics card is long and flat: as the hero it is shown bigger, so it is not lost in front of the case.
+  if (kind === 'gpu') dims[hero] *= 1.45;
+  const hl = dims[hero];
+  for (let i = 0; i < n; i++) if (i !== hero) dims[i] = Math.max(0.3 * hl, Math.min(dims[i], 0.92 * hl));
+  build = { hero, kind, roles };
+}
 // Where the person put each product in the offer editor: 0 back, 1 middle, 2 front, -1 not chosen (the layout decides).
 const LAYER = { back: 0, middle: 1, front: 2 };
 const layerFor = name => { for (const k of [1, 2, 3, 4]) { if (normName(prow['Item ' + k]) === normName(name)) { const v = LAYER[String(prow['Layer ' + k] || '').trim().toLowerCase()]; return v === undefined ? -1 : v; } } return -1; };
-const layers = products.map(p => layerFor(p.name));
+const layers = isBuild ? products.map(() => -1) : products.map(p => layerFor(p.name));
 
 // 1) Names stacked, one per line. Spec words (size, resolution, Hz, ms, panel type) are taken out of each name (a monitor's specs are shown as icons),
 // but the model name after them is kept; each name is kept to 7 words.
@@ -49,11 +74,28 @@ const lines = vTitle ? [shorten(vTitle)] : products.map(p => shorten(p.name));
 const longest = Math.max(...lines.map(l => l.length));
 const size = vTitle ? (longest > 38 ? 34 : 40) : (longest > 50 ? 28 : (longest > 38 ? 32 : 36)) - (n >= 3 ? 4 : 0);
 const optsHtml = vTitle && vOpts.length ? '<span class="opts">' + vOpts.map(esc).join(' &middot; ') + '</span>' : '';
-h = h.replace(/<div class="name">[\s\S]*?<\/div>/, () => '<div class="name">' + lines.map(esc).join('<br>') + optsHtml + '</div>');
+// PC build: the build name on top and the spec list under it, two short parts on one line ("CPU - MOTHERBOARD"),
+// with the model numbers (words with a digit) in the accent colour.
+const hiWords = s => esc(s).split(' ').map(w => /\d/.test(w) ? '<span class="hl">' + w + '</span>' : w).join(' ');
+let specLines = [];
+if (isBuild) {
+  const names = bparts.map(p => (p.qty > 1 ? p.qty + 'x ' : '') + String(p.name).split(' ').slice(0, 9).join(' '));
+  for (let i = 0; i < names.length; i++) {
+    const a = names[i], b = names[i + 1];
+    if (b && a.length + b.length <= 46) { specLines.push(a + ' - ' + b); i++; } else specLines.push(a);
+  }
+  specLines = specLines.slice(0, 7);
+}
+const buildTitle = isBuild ? shorten(String(prow['Item 1'] || info.item_name || '')) : '';
+const specWide = Math.max(0, ...specLines.map(l => l.length));
+const specSize = specWide > 44 ? 17 : (specWide > 36 ? 19 : 21);
+h = isBuild
+  ? h.replace(/<div class="name">[\s\S]*?<\/div>/, () => '<div class="name bspec">' + (buildTitle ? '<span class="btitle">' + esc(buildTitle) + '</span>' : '') + '<span class="blines">' + specLines.map(hiWords).join('<br>') + '</span></div>')
+  : h.replace(/<div class="name">[\s\S]*?<\/div>/, () => '<div class="name">' + lines.map(esc).join('<br>') + optsHtml + '</div>');
 
 // 2) Product markup: one slot per product (placed and sized in the page by the script below).
 const slots = products.map((p, i) => {
-  const side = (n === 3 && i !== 1) ? ' side' : '';
+  const side = (!isBuild && n === 3 && i !== 1) ? ' side' : '';
   const src = p.data_url ? p.data_url : esc(p.url || '');
   const dsrc = p.data_url ? '' : ' data-src="' + esc(p.url || '') + '"';
   return '<div class="pitem' + side + '"><img class="product mp" src="' + src + '"' + dsrc + '><div class="lit pm rl"></div><div class="lit pm rr"></div><div class="tone pm tn"></div></div>';
@@ -63,7 +105,7 @@ if (s < 0) s = h.indexOf('<div class="stage">');
 const e = h.indexOf('<div class="tint">');
 if (s < 0 || e < 0 || e < s) return [{ json: item }];
 h = h.slice(0, s) + '<div class="stage mstage">' + slots + '</div>' + h.slice(e);
-h = h.replace('<div class="poster">', '<div class="poster n' + n + '">');
+h = h.replace('<div class="poster">', '<div class="poster ' + (isBuild ? 'nb' : 'n' + n) + '">');
 
 const css = '.mstage{display:flex;align-items:flex-end;justify-content:center}'
   + 'body:not(.podium) .mstage{align-items:center}'
@@ -78,13 +120,20 @@ const css = '.mstage{display:flex;align-items:flex-end;justify-content:center}'
   + '.n2 .shadow{width:700px}.n3 .shadow{width:820px}.n4 .shadow{width:860px}'
   + '.name .opts{display:block;font-size:0.5em;font-weight:700;letter-spacing:1px;line-height:1.3;margin-top:8px;opacity:0.92}'
   + (vTitle ? '.name{-webkit-line-clamp:5 !important}' : '')
-  + '.name{font-size:' + size + 'px !important}';
+  + (isBuild
+    ? '.nb .pitem{height:100%}.nb .shadow{width:900px}'
+      + '.name.bspec{display:block !important;-webkit-line-clamp:unset !important;overflow:visible !important;font-size:' + specSize + 'px !important;line-height:1.32 !important;letter-spacing:0.5px !important}'
+      + '.name.bspec:after{display:none !important}'
+      + '.bspec .btitle{display:block;font-size:1.75em;line-height:1.1;letter-spacing:1px;margin-bottom:8px}'
+      + '.bspec .blines{display:block;font-weight:700}'
+      + '.bspec .hl{color:var(--acc,#FF9A1F)}'
+    : '.name{font-size:' + size + 'px !important}');
 h = h.replace('</style>', css + '</style>');
 
 // 3) Browser-side: cutout safety net and edge lights for every product, then the real-size placement of the slots
 // (re-checked every 150 ms for 6 s so it follows the final size of the product box).
 const script = String.raw`<script>(function(){
-var DIMS=__DIMS__,LAY=__LAYERS__;
+var DIMS=__DIMS__,LAY=__LAYERS__,BUILD=__BUILD__;
 function setup(el){
 function sync(){try{var s=el.src,ms=el.parentNode.querySelectorAll('.pm');for(var i=0;i<ms.length;i++){ms[i].style.webkitMaskImage='url("'+s+'")';ms[i].style.maskImage='url("'+s+'")';ms[i].style.display='block';}}catch(e){}}
 sync();
@@ -146,6 +195,8 @@ p.src=el.getAttribute('data-src')||el.src;
 function sizeItems(){try{
 var stg=document.querySelector('.mstage');if(!stg)return;
 var SW=stg.clientWidth,SH=stg.clientHeight;if(!SW||!SH)return;
+/* PC build: the group may be wider than the product box (up to 920 px of the poster) and at least 470 px high, like shop build posters. */
+var BOXW=SW,BOXH=SH;if(BUILD){SW=Math.max(SW,Math.min(920,SW*1.6));SH=Math.max(SH,470);}
 var its=stg.querySelectorAll('.pitem'),n=its.length,w=[],h=[],asp=[],Ls=DIMS.slice(),i,pod=document.body.classList.contains('podium');
 for(i=0;i<n;i++){var im=its[i].querySelector('img.mp');if(!im||!im.naturalWidth||!im.naturalHeight)return;asp.push(im.naturalWidth/im.naturalHeight);}
 function dim(){for(i=0;i<n;i++){if(asp[i]>=1){w[i]=Ls[i];h[i]=Ls[i]/asp[i];}else{h[i]=Ls[i];w[i]=Ls[i]*asp[i];}}}
@@ -196,6 +247,21 @@ x[C]=-tot2/2+w[C]/2;x[D]=tot2/2-w[D]/2;y[C]=y[D]=Math.max(fh-UP*bh,0.18*fh);z[C]
 return {name:'grid',x:x,y:y,z:z};}
 function staggerPlan(){var S=stackPlan(),ord=[],j;for(i=0;i<n;i++)ord.push(i);ord.sort(function(p,q){return S.z[q]-S.z[p];});
 for(j=1;j<ord.length;j++){S.x[ord[j]]=(j%2?-1:1)*0.1*w[ord[j]];}S.name='stagger';return S;}
+/* PC build: the hero part in the middle; every other part at its own place around it, given as [centre x in hero widths,
+   bottom y in hero heights, depth]. Depth 3 is the hero: lower numbers stand behind it, higher ones in front of it.
+   case - motherboard behind on the upper left, graphics card behind on the right, cooler far left, PSU / RAM / SSD / CPU in front, low
+   mb   - case on the right next to it, graphics card behind on the upper left, cooler behind on the upper right, RAM and SSD
+          peeking out on the left, CPU in front on the left, PSU peeking out behind the case
+   gpu  - the graphics card shown bigger, case behind on the upper right, motherboard behind on the upper left, the small parts
+          in front at both sides so the card stays clear */
+var BT={
+case:{mb:[-0.6,0.36,1],gpu:[0.64,0.22,1],cooler:[-0.98,0.08,2],psu:[-0.55,0,6],ram:[-0.2,0.06,5],ssd:[0.14,0,6],cpu:[0.55,0,7],fans:[0.9,0.5,0]},
+mb:{case:[0.74,0,1],gpu:[-0.72,0.34,0],cooler:[0.5,0.42,0],ram:[-0.64,0.2,2],ssd:[-0.56,0.04,2],cpu:[-0.46,0,6],psu:[1.02,0,0],fans:[0.95,0.6,0]},
+gpu:{case:[0.56,0.22,0],mb:[-0.56,0.34,0],cooler:[-0.95,0.1,1],psu:[-0.78,0,5],ram:[-0.42,0,4],ssd:[0.44,0,5],cpu:[0.8,0,6],fans:[0.95,0.6,0]}};
+function buildPlan(){var hb=BUILD.hero,T=BT[BUILD.kind]||BT.case,x=[],y=[],z=[],W=w[hb],H=h[hb],side=1;
+for(i=0;i<n;i++){if(i===hb){x[i]=0;y[i]=0;z[i]=3;continue;}var a=T[BUILD.roles[i]];
+if(!a){a=[side*0.75,0,4];side=-side;}x[i]=a[0]*W;y[i]=a[1]*H;z[i]=a[2];}
+return {name:'build-'+BUILD.kind,x:x,y:y,z:z};}
 function fit(P){var mnX=1e9,mxX=-1e9,H=0,j,vis=0;
 for(i=0;i<n;i++){mnX=Math.min(mnX,P.x[i]-w[i]/2);mxX=Math.max(mxX,P.x[i]+w[i]/2);H=Math.max(H,P.y[i]+h[i]);}
 P.k=Math.min(SW*0.98/(mxX-mnX),SH*0.98/H);P.cx=(mnX+mxX)/2;P.H=H;
@@ -203,23 +269,22 @@ for(i=0;i<n;i++){var a2=area(i);for(j=0;j<n;j++){if(j===i||P.z[j]<=P.z[i])contin
 var ox=Math.min(P.x[i]+w[i]/2,P.x[j]+w[j]/2)-Math.max(P.x[i]-w[i]/2,P.x[j]-w[j]/2),oy=Math.min(P.y[i]+h[i],P.y[j]+h[j])-Math.max(P.y[i],P.y[j]);
 if(ox>0&&oy>0)a2-=ox*oy;}vis+=Math.max(0,a2);}
 P.score=vis*P.k*P.k/(SW*SH);return P;}
-function plan(){dim();if(n===4){var A=[fit(gridPlan()),fit(staggerPlan()),fit(stackPlan())],B=A[0];for(var q4=1;q4<A.length;q4++){if(!A[q4].bad&&A[q4].score>B.score)B=A[q4];}return B;}
+function plan(){dim();if(BUILD)return fit(buildPlan());if(n===4){var A=[fit(gridPlan()),fit(staggerPlan()),fit(stackPlan())],B=A[0];for(var q4=1;q4<A.length;q4++){if(!A[q4].bad&&A[q4].score>B.score)B=A[q4];}return B;}
 var R=fit(rowPlan()),best=R,c=[fit(stackPlan())];if(n===3)c.push(fit(pyramidPlan()));
 for(var q=0;q<c.length;q++){if(!c[q].bad&&c[q].score>best.score)best=c[q];}
 if(!USER&&best!==R&&best.score<R.score*1.15)best=R;return best;}
 var P,it;
 for(it=0;it<4;it++){P=plan();var bumped=false;
-for(i=0;i<n;i++){var lg=Math.max(w[i],h[i])*P.k,mn=0.26*SH;if(w[i]>=1.6*h[i])mn=Math.max(mn,0.42*SW);if(lg<mn-0.5){Ls[i]=Ls[i]*mn/lg;bumped=true;}}
+for(i=0;i<n;i++){if(BUILD)break;var lg=Math.max(w[i],h[i])*P.k,mn=0.26*SH;if(w[i]>=1.6*h[i])mn=Math.max(mn,0.42*SW);if(lg<mn-0.5){Ls[i]=Ls[i]*mn/lg;bumped=true;}}
 if(!bumped)break;}
 P=plan();var k=P.k;
-var gh=P.H*k,base=pod?0:(SH-gh)/2;stg.setAttribute('data-layout',P.name);
+var gh=P.H*k,base=pod?0:Math.max(0,(BOXH-gh)/2);stg.setAttribute('data-layout',P.name);
 for(i=0;i<n;i++){
-its[i].style.cssText='position:absolute;flex:none;min-width:0;margin:0;left:'+(SW/2+(P.x[i]-P.cx)*k-w[i]*k/2)+'px;bottom:'+(base+P.y[i]*k)+'px;width:'+(w[i]*k)+'px;height:'+(h[i]*k)+'px;z-index:'+P.z[i];}
+its[i].style.cssText='position:absolute;flex:none;min-width:0;margin:0;left:'+(BOXW/2+(P.x[i]-P.cx)*k-w[i]*k/2)+'px;bottom:'+(base+P.y[i]*k)+'px;width:'+(w[i]*k)+'px;height:'+(h[i]*k)+'px;z-index:'+P.z[i];}
 }catch(e){}}
 var els=document.querySelectorAll('img.mp');for(var q0=0;q0<els.length;q0++)setup(els[q0]);
 var tick=setInterval(sizeItems,150);setTimeout(function(){clearInterval(tick);},6000);
-})();</script>`.replace('__DIMS__', JSON.stringify(dims)).replace('__LAYERS__', JSON.stringify(layers));
+})();</script>`.replace('__DIMS__', JSON.stringify(dims)).replace('__LAYERS__', JSON.stringify(layers)).replace('__BUILD__', JSON.stringify(build));
 h = h.replace('</body>', script + '</body>');
 item.screenshot_request.html = h;
 return { json: item };
-

@@ -21,7 +21,7 @@ export function QuickViewButton({ onOpen }: { onOpen: () => void }) {
   )
 }
 
-/** "Send to Designer" on a bundle (perm 'prices.bundles.send'). PC builds do not get it yet. */
+/** "Send to Designer" on a bundle (perm 'prices.bundles.send') or a PC build (perm 'prices.builds.send'). */
 export function SendBundleButton({ onSend }: { onSend: () => void }) {
   const go = (e: MouseEvent | KeyboardEvent) => { e.stopPropagation(); onSend() }
   return (
