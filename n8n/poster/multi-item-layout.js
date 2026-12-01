@@ -41,7 +41,6 @@ const mmFor = (cat, name) => {
 const dims = products.map(p => mmFor(catFor(p.name), p.name));
 // PC build: which part is the hero, and the role of every part. The hero is always the biggest: other parts are kept
 // under 92% of its size, and small parts (CPU box, SSD) at least 30% of it so they still read on the poster.
-// The motherboard is always bigger than the graphics card (unless the card is the hero).
 let build = null;
 if (isBuild) {
   const roles = products.map(p => { const q = partOf(p.name); return q ? q.slot : ''; });
