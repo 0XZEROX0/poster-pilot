@@ -29,4 +29,8 @@ describe('PC builds sent to Designer', () => {
     expect(PERM_GROUPS.find((g) => g.title === 'Posters')?.perms).toContain('builds.photos')
     expect(BUILT_IN.find((r) => r.id === 'member')?.perms).toContain('builds.photos')
   })
+  it('gives See posters being built its own tick box, which members get', () => {
+    expect(PERM_GROUPS.find((g) => g.title === 'Posters')?.perms).toContain('designs.building')
+    expect(BUILT_IN.find((r) => r.id === 'member')?.perms).toContain('designs.building')
+  })
 })
