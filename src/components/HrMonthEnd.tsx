@@ -8,6 +8,9 @@ import { locale, t, tn } from '../i18n'
 import { Sheet } from './Sheet'
 import { Empty, Icon } from './ui'
 import { printSheet } from './hrPrint'
+import { bonus, type AttRule, type BonusMonth } from '../data/bonus'
+import { kpis, type KpiMonth } from '../data/kpis'
+import { bonusText, totalsText } from './HrBonus'
 
 // HR > Report > 'Month-end report' (perm 'hr.report', or Manage HR): everyone's month on one page, to print or
 // download, so pay can be worked out by hand. It changes nothing: no salary is touched until the salary sheet is built.
@@ -27,7 +30,14 @@ export function MonthEndReport({ month, shifts, months, people, grace, onClose }
   const [leaves, setLeaves] = useState<Leave[] | null>(null)
   const [error, setError] = useState('')
   useEffect(() => staff.watchLeaves(`${month}-01`, setLeaves, (e) => { setLeaves([]); setError(String(e)) }), [month])
-  const rows = useMemo(() => (months && leaves ? monthEndRows(month, shifts, months, people, leaves, grace) : null), [month, shifts, months, people, leaves, grace])
+  // Bonuses and commissions: shown when readable (older published rules refuse them: the report still opens).
+  const [att, setAtt] = useState<AttRule | undefined>()
+  const [bons, setBons] = useState<BonusMonth[] | null>(null)
+  const [kpi, setKpi] = useState<KpiMonth[] | null>(null)
+  useEffect(() => { bonus.loadRules().then((r) => setAtt(r.att.on ? r.att : undefined), () => setAtt(undefined)) }, [])
+  useEffect(() => bonus.watchMonth(month, setBons, () => setBons([])), [month])
+  useEffect(() => kpis.watchMonth(month, setKpi, () => setKpi([])), [month])
+  const rows = useMemo(() => (months && leaves && bons && kpi ? monthEndRows(month, shifts, months, people, leaves, grace, Date.now(), { bonus: bons, att, kpi }) : null), [month, shifts, months, people, leaves, grace, bons, att, kpi])
   const open = month >= monthOf(cairoNow().date)
   const [printing, setPrinting] = useState(false)
   useEffect(() => {
@@ -45,6 +55,8 @@ export function MonthEndReport({ month, shifts, months, people, grace, onClose }
   }
   const note = open ? tn('%m is not over yet, so the numbers are up to today.', { m: monthLabel(month) }) : ''
   const withPens = (rows ?? []).filter((r) => r.pens.length)
+  const withBons = (rows ?? []).filter((r) => r.bonuses.length || r.attBonus)
+  const attRule = att
   return (
     <Sheet wide title={tn('Month-end report · %m', { m: monthLabel(month) })} onClose={onClose}>
       {printing && rows && createPortal(
@@ -52,6 +64,7 @@ export function MonthEndReport({ month, shifts, months, people, grace, onClose }
           <h1>{tn('Month-end report · %m', { m: monthLabel(month) })}</h1>
           <MonthEndTable rows={rows} />
           {withPens.length > 0 && <PenaltyList rows={withPens} />}
+          {withBons.length > 0 && <BonusList rows={withBons} att={attRule} />}
           <p>{[note, tn('For information only: nothing has been taken off any salary. Grace %g minutes. Printed %d.', { g: grace, d: dateLabel(cairoNow().date) })].filter(Boolean).join(' ')}</p>
         </div>, document.body)}
       <div className="me-report">
@@ -67,6 +80,7 @@ export function MonthEndReport({ month, shifts, months, people, grace, onClose }
           <>
             <div className="hr-week-wrap"><MonthEndTable rows={rows} /></div>
             {withPens.length > 0 && <PenaltyList rows={withPens} />}
+            {withBons.length > 0 && <BonusList rows={withBons} att={attRule} />}
           </>
         )}
       </div>
@@ -80,6 +94,7 @@ function MonthEndTable({ rows }: { rows: MonthEndRow[] }) {
       <thead><tr>
         <th>{t('Name')}</th><th>{t('Worked')}</th><th>{t('Absent')}</th><th>{t('Rest days')}</th><th>{t('Days off taken')}</th><th>{t('Excused')}</th>
         <th>{t('Late')}</th><th>{t('Left early')}</th><th>{t('No clock-out')}</th><th>{t('Hours')}</th><th>{t('Overtime')}</th><th>{t('Penalties')}</th>
+        <th>{t('Bonuses')}</th>{rows.some((r) => r.commission) && <th>{t('Commission')}</th>}
       </tr></thead>
       <tbody>
         {rows.map((r) => (
@@ -96,10 +111,36 @@ function MonthEndTable({ rows }: { rows: MonthEndRow[] }) {
             <td>{hm(r.totals.workedMin)}</td>
             <td className={r.totals.overtimeMin ? 'good' : ''}>{r.totals.overtimeMin ? `${hm(r.totals.overtimeMin)} · ${r.totals.otDays}d` : '—'}</td>
             <td>{pensText(r.totals.pens, unitLabel) || (r.warnings ? '' : '—')}{r.warnings ? <small> {tn('%n warnings', { n: r.warnings })}</small> : null}</td>
+            <td className={totalsText(r.bonus) ? 'good' : ''}>{totalsText(r.bonus) || '—'}</td>
+            {rows.some((x) => x.commission) && <td className={r.commission ? 'good' : ''}>{r.commission ? bonusText(r.commission, 'EGP') : '—'}</td>}
           </tr>
         ))}
       </tbody>
     </table>
+  )
+}
+
+function BonusList({ rows, att }: { rows: MonthEndRow[]; att?: AttRule }) {
+  return (
+    <section className="me-pens">
+      <h3>{t('Bonuses this month')}</h3>
+      {rows.map((r) => (
+        <div key={r.uid} className="me-pen-person">
+          <b dir="auto">{r.name}</b>
+          <ul>
+            {r.attBonus && att && <li><span className="me-pen-date">{t('Month')}</span><span className="me-pen-amount">{bonusText(att.amount, att.unit)}</span><span>{t('Perfect attendance')}</span><small className="muted">{t('Automatic')}</small></li>}
+            {r.bonuses.map((x) => (
+              <li key={x.at}>
+                <span className="me-pen-date">{dateLabel(x.date)}</span>
+                <span className="me-pen-amount">{bonusText(x.amount, x.unit)}</span>
+                <span dir="auto">{x.reason}</span>
+                <small className="muted">{x.byName}</small>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
   )
 }
 

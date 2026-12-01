@@ -23,7 +23,7 @@ export const ACTIVITY_ACTS = {
   settings: ['templates.saved', 'engine.run'],
   tickets: ['ticket.opened', 'ticket.step', 'ticket.edited', 'ticket.deleted', 'ticket.step_removed'],
   orders: ['order.added', 'order.edited', 'order.step', 'order.step_removed', 'order.deleted'],
-  hr: ['hr.settings', 'hr.shifts', 'hr.fixed', 'hr.penalty', 'hr.penalty_removed', 'hr.file', 'hr.note', 'hr.leave_ok', 'hr.leave_no', 'hr.review', 'hr.device', 'hr.staff', 'hr.leave_rules', 'hr.penalty_rules', 'hr.auto_penalties', 'hr.kpi', 'hr.kpi_setup'],
+  hr: ['hr.settings', 'hr.shifts', 'hr.fixed', 'hr.penalty', 'hr.penalty_removed', 'hr.file', 'hr.note', 'hr.leave_ok', 'hr.leave_no', 'hr.review', 'hr.device', 'hr.staff', 'hr.leave_rules', 'hr.penalty_rules', 'hr.auto_penalties', 'hr.kpi', 'hr.kpi_setup', 'hr.bonus', 'hr.bonus_rules'],
 } as const
 type AppWrites = typeof ACTIVITY_ACTS
 export type WriteApp = keyof AppWrites
@@ -72,6 +72,8 @@ export const ACTIVITY_TEXT: Record<string, string> = {
   'hr.penalty_rules': 'Penalty rules changed',
   'hr.kpi': 'KPIs for a month saved',
   'hr.kpi_setup': 'Measures and targets changed',
+  'hr.bonus': 'Bonus given or taken back',
+  'hr.bonus_rules': 'Perfect-attendance bonus changed',
   'hr.auto_penalties': 'Automatic penalties added',
   'hr.penalty': 'Penalty given',
   'hr.penalty_removed': 'Penalty taken back',

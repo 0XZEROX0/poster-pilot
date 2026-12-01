@@ -603,7 +603,7 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   const st = (by, kind, more = {}) => ({ at: 2, by, byName: 'X', kind, note: '', ...more })
   await ok('owner makes an Orders role', setDoc(doc(boss, 'roles/orders'), { name: 'Orders', perms: ['orders', 'orders.edit'] }))
   await ok('owner makes an Orders viewer role', setDoc(doc(boss, 'roles/ordview'), { name: 'Order viewer', perms: ['orders'] }))
-  const every = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi']
+  const every = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus']
   await ok('owner saves a role with every permission ticked', setDoc(doc(boss, 'roles/allperms'), { name: 'Everything', perms: every, pages: ['prices', 'builder'], v: 9 }))
   await no('owner saves a role with an unknown permission', setDoc(doc(boss, 'roles/allperms'), { name: 'Everything', perms: [...every, 'made.up'] }))
   await ok('owner makes an order changer role', setDoc(doc(boss, 'roles/ordchg'), { name: 'Order changer', perms: ['orders', 'orders.change'] }))
@@ -1114,6 +1114,32 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   await no('staff without See my KPIs reads its month', getDoc(doc(st, `kpi/u-st_${month}`)))
   await ok('KPI role logs it', setDoc(doc(kp, 'activity/kp1'), { at: serverTimestamp(), by: 'u-kp', byName: 'K', app: 'hr', act: 'hr.kpi', what: 'x' }))
   await ok('KPI role clears a month', deleteDoc(doc(kp, `kpi/u-st_${month}`)))
+  // Bonuses: 'Bonuses' gives them and sets the attendance bonus; each person reads their own month; the report reads all.
+  await env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore()
+    await setDoc(doc(db, 'roles/bonusrole'), { name: 'Bonuses', perms: ['hr.bonus'], v: 3 })
+    await setDoc(doc(db, 'members/u-bo'), m('bo@x.com', 'bonusrole'))
+  })
+  const bo = as('u-bo', 'bo@x.com')
+  const BON = (uid, over = {}) => ({ uid, month, list: [{ at: 1, by: 'u-bo', byName: 'B', date: `${month}-05`, amount: 500, unit: 'EGP', reason: 'Big order' }], skipAtt: false, ...over })
+  const ATT = (over = {}) => ({ on: true, amount: 500, unit: 'EGP', absent: 0, late: 2, early: 0, noOut: 1, ...over })
+  await ok('bonus role sets the attendance bonus', setDoc(doc(bo, 'hr/bonus'), { att: ATT() }))
+  await no('attendance bonus in a strange unit', setDoc(doc(bo, 'hr/bonus'), { att: ATT({ unit: 'gold' }) }))
+  await no('staff sets the attendance bonus', setDoc(doc(st, 'hr/bonus'), { att: ATT() }))
+  await ok('staff reads the attendance bonus', getDoc(doc(st, 'hr/bonus')))
+  await ok('bonus role reads everyone\'s attendance', getDocs(query(collection(bo, 'attendance'), where('month', '==', month))))
+  await ok('bonus role gives a bonus', setDoc(doc(bo, `bonus/u-st_${month}`), BON('u-st')))
+  await ok('bonus role takes the attendance bonus back', setDoc(doc(bo, `bonus/u-st_${month}`), BON('u-st', { skipAtt: true })))
+  await no('bonus under the wrong id', setDoc(doc(bo, `bonus/u-st_${month}`), BON('u-hrm')))
+  await no('bonus with a strange field', setDoc(doc(bo, `bonus/u-st_${month}`), BON('u-st', { paid: true })))
+  await no('staff gives itself a bonus', setDoc(doc(st, `bonus/u-st_${month}`), BON('u-st')))
+  await ok('staff reads its own bonuses', getDoc(doc(st, `bonus/u-st_${month}`)))
+  await no('staff reads someone else\'s bonuses', getDoc(doc(st, `bonus/u-hrm_${month}`)))
+  await ok('month-end report reads the bonuses', getDocs(query(collection(mr, 'bonus'), where('month', '==', month))))
+  await ok('month-end report reads the KPIs', getDocs(query(collection(mr, 'kpi'), where('month', '==', month))))
+  await no('bonus role deletes a month', deleteDoc(doc(bo, `bonus/u-st_${month}`)))
+  await ok('bonus role logs it', setDoc(doc(bo, 'activity/bo1'), { at: serverTimestamp(), by: 'u-bo', byName: 'B', app: 'hr', act: 'hr.bonus', what: 'x' }))
+  await ok('KPI role sets commission levels and full commissions', setDoc(doc(kp, 'hr/kpis'), { measures: [{ id: 'sales', name: 'Sales', unit: 'EGP', weight: 100, bands: [{ from: 80, rate: 100 }] }], people: { 'u-mk': { sales: 1000000 } }, pay: { 'u-mk': { sales: 10000 } } }))
   // Replies: a person answers their own penalty; nothing else in the month changes.
   const att = `attendance/u-st_${month}`
   await ok('staff replies to its penalty', updateDoc(doc(st, att), { rk: '1', 'replies.1': { text: 'I was at the bank for the shop', at: Date.now() } }))
