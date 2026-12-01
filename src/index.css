@@ -1690,6 +1690,16 @@ button.hr-person:hover { background: var(--surface-2); }
 .hr-week thead th, .hr-report thead th { font-size: 0.75rem; color: var(--muted); font-weight: 600; }
 .hr-week tbody th, .hr-report tbody th { text-align: start; font-weight: 600; position: sticky; inset-inline-start: 0; background: var(--surface); }
 .hr-week tbody tr, .hr-report tbody tr { cursor: pointer; }
+.me-report { display: flex; flex-direction: column; gap: 12px; }
+.me-report .banner { margin: 0; }
+.me-table tbody tr { cursor: default; }
+.me-table td small { color: var(--muted); font-size: 0.75rem; }
+.me-pens h3 { font-size: 0.95rem; margin: 4px 0 8px; }
+.me-pen-person { padding: 8px 0; border-top: 1px solid var(--border); }
+.me-pen-person ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.me-pen-person li { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 0.85rem; align-items: baseline; }
+.me-pen-date { color: var(--muted); min-width: 52px; }
+.me-pen-amount { font-weight: 600; min-width: 64px; }
 .hr-week tbody tr:hover td, .hr-report tbody tr:hover td { background: var(--surface-2); }
 .hr-week td { font-variant-numeric: tabular-nums; line-height: 1.25; color: var(--text); background: color-mix(in srgb, var(--good-soft) 60%, transparent); }
 .hr-week td.off { background: none; color: var(--muted); }
@@ -1721,6 +1731,10 @@ button.hr-person:hover { background: var(--surface-2); }
   .hr-paper table { width: 100%; border-collapse: collapse; }
   .hr-paper th, .hr-paper td { border: 1px solid #000; padding: 4px 6px; text-align: center; }
   .hr-paper tbody th { text-align: left; }
+  .hr-paper .me-pens h3 { font-size: 11pt; margin: 10px 0 4px; }
+  .hr-paper .me-pen-person { break-inside: avoid; padding: 4px 0; border-top: 1px solid #999; }
+  .hr-paper .me-pen-person li { font-size: 8.5pt; }
+  .hr-paper .me-pen-person small, .hr-paper .me-table td small { color: #333; }
 }
 .hr-hours { display: grid; grid-template-columns: auto 1fr auto 1fr; align-items: center; gap: 8px 10px; }
 .hr-hours > span:nth-child(4n+1) { font-weight: 600; font-size: 0.875rem; color: var(--text-2); }
