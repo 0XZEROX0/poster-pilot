@@ -19,6 +19,7 @@ import { Avatar, Empty, Icon, showToast } from './ui'
 import { printSheet } from './hrPrint'
 import { GivePenalty, PenaltyRulesBoard, penText, timeText, type GivePen } from './HrPenalties'
 import { penaltyRules, DEFAULT_PENALTY_RULES, type PenaltyRules } from '../data/penalties'
+import { MonthEndReport } from './HrMonthEnd'
 
 type Section = 'me' | 'leave' | 'today' | 'shifts' | 'report' | 'files' | 'rules' | 'setup' | 'device'
 const SECTION_LABEL: Record<Section, string> = { me: 'My attendance', leave: 'Days off', today: 'Today', shifts: 'Shifts', report: 'Report', files: 'Employee files', rules: 'Penalty rules', setup: 'Shop location', device: 'Attendance device' }
@@ -49,8 +50,10 @@ export function HrView() {
   const canPenRules = allowed('hr.rules')
   // 'Automatic penalties': on or off, the first day, people left out.
   const canAuto = allowed('hr.auto')
-  const sections: Section[] = [...(clocks ? ['me' as const] : []), ...(manager ? ['today', 'leave', 'shifts', 'report', 'files'] as const : [...(canFix ? ['today', 'report'] as const : []), ...(canRules ? ['leave' as const] : [])]), ...(clocks || canPenRules || canAuto ? ['rules' as const] : []), ...(manager ? ['setup' as const] : []), ...(canDevice ? ['device' as const] : [])]
-  const [section, setSection] = useKept<Section>('hr.section', canFix ? 'today' : clocks ? 'me' : canRules ? 'leave' : 'device', (v) => sections.includes(v as Section))
+  // 'Month-end report': reads everyone's month (Report page) and prints or downloads it. Changes nothing.
+  const canMonthEnd = manager || allowed('hr.report')
+  const sections: Section[] = [...(clocks ? ['me' as const] : []), ...(manager ? ['today', 'leave', 'shifts', 'report', 'files'] as const : [...(canFix ? ['today', 'report'] as const : canMonthEnd ? ['report' as const] : []), ...(canRules ? ['leave' as const] : [])]), ...(clocks || canPenRules || canAuto ? ['rules' as const] : []), ...(manager ? ['setup' as const] : []), ...(canDevice ? ['device' as const] : [])]
+  const [section, setSection] = useKept<Section>('hr.section', canFix ? 'today' : clocks ? 'me' : canMonthEnd ? 'report' : canRules ? 'leave' : 'device', (v) => sections.includes(v as Section))
   const [settings, setSettings] = useState<HrSettings | null>(null)
   const [rules, setRules] = useState<LeaveRules | null>(null)
   const [penRules, setPenRules] = useState<PenaltyRules | null>(null)
@@ -74,7 +77,7 @@ export function HrView() {
   useEffect(() => { if (canFix || canDevice) hr.loadPeople().then(setPeople, () => setPeople([])) }, [canFix, canDevice])
   // My own month: one document. Everyone's month only for a manager, and only on the pages that show it.
   useEffect(() => hr.watchMine(thisMonth, setMine, (e) => setError(String(e))), [thisMonth])
-  const wantAll = canFix && (section === 'today' || section === 'report')
+  const wantAll = (canFix && section === 'today') || ((canFix || canMonthEnd) && section === 'report')
   const watchMonth = section === 'today' ? thisMonth : month
   useEffect(() => {
     if (!wantAll) return
@@ -96,7 +99,7 @@ export function HrView() {
       {section === 'me' && <MyAttendance settings={settings} person={shifts[myUid()]} mine={mine} leaves={leaves.mine} rules={rules} />}
       {section === 'today' && <TodayBoard settings={settings} shifts={shifts} months={all} people={people} manager={manager} />}
       {section === 'shifts' && <ShiftsBoard shifts={shifts} people={people} onSaved={(changed) => setShifts({ ...shifts, ...changed })} />}
-      {section === 'report' && <Report settings={settings} shifts={shifts} months={all} month={month} setMonth={setMonth} people={people} manager={manager} penRules={penRules} />}
+      {section === 'report' && <Report settings={settings} shifts={shifts} months={all} month={month} setMonth={setMonth} people={people} manager={manager} canFix={canFix} canMonthEnd={canMonthEnd} penRules={penRules} />}
       {section === 'leave' && <LeaveBoard manager={manager} canAsk={clocks} canRules={canRules} all={leaves.all} mine={leaves.mine} shifts={shifts} rules={rules} onRules={setRules} people={peopleOf(shifts, null, people)} onShiftsSaved={(changed) => setShifts({ ...shifts, ...changed })} />}
       {section === 'files' && <StaffFiles people={peopleOf(shifts, null, people)} all={leaves.all} shifts={shifts} grace={settings.grace} rules={rules} />}
       {section === 'rules' && <PenaltyRulesBoard rules={penRules} canEdit={canPenRules} canAuto={canAuto} people={peopleOf(shifts, null)} onSaved={setPenRules} />}
@@ -870,9 +873,14 @@ function ShiftEditor({ uid, person, templates, onClose, onSaved }: { uid: string
 
 // ---------- Report ----------
 
-function Report({ settings, shifts, months, month, setMonth, people, manager, penRules }: { settings: HrSettings; shifts: Shifts; months: Month[] | null; month: string; setMonth: (m: string) => void; people: { uid: string; name: string }[]; manager: boolean; penRules: PenaltyRules }) {
+function Report({ settings, shifts, months, month, setMonth, people, manager, canFix, canMonthEnd, penRules }: { settings: HrSettings; shifts: Shifts; months: Month[] | null; month: string; setMonth: (m: string) => void; people: { uid: string; name: string }[]; manager: boolean; canFix: boolean; canMonthEnd: boolean; penRules: PenaltyRules }) {
   const desktop = useDesktop()
   const [open, setOpen] = useState<string | null>(null)
+  const [monthEnd, setMonthEnd] = useState(false)
+  // The first week of a month: last month is over, so its month-end report is offered at the top.
+  const today = cairoNow().date
+  const lastMonth = addMonths(monthOf(today), -1)
+  const offerLast = canMonthEnd && Number(today.slice(8, 10)) <= 7 && month !== lastMonth
   const rows = useMemo(() => (months ? peopleOf(shifts, months, people).map((p) => {
     const m = months.find((x) => x.uid === p.uid)
     return { ...p, m, ...judgeMonth(month, shifts[p.uid], m, settings.grace) }
@@ -908,15 +916,19 @@ function Report({ settings, shifts, months, month, setMonth, people, manager, pe
         <b>{monthLabel(month)}</b>
         <button className="icon-btn" onClick={() => setMonth(addMonths(month, 1))} disabled={month >= monthOf(cairoNow().date)} aria-label={t('Next month')}><Icon name="right" /></button>
         <span className="hr-grow" />
+        {canMonthEnd && <button className="btn btn-small btn-primary" onClick={() => setMonthEnd(true)} disabled={!months}><Icon name="rows" size={16} />{t('Month-end report')}</button>}
         <button className="btn btn-small" onClick={csv} disabled={!rows.length}>{t('Download CSV')}</button>
         <button className="btn btn-small" onClick={() => setPrinting(true)} disabled={!rows.length}><Icon name="print" size={16} />{t('Print')}</button>
       </div>
+      {offerLast && (
+        <p className="banner banner-link hr-banner">{tn('%m is over.', { m: monthLabel(lastMonth) })} <button onClick={() => { setMonth(lastMonth); setMonthEnd(true) }}>{tn('Open the month-end report for %m', { m: monthLabel(lastMonth) })}</button></p>
+      )}
       {!months ? <p className="muted">{t('Loading…')}</p> : !rows.length ? <Empty icon="calendar" text={t('No attendance this month.')} /> : desktop ? (
-        <div className="hr-week-wrap"><ReportTable rows={rows} pens={pens} onOpen={setOpen} /></div>
+        <div className="hr-week-wrap"><ReportTable rows={rows} pens={pens} onOpen={canFix ? setOpen : undefined} /></div>
       ) : (
         <div className="hr-list">
           {rows.map((r) => (
-            <button key={r.uid} className="hr-person" onClick={() => setOpen(r.uid)}>
+            <button key={r.uid} className="hr-person" onClick={() => canFix && setOpen(r.uid)}>
               <Avatar uid={r.uid} name={r.name} size={40} />
               <div className="hr-person-main">
                 <b dir="auto">{r.name}</b>
@@ -933,6 +945,7 @@ function Report({ settings, shifts, months, month, setMonth, people, manager, pe
           ))}
         </div>
       )}
+      {monthEnd && <MonthEndReport month={month} shifts={shifts} months={months} people={rows} grace={settings.grace} onClose={() => setMonthEnd(false)} />}
       {current && <PersonMonth key={current.uid} uid={current.uid} name={current.name} month={month} m={current.m} days={current.days} totals={current.totals} manager={manager} penRules={penRules} onClose={() => setOpen(null)} />}
     </>
   )

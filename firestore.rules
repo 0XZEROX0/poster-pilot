@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -259,7 +259,7 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
         && request.resource.data.perms is list
-        && request.resource.data.perms.size() <= 40
+        && request.resource.data.perms.size() <= 60
         && request.resource.data.perms.hasOnly(allPerms());
       allow delete: if isOwner() && !(id in ['admin', 'member']);
     }
@@ -701,7 +701,7 @@ service cloud.firestore {
         && d.get('outFrom', '').matches('([0-9]{2}:[0-9]{2})?') && d.get('outTo', '').matches('([0-9]{2}:[0-9]{2})?');
     }
     match /hr/{id} {
-      allow read: if canClock() || canAny(['hr', 'hr.fix', 'hr.device', 'hr.leave', 'hr.rules', 'hr.auto']);
+      allow read: if canClock() || canAny(['hr', 'hr.fix', 'hr.device', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report']);
       // hr/penalties: the penalty rules (violations, what each costs the 1st to 4th time, how long repeats count, the
       // monthly cap). Everyone who clocks in reads it; only 'Penalty rules' changes it.
       // 'Automatic penalties' changes the auto part and the rules; 'Penalty rules' changes everything but the auto part. hr/autopen (the last day
@@ -814,7 +814,7 @@ service cloud.firestore {
         && (!('pens' in d) || (d.pens is list && d.pens.size() <= 100));
     }
     match /attendance/{id} {
-      allow read: if can('hr') || can('hr.fix') || (canClock() && id.matches(request.auth.uid + '_[0-9]{4}-[0-9]{2}'));
+      allow read: if canAny(['hr', 'hr.fix', 'hr.report']) || (canClock() && id.matches(request.auth.uid + '_[0-9]{4}-[0-9]{2}'));
       allow create, update: if ownPunch(id) || ownReply(id) || (can('hr') && attendanceShapeOk(id)
         && (resource == null || (request.resource.data.uid == resource.data.uid && request.resource.data.month == resource.data.month)))
         // 'Fix clock-ins and clock-outs': only the days (times and notes), never the penalties.
@@ -865,7 +865,8 @@ service cloud.firestore {
         && d.days <= (dateAt(d.to) - dateAt(d.from)).seconds() / 86400 + 1;
     }
     match /leaves/{id} {
-      allow read: if can('hr') || (canClock() && resource.data.uid == request.auth.uid);
+      // 'Month-end report' reads everyone's accepted days off, to count them.
+      allow read: if canAny(['hr', 'hr.report']) || (canClock() && resource.data.uid == request.auth.uid);
       allow create: if canClock()
         && request.resource.data.keys().hasOnly(['uid', 'name', 'from', 'to', 'kind', 'days', 'why', 'state', 'at'])
         && request.resource.data.uid == request.auth.uid

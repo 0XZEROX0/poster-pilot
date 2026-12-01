@@ -603,7 +603,7 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   const st = (by, kind, more = {}) => ({ at: 2, by, byName: 'X', kind, note: '', ...more })
   await ok('owner makes an Orders role', setDoc(doc(boss, 'roles/orders'), { name: 'Orders', perms: ['orders', 'orders.edit'] }))
   await ok('owner makes an Orders viewer role', setDoc(doc(boss, 'roles/ordview'), { name: 'Order viewer', perms: ['orders'] }))
-  const every = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto']
+  const every = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report']
   await ok('owner saves a role with every permission ticked', setDoc(doc(boss, 'roles/allperms'), { name: 'Everything', perms: every, pages: ['prices', 'builder'], v: 9 }))
   await no('owner saves a role with an unknown permission', setDoc(doc(boss, 'roles/allperms'), { name: 'Everything', perms: [...every, 'made.up'] }))
   await ok('owner makes an order changer role', setDoc(doc(boss, 'roles/ordchg'), { name: 'Order changer', perms: ['orders', 'orders.change'] }))
@@ -1073,6 +1073,19 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   await ok('automatic-penalties role reads the last run', getDoc(doc(ap, 'hr/autopen')))
   await no('automatic-penalties role writes the last run', setDoc(doc(ap, 'hr/autopen'), { last: '2026-12-01' }))
   await ok('automatic-penalties role logs it', setDoc(doc(ap, 'activity/ap1'), { at: serverTimestamp(), by: 'u-ap', byName: 'A', app: 'hr', act: 'hr.penalty_rules', what: 'x' }))
+  // Month-end report: reads everyone's month and days off, changes nothing.
+  await env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore()
+    await setDoc(doc(db, 'roles/reportrole'), { name: 'Month-end report', perms: ['hr.report'], v: 3 })
+    await setDoc(doc(db, 'members/u-mr'), m('mr@x.com', 'reportrole'))
+  })
+  const mr = as('u-mr', 'mr@x.com')
+  await ok('month-end report role reads everyone\'s month', getDocs(query(collection(mr, 'attendance'), where('month', '==', month))))
+  await ok('month-end report role reads days off', getDocs(collection(mr, 'leaves')))
+  await ok('month-end report role reads the shifts', getDoc(doc(mr, 'hr/shifts')))
+  await no('month-end report role gives a penalty', updateDoc(doc(mr, `attendance/u-st_${month}`), { pens: [] }))
+  await no('month-end report role accepts days off', updateDoc(doc(mr, 'leaves/r1'), { state: 'ok' }))
+  await no('month-end report role changes shifts', setDoc(doc(mr, 'hr/shifts'), { people: {} }))
   // Replies: a person answers their own penalty; nothing else in the month changes.
   const att = `attendance/u-st_${month}`
   await ok('staff replies to its penalty', updateDoc(doc(st, att), { rk: '1', 'replies.1': { text: 'I was at the bank for the shop', at: Date.now() } }))
