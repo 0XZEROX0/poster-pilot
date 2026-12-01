@@ -11,6 +11,20 @@ const products = Array.isArray(info.products) ? info.products : [];
 const n = products.length;
 let prow = {};
 try { prow = $('Read Posts Rows').all().map(i => i.json).find(r => r.row_number === info.row_number) || {}; } catch (e) {}
+// A case sold with its power supply ("Xigmatek Amun II 4 Fan ARGB + 650W 80+") is two lines in the spec list (user,
+// 2026-12-01): the case, and the power supply after ' + ' (named with the case's brand when it has none), unless the build
+// already has its own power supply. Only the spec list splits it; the case keeps its one photo.
+const splitCasePsu = list => {
+  const nm = x => String(x && x.name || '').replace(/\s+/g, ' ').trim();
+  if (list.some(x => x && x.slot === 'psu' && nm(x))) return list;
+  const c = list.find(x => x && x.slot === 'case' && nm(x).includes(' + '));
+  if (!c) return list;
+  const full = nm(c), at = full.indexOf(' + '), rest = full.slice(at + 3).trim();
+  if (!/\d{3,4}\s*W\b/i.test(rest)) return list;
+  const brand = full.split(' ')[0];
+  const psu = rest.toLowerCase().startsWith(brand.toLowerCase()) ? rest : brand + ' ' + rest;
+  return list.map(x => (x === c ? Object.assign({}, x, { name: full.slice(0, at).trim() }) : x)).concat([{ slot: 'psu', name: psu, qty: 1 }]);
+};
 let bparts = null;
 try { const v = JSON.parse(String(prow['Build parts'] || '')); if (Array.isArray(v) && v.length) bparts = v; } catch (e) {}
 const isBuild = !!bparts && n >= 2 && n <= 9;
@@ -90,8 +104,8 @@ const SPEC_ORDER = ['cpu', 'mb', 'ram', 'gpu', 'ssd', 'case', 'psu', 'cooler'];
 let specLines = [];
 if (isBuild) {
   const rank = p => { const i = SPEC_ORDER.indexOf(String(p && p.slot || '')); return i < 0 ? 99 : i; };
-  const ordered = bparts.map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i).map(x => x.p);
-  const names = ordered.map(p => (p.qty > 1 ? p.qty + 'x ' : '') + String(p.name).split(' ').slice(0, 7).join(' ').replace(/[\s,\-\/|+&]+$/, ''));
+  const ordered = splitCasePsu(bparts).map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i).map(x => x.p);
+  const names = ordered.map(p => (p.qty > 1 ? p.qty + 'x ' : '') + String(p.name).split(' ').slice(0, 7).join(' ').replace(/(?:\s\+|[\s,\-\/|&])+$/, '')); // keeps '80+'
   if (names.length <= 9) specLines = names;
   else for (let i = 0; i < names.length; i++) {
     const a = names[i], b = names[i + 1];
