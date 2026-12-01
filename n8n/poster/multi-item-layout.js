@@ -81,21 +81,27 @@ const lines = vTitle ? [shorten(vTitle)] : products.map(p => shorten(p.name));
 const longest = Math.max(...lines.map(l => l.length));
 const size = vTitle ? (longest > 38 ? 34 : 40) : (longest > 50 ? 28 : (longest > 38 ? 32 : 36)) - (n >= 3 ? 4 : 0);
 const optsHtml = vTitle && vOpts.length ? '<span class="opts">' + vOpts.map(esc).join(' &middot; ') + '</span>' : '';
-// PC build: the build name on top and the spec list under it, two short parts on one line ("CPU - MOTHERBOARD"),
-// with the model numbers (words with a digit) in the accent colour.
+// PC build (user, 2026-12-01): no build name, only the parts, all in one font and always in the same order: CPU,
+// motherboard, RAM, graphics card, SSD, case, power supply, cooler (anything else after them). One part per line;
+// only when there are more than 9 lines are two short parts put on one line ("A - B"). Model numbers (words with a
+// digit) are in the accent colour.
 const hiWords = s => esc(s).split(' ').map(w => /\d/.test(w) ? '<span class="hl">' + w + '</span>' : w).join(' ');
+const SPEC_ORDER = ['cpu', 'mb', 'ram', 'gpu', 'ssd', 'case', 'psu', 'cooler'];
 let specLines = [];
 if (isBuild) {
-  const names = bparts.map(p => (p.qty > 1 ? p.qty + 'x ' : '') + String(p.name).split(' ').slice(0, 7).join(' ').replace(/[\s,\-\/|+&]+$/, ''));
-  for (let i = 0; i < names.length; i++) {
+  const rank = p => { const i = SPEC_ORDER.indexOf(String(p && p.slot || '')); return i < 0 ? 99 : i; };
+  const ordered = bparts.map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i).map(x => x.p);
+  const names = ordered.map(p => (p.qty > 1 ? p.qty + 'x ' : '') + String(p.name).split(' ').slice(0, 7).join(' ').replace(/[\s,\-\/|+&]+$/, ''));
+  if (names.length <= 9) specLines = names;
+  else for (let i = 0; i < names.length; i++) {
     const a = names[i], b = names[i + 1];
     if (b && a.length + b.length <= 42) { specLines.push(a + ' - ' + b); i++; } else specLines.push(a);
   }
-  specLines = specLines.slice(0, 7);
+  specLines = specLines.slice(0, 9);
 }
-const buildTitle = isBuild ? shorten(String(prow['Item 1'] || info.item_name || '')) : '';
+const buildTitle = '';
 const specWide = Math.max(0, ...specLines.map(l => l.length));
-const specSize = specWide > 40 ? 16 : (specWide > 32 ? 18 : 20);
+const specSize = specWide > 40 ? 17 : (specWide > 32 ? 19 : 21);
 h = isBuild
   ? h.replace(/<div class="name">[\s\S]*?<\/div>/, () => '<div class="name bspec">' + (buildTitle ? '<span class="btitle">' + esc(buildTitle) + '</span>' : '') + '<span class="blines">' + specLines.map(hiWords).join('<br>') + '</span></div>')
   : h.replace(/<div class="name">[\s\S]*?<\/div>/, () => '<div class="name">' + lines.map(esc).join('<br>') + optsHtml + '</div>');
@@ -306,9 +312,10 @@ var cx=-tot/2,mid=BUILD.kind==='mb'?-0.08*W:0;for(j=0;j<fr.length;j++){var q=fr[
 var P={name:'build-'+BUILD.kind,x:x,y:y,z:z,rot:R};
 for(var t=0;t<8;t++){var worst=-1,wv=0.5;for(i=0;i<n;i++){if(i===hb||FRONT[BUILD.roles[i]])continue;var v=seen(P,i);if(v<wv){wv=v;worst=i;}}
 if(worst<0)break;var d=P.x[worst]<0?-1:1;P.x[worst]+=d*0.1*W;}
-/* AI check fixes, then: move by dx / dy hero widths / heights, depth z. Only on the second render of a poster. */
+/* AI check fixes, then: move by dx / dy hero widths / heights, depth z. Only on the second render of a poster. The small
+   parts in front (CPU, RAM, SSD) always stay in front of the big parts, so the AI check can never hide one behind another. */
 for(i=0;i<n;i++){var fx2=FX[BUILD.roles[i]];if(!fx2||i===hb)continue;
-if(FRONT[BUILD.roles[i]]&&fx2.s){w[i]*=fx2.s;h[i]*=fx2.s;}if(fx2.dx)P.x[i]+=fx2.dx*W;if(fx2.dy)P.y[i]=Math.max(0,P.y[i]+fx2.dy*H);if(fx2.z!=null&&fx2.z!==0)P.z[i]=fx2.z;}
+if(FRONT[BUILD.roles[i]]&&fx2.s){w[i]*=fx2.s;h[i]*=fx2.s;}if(fx2.dx)P.x[i]+=fx2.dx*W;if(fx2.dy)P.y[i]=Math.max(0,P.y[i]+fx2.dy*H);if(fx2.z!=null&&fx2.z!==0)P.z[i]=FRONT[BUILD.roles[i]]?Math.max(6,fx2.z):Math.min(5,fx2.z);}
 return P;}
 function fit(P){var mnX=1e9,mxX=-1e9,H=0,j,vis=0;
 for(i=0;i<n;i++){mnX=Math.min(mnX,P.x[i]-w[i]/2);mxX=Math.max(mxX,P.x[i]+w[i]/2);H=Math.max(H,P.y[i]+h[i]);}
