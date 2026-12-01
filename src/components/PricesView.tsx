@@ -8,7 +8,8 @@ import { MarketLine, MarketPanel, MarketSheet, type PriceCellFn } from './PriceM
 import { CompetitorShopsSheet } from './CompetitorShops'
 import { CategoriesSheet } from './PriceCategories'
 import { BundleSheet } from './BundleSheet'
-import { QuickViewButton, QuickViewSheet } from './PriceQuickView'
+import { QuickViewButton, QuickViewSheet, SendBundleButton } from './PriceQuickView'
+import { partsOut } from '../data/bundles'
 import { isCheaperElsewhere, mktOf } from '../data/priceMarket'
 import { Sheet } from './Sheet'
 import { Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
@@ -75,6 +76,12 @@ export function PricesView({ data }: { data: Data }) {
   const canQuick = allowed('prices.quick')
   const [quick, setQuick] = useState<{ cat: PriceCategory; item: PriceItem } | null>(null)
   const quickFor = (c: PriceCategory, item: PriceItem) => (canQuick && item.kind ? () => setQuick({ cat: c, item }) : undefined)
+  // 'Send bundles to Designer': a bundle (not a PC build, not yet) goes to Designer as an offer on its own.
+  const canBundleSend = allowed('prices.bundles.send')
+  const [sendOne, setSendOne] = useState<{ cat: PriceCategory; item: PriceItem } | null>(null)
+  const sendFor = (c: PriceCategory, item: PriceItem) => (canBundleSend && item.kind === 'bundle' ? () => setSendOne({ cat: c, item }) : undefined)
+  // A build or bundle with a part that is out of stock in the price list is marked, and so is that part.
+  const outOf = (item: PriceItem) => (item.kind ? partsOut(item.parts, cats).length : 0)
   const openItem = (c: PriceCategory, item: PriceItem) => (item.kind && canBuilds ? setBundle({ cat: c.id, item }) : setOpen({ cat: c.id, item }))
   // Ticking products: to change or delete many at once ('prices.bulk'), or send them to Designer ('prices.designer').
   const canMany = canEdit && allowed('prices.bulk')
@@ -201,13 +208,13 @@ export function PricesView({ data }: { data: Data }) {
                 {showCost && <span role="columnheader" className="ptable-num ptable-cost">{t('Cost')}</span>}
               </div>
               {shown.map(({ cat: c, item }, i) => (
-                <ListRow key={`${c.id}/${item.id}`} cat={c} item={item} tick={tickOf(c, item)} onQuick={quickFor(c, item)} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
+                <ListRow key={`${c.id}/${item.id}`} cat={c} item={item} tick={tickOf(c, item)} onQuick={quickFor(c, item)} onSendBundle={sendFor(c, item)} partsOut={outOf(item)} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
               ))}
             </div>
           ) : (
             <div className="pgrid">
               {shown.map(({ cat: c, item }, i) => (
-                <PriceCard key={`${c.id}/${item.id}`} cat={c} item={item} tick={tickOf(c, item)} onQuick={quickFor(c, item)} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
+                <PriceCard key={`${c.id}/${item.id}`} cat={c} item={item} tick={tickOf(c, item)} onQuick={quickFor(c, item)} onSendBundle={sendFor(c, item)} partsOut={outOf(item)} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
               ))}
             </div>
           )}
@@ -221,7 +228,8 @@ export function PricesView({ data }: { data: Data }) {
         const item = c?.items.find((i) => i.id === mkt.id)
         return c && item ? <MarketSheet cat={c} item={item} cell={priceCell} onClose={() => setMkt(null)} /> : null
       })()}
-      {quick && <QuickViewSheet cat={quick.cat} item={quick.item} onClose={() => setQuick(null)} />}
+      {quick && <QuickViewSheet cat={quick.cat} item={quick.item} cats={cats} onSend={sendFor(quick.cat, quick.item) && (() => { setSendOne(quick); setQuick(null) })} onClose={() => setQuick(null)} />}
+      {sendOne && <NewPostSheet data={data} start={[productOf(sendOne.cat, sendOne.item, data.products)]} onClose={() => setSendOne(null)} />}
       {bundle && <BundleSheet cats={cats} cat={bundle.cat} item={bundle.item} onClose={() => setBundle(null)} onSaved={(c) => { if (cat && cat !== c) setCat(c) }} />}
       {catsOpen && <CategoriesSheet cats={cats} onClose={() => setCatsOpen(false)} onAdded={setCat} />}
       {changes && <ChangesSheet cats={cats} withCost={canCost} onClose={() => setChanges(false)} />}
@@ -229,18 +237,23 @@ export function PricesView({ data }: { data: Data }) {
       {shopsOpen && <CompetitorShopsSheet onClose={() => setShopsOpen(false)} />}
       {canTick && !manyOpen && !sendOpen && (
         <PriceBulkBar n={tickedRows.length} total={rows.length} onAll={tickAll} onNone={tickNone}
-          onSend={canSend ? () => setSendOpen(true) : undefined}
+          onSend={canSend ? () => {
+            // PC builds are not sent to Designer yet: they are left out of the ticked products.
+            const builds = tickedRows.filter((r) => r.item.kind === 'build').length
+            if (builds) showToast(t('PC builds cannot be sent to Designer yet, so they were left out.'))
+            if (builds < tickedRows.length) setSendOpen(true)
+          } : undefined}
           onEdit={canMany ? () => setManyOpen(true) : undefined}
           onDelete={canMany ? async () => { if (await deleteTicked(tickedRows, canCost ? costMap : null)) tickNone() } : undefined} />
       )}
       {manyOpen && tickedRows.length > 0 && <ManyEditSheet list={tickedRows} cats={cats} costMap={canCost ? costMap : null} onClose={() => setManyOpen(false)} onDone={() => { setManyOpen(false); tickNone() }} />}
-      {sendOpen && tickedRows.length > 0 && <NewPostSheet data={data} start={tickedRows.map((r) => productOf(r.cat, r.item, data.products))} onClose={() => { setSendOpen(false); tickNone() }} />}
+      {sendOpen && tickedRows.length > 0 && <NewPostSheet data={data} start={tickedRows.filter((r) => r.item.kind !== 'build').map((r) => productOf(r.cat, r.item, data.products))} onClose={() => { setSendOpen(false); tickNone() }} />}
     </div>
   )
 }
 
 /** cost: the costs when they are on screen, else null. onMkt: opens the competitor prices (only for those who may see them). */
-type RowProps = { cat: PriceCategory; item: PriceItem; tick?: { on: boolean; onToggle: () => void }; canEdit: boolean; cost: CostMap | null; catHead: string; groupHead: string; onOpen?: () => void; onMkt?: () => void; onQuick?: () => void }
+type RowProps = { cat: PriceCategory; item: PriceItem; tick?: { on: boolean; onToggle: () => void }; canEdit: boolean; cost: CostMap | null; catHead: string; groupHead: string; onOpen?: () => void; onMkt?: () => void; onQuick?: () => void; onSendBundle?: () => void; partsOut?: number }
 
 /**
  * The name part of a row or card. Not a <button>, so the product name can be selected and copied.
@@ -306,16 +319,19 @@ function WebChip({ item }: { item: PriceItem }) {
   return <Chip tone="good">{t('Website')}</Chip>
 }
 const saver = (cat: PriceCategory, item: PriceItem) => (field: 'in' | 'alone' | 'online' | 'onlineSale', value: number | null) => prices.save(cat.id, item.id, { [field]: value }, item).catch(fail)
+/** A PC build or bundle has one price (set when it was made). It is kept in both In build and Alone, so everything that reads them still works. */
+const savePrice = (cat: PriceCategory, item: PriceItem) => (value: number | null) => prices.save(cat.id, item.id, { in: value, alone: value }, item).catch(fail)
+const priceOf = (item: PriceItem) => item.alone ?? item.in
 
 /** One line of the table: name and company, specs, then the two prices you can type into. */
-function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt, onQuick }: RowProps) {
+function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt, onQuick, onSendBundle, partsOut: out = 0 }: RowProps) {
   const save = saver(cat, item)
   const red = Boolean(onMkt) && isCheaperElsewhere(item)
   return (
     <>
       {catHead && <div className="ptable-cat" role="row"><span role="cell">{catHead}</span></div>}
       {groupHead && <div className="ptable-group" role="row"><span role="cell">{groupHead}</span></div>}
-      <div className={`ptable-row${item.hidden ? ' price-hidden' : ''}${red ? ' ptable-cheaper' : ''}${tick?.on ? ' ticked' : ''}`} role="row">
+      <div className={`ptable-row${item.hidden ? ' price-hidden' : ''}${red ? ' ptable-cheaper' : ''}${out ? ' part-out' : ''}${tick?.on ? ' ticked' : ''}`} role="row">
         <Opener className={`ptable-name${tick ? ' with-tick' : ''}`} role="cell" onOpen={onOpen}>
           {tick && <TickBox on={tick.on} onToggle={tick.onToggle} name={item.name} />}
           <span className="row-title" dir="auto">{item.name || t('(no name)')}</span>
@@ -324,14 +340,20 @@ function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, o
             {item.warranty ? <span>{tn('%n y', { n: item.warranty })}</span> : null}
             {item.hidden && <Chip tone="warn">{t('Hidden')}</Chip>}
             <KindChip item={item} />
+            {out > 0 && <Chip tone="warn">{tn(out === 1 ? '%n part out of stock' : '%n parts out of stock', { n: out })}</Chip>}
             {onQuick && <QuickViewButton onOpen={onQuick} />}
+            {onSendBundle && <SendBundleButton onSend={onSendBundle} />}
             <WebChip item={item} />
           </span>
         </Opener>
         <span className="ptable-specs" role="cell">{specsOf(item).map((s) => <Chip key={s} tone="info">{s}</Chip>)}</span>
         <span className="ptable-stock" role="cell"><StockToggle cat={cat} item={item} canEdit={canEdit} /></span>
-        <PriceCell value={item.in} label={t('In build')} canEdit={canEdit} onSave={(v) => save('in', v)} />
-        <PriceCell value={item.alone} label={t('Alone')} canEdit={canEdit} onSave={(v) => save('alone', v)} />
+        {item.kind ? (
+          <span className="ptable-one"><small>{t('Price')}</small><PriceCell value={priceOf(item)} label={t('Price')} canEdit={canEdit} onSave={savePrice(cat, item)} /></span>
+        ) : <>
+          <PriceCell value={item.in} label={t('In build')} canEdit={canEdit} onSave={(v) => save('in', v)} />
+          <PriceCell value={item.alone} label={t('Alone')} canEdit={canEdit} onSave={(v) => save('alone', v)} />
+        </>}
         {seeWeb() && (
           <span className="ptable-web" title={t('Website prices')}>
             <PriceCell value={item.online ?? null} label={t('Price before')} canEdit={canEdit} onSave={(v) => save('online', v)} />
@@ -346,14 +368,14 @@ function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, o
 }
 
 /** The same product as a card: tap the top to open it, type into either price at the bottom. */
-function PriceCard({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt, onQuick }: RowProps) {
+function PriceCard({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt, onQuick, onSendBundle, partsOut: out = 0 }: RowProps) {
   const save = saver(cat, item)
   const red = Boolean(onMkt) && isCheaperElsewhere(item)
   return (
     <>
       {catHead && <h3 className="pgrid-head">{catHead}</h3>}
       {groupHead && <h4 className="pgrid-group">{groupHead}</h4>}
-      <article className={`pcard${item.hidden ? ' price-hidden' : ''}${item.out ? ' pcard-out' : ''}${red ? ' pcard-cheaper' : ''}${tick ? ' with-tick' : ''}${tick?.on ? ' ticked' : ''}`}>
+      <article className={`pcard${item.hidden ? ' price-hidden' : ''}${item.out ? ' pcard-out' : ''}${red ? ' pcard-cheaper' : ''}${out ? ' part-out' : ''}${tick ? ' with-tick' : ''}${tick?.on ? ' ticked' : ''}`}>
         {tick && <span className="pcard-tick"><TickBox on={tick.on} onToggle={tick.onToggle} name={item.name} /></span>}
         <span className="pcard-stock"><StockToggle cat={cat} item={item} canEdit={canEdit} /></span>
         <Opener className="pcard-top" onOpen={onOpen}>
@@ -364,14 +386,20 @@ function PriceCard({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen,
             {item.warranty ? <Chip>{tn('%n y', { n: item.warranty })}</Chip> : null}
             {item.hidden && <Chip tone="warn">{t('Hidden')}</Chip>}
             <KindChip item={item} />
+            {out > 0 && <Chip tone="warn">{tn(out === 1 ? '%n part out of stock' : '%n parts out of stock', { n: out })}</Chip>}
             {onQuick && <QuickViewButton onOpen={onQuick} />}
+            {onSendBundle && <SendBundleButton onSend={onSendBundle} />}
             <WebChip item={item} />
           </span>
         </Opener>
         {onMkt && <MarketLine item={item} onOpen={onMkt} />}
         <div className="pcard-prices">
-          <label><span>{t('In build')}</span><PriceCell value={item.in} label={t('In build')} canEdit={canEdit} onSave={(v) => save('in', v)} /></label>
-          <label><span>{t('Alone')}</span><PriceCell value={item.alone} label={t('Alone')} canEdit={canEdit} onSave={(v) => save('alone', v)} /></label>
+          {item.kind
+            ? <label className="pcard-one"><span>{t('Price')}</span><PriceCell value={priceOf(item)} label={t('Price')} canEdit={canEdit} onSave={savePrice(cat, item)} /></label>
+            : <>
+              <label><span>{t('In build')}</span><PriceCell value={item.in} label={t('In build')} canEdit={canEdit} onSave={(v) => save('in', v)} /></label>
+              <label><span>{t('Alone')}</span><PriceCell value={item.alone} label={t('Alone')} canEdit={canEdit} onSave={(v) => save('alone', v)} /></label>
+            </>}
           {seeWeb() && <div className="pcard-web">
             <span className="pcard-web-tag"><Icon name="globe" size={12} />{t('Website')}</span>
             <label><span>{t('Price before')}</span><PriceCell value={item.online ?? null} label={t('Price before')} canEdit={canEdit} onSave={(v) => save('online', v)} /></label>
@@ -563,10 +591,15 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, cos
             <ul>{(item.parts ?? []).map((p, i) => <li key={i} dir="auto">{p.qty > 1 ? `${p.qty} × ` : ''}{p.name}</li>)}</ul>
           </div>
         )}
-        <div className="form-row two">
-          <label><span>{t('In build')}</span><input inputMode="numeric" value={inb} readOnly={ro} onChange={(e) => setIn(e.target.value)} /></label>
-          <label><span>{t('Alone')}</span><input inputMode="numeric" value={alone} readOnly={ro} onChange={(e) => setAlone(e.target.value)} /></label>
-        </div>
+        {item?.kind ? (
+          // A build or bundle has one price; it is saved as both In build and Alone.
+          <label><span>{t('Price')}</span><input inputMode="numeric" value={alone || inb} readOnly={ro} onChange={(e) => { setIn(e.target.value); setAlone(e.target.value) }} /></label>
+        ) : (
+          <div className="form-row two">
+            <label><span>{t('In build')}</span><input inputMode="numeric" value={inb} readOnly={ro} onChange={(e) => setIn(e.target.value)} /></label>
+            <label><span>{t('Alone')}</span><input inputMode="numeric" value={alone} readOnly={ro} onChange={(e) => setAlone(e.target.value)} /></label>
+          </div>
+        )}
         {seeWeb() && <fieldset className="web-prices">
           <legend><Icon name="globe" size={14} />{t('Website prices')}</legend>
           <div className="form-row two">

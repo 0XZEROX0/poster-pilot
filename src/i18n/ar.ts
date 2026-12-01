@@ -2173,4 +2173,9 @@ export const ar: Record<string, string> = {
   "Could not copy. Select the text and copy it by hand.": "تعذر النسخ. حدد النص وانسخه يدويًا.",
   "Quick view of builds and bundles": "عرض سريع للتجميعات والباقات",
   "See a Quick view button on PC builds and bundles in Prices that opens a large window with all their parts and prices, and copy the list. It changes nothing, so it also works for people who can only look at prices.": "زر عرض سريع على تجميعات PC والباقات في الأسعار يفتح نافذة كبيرة بكل القطع والأسعار، مع نسخ القائمة. لا يغيّر أي شيء، لذلك يعمل أيضًا لمن يرى الأسعار فقط.",
+  "%n part out of stock": "%n قطعة غير متوفرة",
+  "%n parts out of stock": "%n قطع غير متوفرة",
+  "PC builds cannot be sent to Designer yet, so they were left out.": "لا يمكن إرسال تجميعات PC إلى المصمم بعد، لذلك تم استبعادها.",
+  "Send bundles to Designer": "إرسال الباقات إلى المصمم",
+  "A Send to Designer button on bundles in Prices (and in their Quick view) that sends the bundle to Designer as an offer, like Send products to Designer. With Approve designs too, the offer skips offer approval and goes straight to its design. PC builds cannot be sent yet.": "زر إرسال إلى المصمم على الباقات في الأسعار (وفي العرض السريع) يرسل الباقة إلى المصمم كعرض، مثل إرسال المنتجات إلى المصمم. مع اعتماد التصميمات أيضًا، يتخطى العرض الاعتماد ويذهب مباشرة لتصميمه. لا يمكن إرسال تجميعات PC بعد.",
 }

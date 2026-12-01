@@ -2268,3 +2268,15 @@ button.pr-row:hover { background: var(--surface-2); }
   .quick-slot { grid-column: 1 / -1; }
   .quick-view { font-size: 1rem; }
 }
+
+/* A build or bundle with a part out of stock, and that part in its Quick view. */
+.pcard.part-out { box-shadow: 0 0 0 2px var(--warn), var(--shadow); }
+.ptable-row.part-out { box-shadow: inset 4px 0 0 var(--warn); background: var(--warn-soft); }
+.quick-parts li.quick-out { background: var(--warn-soft); }
+.quick-parts li.quick-out .quick-name { color: var(--warn); }
+.sheet-foot:has(.quick-send) { flex-wrap: wrap; }
+
+/* A PC build or bundle has one price: it takes the place of In build and Alone. */
+.ptable-one { grid-column: span 2; display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
+.ptable-one small { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.pcard-prices .pcard-one { grid-column: 1 / -1; }

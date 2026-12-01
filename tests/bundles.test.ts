@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { emptyLine, type Line } from '../src/data/builder'
-import { bundleTotals, extraFor, isBuildCategory, linesOf, partCats, partsDrift, partsOf, slotForCat, startLines, suggestName } from '../src/data/bundles'
+import { bundleTotals, extraFor, isBuildCategory, kindCategory, linesOf, partCats, partsDrift, partsOf, slotForCat, startLines, suggestName } from '../src/data/bundles'
 import { categoryOf, diff, type PriceCategory, type PriceItem } from '../src/data/prices'
 
 const L = (over: Partial<Line>): Line => ({ ...emptyLine('extra'), name: 'x', ...over })
@@ -72,6 +72,16 @@ describe('helpers', () => {
     expect(suggestName('build', rows)).toBe('PC build: AMD Ryzen 5 7600X + ASUS Dual RTX 5060')
     expect(suggestName('bundle', rows)).toBe('Bundle: Asus Prime B850M-K + AMD Ryzen 5 7600X + ASUS Dual RTX 5060')
     expect(suggestName('build', [])).toBe('')
+  })
+  it('puts PC builds and bundles in their own categories', () => {
+    const C = (id: string, name: string) => ({ id, name, order: 1, items: [] })
+    const both = C('both', 'PC builds & bundles'), pc = C('pc', 'PC'), bun = C('bun', 'Bundles'), cases = C('case', 'PC cases')
+    expect(kindCategory('build', [both, cases, bun])).toBeNull()
+    expect(kindCategory('build', [both, cases, pc, bun])?.id).toBe('pc')
+    expect(kindCategory('build', [C('x', 'PC build')])?.id).toBe('x')
+    expect(kindCategory('build', [C('a', 'تجميعات')])?.id).toBe('a')
+    expect(kindCategory('bundle', [both, pc, bun])?.id).toBe('bun')
+    expect(kindCategory('bundle', [both, pc])).toBeNull()
   })
   it('finds the builds category and keeps builds out of the parts to pick', () => {
     expect(isBuildCategory({ id: 'c1', name: 'PC builds & bundles', order: 1, items: [] })).toBe(true)

@@ -343,6 +343,12 @@ await ok('owner gives the sender Approve designs', setDoc(doc(boss, 'roles/price
 await ok('designer approves their own new offer', updateDoc(doc(pricer, 'posts/sd1'), { offer: 'Approved', offerBy: 'P', offerNote: '', 'appEdits.offer': 'Approved' }))
 await no('designer sets their offer back to waiting', updateDoc(doc(pricer, 'posts/sd1'), { offer: '' }))
 await no('designer approves someone else\'s offer', updateDoc(doc(pricer, 'posts/p5'), { offer: 'Approved', offerBy: 'P', offerNote: '' }))
+// Send bundles to Designer: creates an offer without Create offers, and with Approve designs approves its own new one
+await ok('owner makes role bundle-send only', setDoc(doc(boss, 'roles/pricer'), { name: 'Pricer', perms: ['prices.bundles.send'] }))
+await ok('bundle-send role creates an offer', setDoc(doc(pricer, 'posts/sb1'), { items: [], createdBy: 'u-hr2', zone: 'offer' }))
+await no('bundle-send role approves their own offer (no Approve designs)', updateDoc(doc(pricer, 'posts/sb1'), { offer: 'Approved', offerBy: 'P', offerNote: '' }))
+await ok('owner gives the bundle sender Approve designs', setDoc(doc(boss, 'roles/pricer'), { name: 'Pricer', perms: ['prices.bundles.send', 'designs.approve'] }))
+await ok('bundle sender approves their own new offer', updateDoc(doc(pricer, 'posts/sb1'), { offer: 'Approved', offerBy: 'P', offerNote: '', 'appEdits.offer': 'Approved' }))
 await ok('owner takes Send products to Designer away', setDoc(doc(boss, 'roles/pricer'), { name: 'Pricer', perms: ['designs.approve'] }))
 await no('approver without Send products creates an offer', setDoc(doc(pricer, 'posts/sd3'), { items: [], createdBy: 'u-hr2' }))
 await ok('owner gives pricer Edit prices back (no bulk)', setDoc(doc(boss, 'roles/pricer'), { name: 'Pricer', perms: ['prices.edit'] }))
