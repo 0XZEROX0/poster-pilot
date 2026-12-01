@@ -166,6 +166,13 @@ function push(k){if(!bgm[k]&&isBg(k)){bgm[k]=1;st[sp++]=k;}}
 for(var a=0;a<W;a++){push(a);push((H-1)*W+a);}
 for(var b=0;b<H;b++){push(b*W);push(b*W+W-1);}
 while(sp>0){var k=st[--sp],kx=k%W,ky=(k-kx)/W;if(kx>0)push(k-1);if(kx<W-1)push(k+1);if(ky>0)push(k-W);if(ky<H-1)push(k+W);}
+/* RAM (user, 2026-12-01): a silver / white heat spreader on a white photo melts into the background, so the colour cut bites
+   into it. A RAM stick is a plain bar, so every background pixel that lies between product pixels both across its row and
+   down its column is part of the stick and is kept. */
+if(hasBg&&BUILD&&BUILD.roles){var pi=el.closest('.pitem'),all=pi?Array.prototype.indexOf.call(pi.parentNode.querySelectorAll('.pitem'),pi):-1;
+if(all>=0&&BUILD.roles[all]==='ram'){var rx0=new Int32Array(H).fill(W),rx1=new Int32Array(H).fill(-1),cy0=new Int32Array(W).fill(H),cy1=new Int32Array(W).fill(-1);
+for(var q1=0;q1<N;q1++){if(bgm[q1])continue;var ux=q1%W,uy=(q1-ux)/W;if(ux<rx0[uy])rx0[uy]=ux;if(ux>rx1[uy])rx1[uy]=ux;if(uy<cy0[ux])cy0[ux]=uy;if(uy>cy1[ux])cy1[ux]=uy;}
+for(var q3=0;q3<N;q3++){if(!bgm[q3])continue;var vx=q3%W,vy=(q3-vx)/W;if(vx>rx0[vy]&&vx<rx1[vy]&&vy>cy0[vx]&&vy<cy1[vx])bgm[q3]=0;}}}
 var lab=new Int32Array(N),comps=[],cid=0;
 for(var q=0;q<N;q++){
 if(bgm[q]||lab[q])continue;
@@ -259,38 +266,49 @@ x[C]=-tot2/2+w[C]/2;x[D]=tot2/2-w[D]/2;y[C]=y[D]=Math.max(fh-UP*bh,0.18*fh);z[C]
 return {name:'grid',x:x,y:y,z:z};}
 function staggerPlan(){var S=stackPlan(),ord=[],j;for(i=0;i<n;i++)ord.push(i);ord.sort(function(p,q){return S.z[q]-S.z[p];});
 for(j=1;j<ord.length;j++){S.x[ord[j]]=(j%2?-1:1)*0.1*w[ord[j]];}S.name='stagger';return S;}
-/* PC build: the hero part in the middle; every other part at its own place around it, given as [centre x in hero widths,
-   bottom y in hero heights, depth]. Depth 3 is the hero: lower numbers stand behind it, higher ones in front of it.
-   case - motherboard behind on the upper left, graphics card behind on the right, cooler far left, PSU / RAM / SSD / CPU in front, low
-   mb   - case on the right next to it, graphics card behind on the upper left, cooler behind on the upper right, RAM and SSD
-          peeking out on the left, CPU in front on the left, PSU peeking out behind the case
-   gpu  - the graphics card shown bigger, case behind on the upper right, motherboard behind on the upper left, the small parts
-          in front at both sides so the card stays clear */
+/* PC build (user, 2026-12-01): the hero part in the middle and the other parts packed close on both sides of it, every part
+   standing on the podium (nothing floats), each one overlapping its neighbour a little. A side list is
+   [part, overlap (share of its own width that tucks behind / in front of its neighbour), depth, turn]. Depth 3 is the hero:
+   lower numbers stand behind it, higher ones in front. The graphics card always stands in front so it is clearly seen, and a
+   long flat card is turned upright ('v') next to the case so it fills the space on the right.
+   case - motherboard behind on the left with the cooler in front of it; graphics card upright in front on the right, PSU behind it
+   mb   - graphics card upright in front on the left with the cooler; case behind on the right, PSU behind it
+   gpu  - motherboard behind on the left with the cooler; case behind on the right, PSU behind it */
 var BT={
-case:{mb:[-0.6,0.36,1],gpu:[0.64,0.22,1],cooler:[-0.98,0.08,2],psu:[-0.62,0,5],ram:[-0.2,0.06,5],ssd:[0.14,0,6],cpu:[0.55,0,7],fans:[0.9,0.5,0]},
-mb:{case:[0.74,0,1],gpu:[-0.7,0.14,1],cooler:[0.56,0.06,4],ram:[-0.64,0.2,2],ssd:[-0.56,0.04,2],cpu:[-0.46,0,6],psu:[1.02,0,0],fans:[0.95,0.6,0]},
-gpu:{case:[0.56,0.22,0],mb:[-0.56,0.34,0],cooler:[-0.95,0.1,1],psu:[-0.78,0,5],ram:[-0.42,0,4],ssd:[0.44,0,5],cpu:[0.8,0,6],fans:[0.95,0.6,0]}};
+case:{L:[['mb',0.42,1],['cooler',0.5,4]],R:[['gpu',0.3,4,'v'],['psu',0.35,2]]},
+mb:{L:[['gpu',0.3,5,'v'],['cooler',0.45,4]],R:[['case',0.35,1],['psu',0.4,0]]},
+gpu:{L:[['mb',0.45,1],['cooler',0.45,4]],R:[['case',0.4,1],['psu',0.4,2]]}};
 /* Small parts (CPU, RAM, SSD) always stand in one row in front, low and side by side, so none hides another; each is at
    most 40% of the hero's height. Then every part is checked: a part less than half visible (hidden behind parts in
-   front of it) is moved outwards and a little up, up to 8 times. */
+   front of it) is moved outwards, up to 8 times. */
 var FRONT={ram:1,cpu:2,ssd:3};
 function seen(P,i){var a=w[i]*h[i],c=0,j;for(j=0;j<n;j++){if(j===i||P.z[j]<=P.z[i])continue;
 var ox=Math.min(P.x[i]+w[i]/2,P.x[j]+w[j]/2)-Math.max(P.x[i]-w[i]/2,P.x[j]-w[j]/2),oy=Math.min(P.y[i]+h[i],P.y[j]+h[j])-Math.max(P.y[i],P.y[j]);
 if(ox>0&&oy>0)c+=ox*oy;}return a>0?Math.max(0,1-c/a):1;}
-function buildPlan(){var hb=BUILD.hero,T=BT[BUILD.kind]||BT.case,x=[],y=[],z=[],W=w[hb],H=h[hb],side=1,fr=[],j;
-for(i=0;i<n;i++){if(i===hb){x[i]=0;y[i]=0;z[i]=3;continue;}var role=BUILD.roles[i];
+function buildPlan(){var hb=BUILD.hero,T=BT[BUILD.kind]||BT.case,x=[],y=[],z=[],R=[],W=w[hb],H=h[hb],fr=[],j,FX=window.__BUILD_FIX||{};
+var turn=function(i){var t=w[i];w[i]=h[i];h[i]=t;R[i]=!R[i];};
+var spot={},rest=[];for(i=0;i<n;i++){y[i]=0;R[i]=false;if(i===hb){x[i]=0;z[i]=3;continue;}var role=BUILD.roles[i];
 if(FRONT[role]){var f=Math.min(1,0.4*H/h[i]);w[i]*=f;h[i]*=f;fr.push(i);continue;}
-var a=T[role];if(!a){a=[side*0.75,0,4];side=-side;}x[i]=a[0]*W;y[i]=a[1]*H;z[i]=a[2];}
+spot[role]=i;rest.push(i);}
+/* Each side: parts in list order going outwards; parts not in the lists go to the shorter side. */
+var sides={L:[],R:[]},used={};
+['L','R'].forEach(function(sd){(T[sd]||[]).forEach(function(e){var i=spot[e[0]];if(i==null||used[i])return;used[i]=1;sides[sd].push({i:i,ov:e[1],z:e[2],v:e[3]==='v'});});});
+rest.forEach(function(i){if(used[i])return;var sd=sides.L.length<=sides.R.length?'L':'R';sides[sd].push({i:i,ov:0.4,z:4,v:false});});
+/* AI check fixes (window.__BUILD_FIX, per part kind): r turns the part (upright <-> flat), s scales it. Side parts are at most as tall as the hero (a flat graphics card hero: up to 60% of its width). */
+['L','R'].forEach(function(sd){sides[sd].forEach(function(e){var i=e.i,fx=FX[BUILD.roles[i]]||{};
+if(e.v&&w[i]>1.3*h[i])turn(i);if(fx.r)turn(i);if(fx.s){w[i]*=fx.s;h[i]*=fx.s;}
+var lim=BUILD.kind==='gpu'?Math.max(0.95*H,0.6*W):0.95*H;if(h[i]>lim){var g=lim/h[i];w[i]*=g;h[i]*=g;}});});
+['L','R'].forEach(function(sd){var dir=sd==='L'?-1:1,edge=W/2;sides[sd].forEach(function(e){var i=e.i;
+x[i]=dir*(edge+w[i]/2-e.ov*w[i]);z[i]=e.z;edge=Math.abs(x[i])+w[i]/2;});});
 fr.sort(function(p,q){return FRONT[BUILD.roles[p]]-FRONT[BUILD.roles[q]];});
-var gap=0.04*W,tot=-gap;for(j=0;j<fr.length;j++)tot+=w[fr[j]]+gap;
-var cx=-tot/2,mid=BUILD.kind==='mb'?-0.12*W:0;for(j=0;j<fr.length;j++){var q=fr[j];x[q]=mid+cx+w[q]/2;y[q]=0;z[q]=6+j;cx+=w[q]+gap;}
-var P={name:'build-'+BUILD.kind,x:x,y:y,z:z};
+var gap=0.03*W,tot=-gap;for(j=0;j<fr.length;j++)tot+=w[fr[j]]+gap;
+var cx=-tot/2,mid=BUILD.kind==='mb'?-0.08*W:0;for(j=0;j<fr.length;j++){var q=fr[j];x[q]=mid+cx+w[q]/2;z[q]=6+j;cx+=w[q]+gap;}
+var P={name:'build-'+BUILD.kind,x:x,y:y,z:z,rot:R};
 for(var t=0;t<8;t++){var worst=-1,wv=0.5;for(i=0;i<n;i++){if(i===hb||FRONT[BUILD.roles[i]])continue;var v=seen(P,i);if(v<wv){wv=v;worst=i;}}
-if(worst<0)break;var d=P.x[worst]<0?-1:1;P.x[worst]+=d*0.12*W;P.y[worst]+=0.04*H;}
-/* Fixes asked for by the AI check of the finished poster (window.__BUILD_FIX, per part kind): move by dx / dy hero
-   widths / heights, scale s, depth z. Only on the second render of a poster. */
-var FX=window.__BUILD_FIX||{};for(i=0;i<n;i++){var fx=FX[BUILD.roles[i]];if(!fx)continue;
-if(fx.s){w[i]*=fx.s;h[i]*=fx.s;}if(fx.dx)P.x[i]+=fx.dx*W;if(fx.dy)P.y[i]=Math.max(0,P.y[i]+fx.dy*H);if(fx.z!=null)P.z[i]=fx.z;}
+if(worst<0)break;var d=P.x[worst]<0?-1:1;P.x[worst]+=d*0.1*W;}
+/* AI check fixes, then: move by dx / dy hero widths / heights, depth z. Only on the second render of a poster. */
+for(i=0;i<n;i++){var fx2=FX[BUILD.roles[i]];if(!fx2||i===hb)continue;
+if(FRONT[BUILD.roles[i]]&&fx2.s){w[i]*=fx2.s;h[i]*=fx2.s;}if(fx2.dx)P.x[i]+=fx2.dx*W;if(fx2.dy)P.y[i]=Math.max(0,P.y[i]+fx2.dy*H);if(fx2.z!=null&&fx2.z!==0)P.z[i]=fx2.z;}
 return P;}
 function fit(P){var mnX=1e9,mxX=-1e9,H=0,j,vis=0;
 for(i=0;i<n;i++){mnX=Math.min(mnX,P.x[i]-w[i]/2);mxX=Math.max(mxX,P.x[i]+w[i]/2);H=Math.max(H,P.y[i]+h[i]);}
@@ -310,7 +328,10 @@ if(!bumped)break;}
 P=plan();var k=P.k;
 var gh=P.H*k,base=LIFT+(pod?0:Math.max(0,(BOXH-gh)/2));stg.setAttribute('data-layout',P.name);
 for(i=0;i<n;i++){
-its[i].style.cssText='position:absolute;flex:none;min-width:0;margin:0;left:'+(BOXW/2+(P.x[i]-P.cx)*k-w[i]*k/2)+'px;bottom:'+(base+P.y[i]*k)+'px;width:'+(w[i]*k)+'px;height:'+(h[i]*k)+'px;z-index:'+P.z[i];}
+var cxp=BOXW/2+(P.x[i]-P.cx)*k,byp=base+P.y[i]*k;
+/* A turned part: the element keeps the photo's own shape and is turned a quarter, centred on its upright box. */
+if(P.rot&&P.rot[i]){var uw=h[i]*k,uh=w[i]*k;its[i].style.cssText='position:absolute;flex:none;min-width:0;margin:0;left:'+(cxp-uw/2)+'px;bottom:'+(byp+h[i]*k/2-uh/2)+'px;width:'+uw+'px;height:'+uh+'px;z-index:'+P.z[i]+';transform:rotate(-90deg)';}
+else its[i].style.cssText='position:absolute;flex:none;min-width:0;margin:0;left:'+(cxp-w[i]*k/2)+'px;bottom:'+byp+'px;width:'+(w[i]*k)+'px;height:'+(h[i]*k)+'px;z-index:'+P.z[i];}
 }catch(e){}}
 var els=document.querySelectorAll('img.mp');for(var q0=0;q0<els.length;q0++)setup(els[q0]);
 var tick=setInterval(sizeItems,150);setTimeout(function(){clearInterval(tick);},6000);
