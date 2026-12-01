@@ -47,7 +47,9 @@ export function HrView() {
   const canRules = allowed('hr.leave')
   // 'Penalty rules': changes the shop's penalty list. Everyone who clocks in reads it.
   const canPenRules = allowed('hr.rules')
-  const sections: Section[] = [...(clocks ? ['me' as const] : []), ...(manager ? ['today', 'leave', 'shifts', 'report', 'files'] as const : [...(canFix ? ['today', 'report'] as const : []), ...(canRules ? ['leave' as const] : [])]), ...(clocks || canPenRules ? ['rules' as const] : []), ...(manager ? ['setup' as const] : []), ...(canDevice ? ['device' as const] : [])]
+  // 'Automatic penalties': on or off, the first day, people left out.
+  const canAuto = allowed('hr.auto')
+  const sections: Section[] = [...(clocks ? ['me' as const] : []), ...(manager ? ['today', 'leave', 'shifts', 'report', 'files'] as const : [...(canFix ? ['today', 'report'] as const : []), ...(canRules ? ['leave' as const] : [])]), ...(clocks || canPenRules || canAuto ? ['rules' as const] : []), ...(manager ? ['setup' as const] : []), ...(canDevice ? ['device' as const] : [])]
   const [section, setSection] = useKept<Section>('hr.section', canFix ? 'today' : clocks ? 'me' : canRules ? 'leave' : 'device', (v) => sections.includes(v as Section))
   const [settings, setSettings] = useState<HrSettings | null>(null)
   const [rules, setRules] = useState<LeaveRules | null>(null)
@@ -97,7 +99,7 @@ export function HrView() {
       {section === 'report' && <Report settings={settings} shifts={shifts} months={all} month={month} setMonth={setMonth} people={people} manager={manager} penRules={penRules} />}
       {section === 'leave' && <LeaveBoard manager={manager} canAsk={clocks} canRules={canRules} all={leaves.all} mine={leaves.mine} shifts={shifts} rules={rules} onRules={setRules} people={peopleOf(shifts, null, people)} onShiftsSaved={(changed) => setShifts({ ...shifts, ...changed })} />}
       {section === 'files' && <StaffFiles people={peopleOf(shifts, null, people)} all={leaves.all} shifts={shifts} grace={settings.grace} rules={rules} />}
-      {section === 'rules' && <PenaltyRulesBoard rules={penRules} canEdit={canPenRules} onSaved={setPenRules} />}
+      {section === 'rules' && <PenaltyRulesBoard rules={penRules} canEdit={canPenRules} canAuto={canAuto} people={peopleOf(shifts, null)} onSaved={setPenRules} />}
       {section === 'setup' && <Setup settings={settings} onSaved={setSettings} />}
       {section === 'device' && <DeviceBoard people={[...peopleOf(shifts, null), ...people.filter((p) => !shifts[p.uid])]} onStaff={(uid, name) => setShifts({ ...shifts, [uid]: { name, plans: [], dates: {}, noAccount: true } })} />}
       </div>
@@ -219,7 +221,9 @@ function MyAttendance({ settings, person, mine, leaves, rules }: { settings: HrS
         </section>
         <MyDaysOff mine={leaves} rules={rules} person={person} />
       </div>
-      <Penalties list={mine?.pens ?? []} mine />
+      <Penalties list={mine?.pens ?? []} replies={mine?.replies} mine onReply={mine ? async (p, text) => {
+        try { await hr.reply(mine.month, p.at, text); showToast(t(text.trim() ? 'Sent to HR.' : 'Reply taken back.')); return true } catch (e) { refused(e); return false }
+      } : undefined} />
       <h3 className="hr-h">{tn('This month · %m', { m: monthLabel(monthOf(today)) })}</h3>
       <TotalsTiles totals={month.totals} />
       <MonthDays days={month.days} />
@@ -352,21 +356,61 @@ function ExcuseDay({ uid, name, r, onClose }: { uid: string; name: string; r: Da
   )
 }
 
-/** A month's penalties and warnings. They are recorded during the month and taken off the salary at its end. */
-function Penalties({ list, onRemove, mine }: { list: Month['pens']; onRemove?: (i: number) => void; mine?: boolean }) {
+/**
+ * A month's penalties and warnings. They are recorded during the month and taken off the salary at its end.
+ * Automatic ones are marked. Each person can reply to their own (the labour law asks that they are heard);
+ * HR sees the reply here and keeps the penalty or takes it back.
+ */
+function Penalties({ list, replies, onRemove, onReply, mine }: { list: Month['pens']; replies?: Month['replies']; onRemove?: (i: number) => void; onReply?: (p: Penalty, text: string) => Promise<boolean>; mine?: boolean }) {
+  const [replying, setReplying] = useState<Penalty | null>(null)
   if (!list.length && !onRemove) return null
   return (
     <section className="hr-pens">
       <div className="hr-bar"><h3>{t('Penalties and warnings')}</h3>{mine && <small className="muted">{t('Taken off at the end of the month')}</small>}</div>
-      {!list.length ? <p className="muted small">{t('None this month.')}</p> : list.map((p, i) => (
-        <div key={`${p.at}-${i}`} className={`hr-pen${p.warn ? ' warn' : ''}`}>
-          <b dir="auto">{penText(p)}</b>
-          <span dir="auto">{p.reason || '—'}</span>
-          <small className="muted">{[dayLabel(p.date), timeText(p), p.byName].filter(Boolean).join(' · ')}</small>
-          {onRemove && <button className="icon-btn" onClick={() => onRemove(i)} aria-label={t('Take back')} title={t('Take back')}><Icon name="trash" size={18} /></button>}
-        </div>
-      ))}
+      {!list.length ? <p className="muted small">{t('None this month.')}</p> : list.map((p, i) => {
+        const reply = replies?.[String(p.at)]
+        return (
+          <div key={`${p.at}-${i}`} className={`hr-pen${p.warn ? ' warn' : ''}`}>
+            <b dir="auto">{penText(p)}</b>
+            <span dir="auto">{penReason(p) || '—'}{p.auto && <span className="chip hr-pen-auto"><Icon name="clock" size={12} />{t('Automatic')}</span>}</span>
+            <small className="muted">{[dayLabel(p.date), timeText(p), p.auto ? '' : p.byName].filter(Boolean).join(' · ')}</small>
+            {reply && <p className="hr-pen-reply" dir="auto"><b>{t(mine ? 'Your reply' : 'Their reply')}:</b> {reply.text}</p>}
+            {onReply && <button className="btn btn-small btn-ghost hr-pen-reply-btn" onClick={() => setReplying(p)}>{t(reply ? 'Change reply' : 'Reply')}</button>}
+            {onRemove && <button className="icon-btn" onClick={() => onRemove(i)} aria-label={t('Take back')} title={t('Take back')}><Icon name="trash" size={18} /></button>}
+          </div>
+        )
+      })}
+      {replying && onReply && <ReplyToPenalty p={replying} had={replies?.[String(replying.at)]?.text ?? ''} onSend={onReply} onClose={() => setReplying(null)} />}
     </section>
+  )
+}
+
+/** "Late up to 15 minutes · 12 min": the rule's name in the app's language for the automatic ones. */
+function penReason(p: Penalty): string {
+  if (!p.auto) return p.reason
+  const [name, ...rest] = p.reason.split(' · ')
+  return [t(name), ...rest.map((x) => x.replace(/^(\d+) min$/, (_, n) => tn('%n min', { n: Number(n) })))].join(' · ')
+}
+
+function ReplyToPenalty({ p, had, onSend, onClose }: { p: Penalty; had: string; onSend: (p: Penalty, text: string) => Promise<boolean>; onClose: () => void }) {
+  const [text, setText] = useState(had)
+  const [busy, setBusy] = useState(false)
+  async function send(v: string) {
+    setBusy(true)
+    if (await onSend(p, v)) onClose()
+    setBusy(false)
+  }
+  return (
+    <Sheet title={t('Reply to the penalty')} onClose={onClose} footer={<>
+      {had && <button className="btn btn-ghost" disabled={busy} onClick={() => send('')}>{t('Take the reply back')}</button>}
+      <button className="btn btn-primary" disabled={busy || !text.trim()} onClick={() => send(text)}>{t('Send to HR')}</button>
+    </>}>
+      <div className="form">
+        <p className="banner" dir="auto"><b>{penText(p)}</b> · {penReason(p)} · {dayLabel(p.date)}</p>
+        <label><span>{t('Your reply')}</span><textarea rows={4} dir="auto" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} placeholder={t('For example: I was at the bank for the shop; the manager knew.')} autoFocus /></label>
+        <p className="hint">{t('HR reads your reply, then keeps the penalty or takes it back.')}</p>
+      </div>
+    </Sheet>
   )
 }
 
@@ -947,7 +991,7 @@ function PersonMonth({ uid, name, month, m, days, totals, manager, penRules, onC
       <div className="hr-me">
         <TotalsTiles totals={totals} />
         <MonthDays days={days} onFix={setFixing} onExcuse={manager ? setExcusing : undefined} />
-        <Penalties list={m?.pens ?? []} onRemove={manager ? removePen : undefined} />
+        <Penalties list={m?.pens ?? []} replies={m?.replies} onRemove={manager ? removePen : undefined} />
         {manager && <GivePenalty uid={uid} month={month} rules={penRules} onGive={addPen} busy={busy} />}
       </div>
       {fixing && <FixDay uid={uid} name={name} r={fixing} onClose={() => setFixing(null)} />}

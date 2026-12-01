@@ -239,7 +239,15 @@ function LeaveRow({ l, all, rules, shifts, onShiftsSaved }: { l: Leave; all: Lea
     setBusy(true)
     try {
       await staff.decideLeave(l.id, state, answer, state === 'ok' && kind !== l.kind ? { kind, days } : undefined)
-      if (state === 'ok') await setOff(true)
+      if (state === 'ok') {
+        await setOff(true)
+        // An absence already penalised by itself on these days (the request came late, or HR answered late) is taken back.
+        const dropped = await hr.dropAutoAbsence(l.uid, leaveDates(l))
+        if (dropped) {
+          track('hr', 'hr.penalty_removed', { what: l.name, note: tn('%n automatic absence penalties taken back: days off accepted', { n: dropped }), ref: l.uid })
+          showToast(tn('%n automatic absence penalties taken back.', { n: dropped }))
+        }
+      }
       if (state === 'cancelled') await setOff(false)
       track('hr', state === 'ok' ? 'hr.leave_ok' : 'hr.leave_no', { what: l.name, note: `${t(KIND_LABEL[kind])} ${l.from}${l.to !== l.from ? ` → ${l.to}` : ''} (${days})${state === 'cancelled' ? ' (cancelled)' : ''}${answer ? ` · ${answer}` : ''}`, ref: l.uid })
       setOpen(false)

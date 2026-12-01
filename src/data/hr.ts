@@ -82,8 +82,10 @@ export type DeviceInfo = { users: DeviceUser[]; map: Record<string, DeviceLink>;
 export const UNITS = ['EGP', 'hours', 'days'] as const
 export type Unit = (typeof UNITS)[number]
 /** rule/step: given from the penalty rules (hr/penalties), and which time it was (0 = 1st). warn: a written warning, nothing taken off. */
-export type Penalty = { at: number; by: string; byName: string; date: string; amount: number; unit: Unit; reason: string; rule?: string; step?: number; warn?: boolean }
-export type Month = { id: string; uid: string; month: string; days: Record<string, Day>; pens: Penalty[] }
+export type Penalty = { at: number; by: string; byName: string; date: string; amount: number; unit: Unit; reason: string; rule?: string; step?: number; warn?: boolean; auto?: boolean; when?: string }
+/** A person's reply to one of their penalties, by the penalty's `at`. */
+export type Reply = { text: string; at: number }
+export type Month = { id: string; uid: string; month: string; days: Record<string, Day>; pens: Penalty[]; replies?: Record<string, Reply> }
 
 export const DEFAULT_SETTINGS: HrSettings = { places: [], maxAcc: 100, grace: 10, inFrom: '', inTo: '', outFrom: '', outTo: '' }
 /** Saturday first, the way the week is counted in Egypt. */
@@ -361,8 +363,10 @@ export function toMonth(id: string, d: DocumentData): Month {
   for (const [k, v] of Object.entries((d.days ?? {}) as Record<string, Record<string, unknown>>)) {
     days[k] = { in: ms(v.in), out: ms(v.out), inP: asPunch(v.inP), outP: asPunch(v.outP), excused: v.excused === true, exLate: v.exLate === true, exEarly: v.exEarly === true, why: str(v.why, 500) || undefined, leaveWhy: str(v.leaveWhy, 500) || undefined, leaveNo: v.leaveNo === true, note: str(v.note, 500) || undefined, fixBy: str(v.fixBy, 200) || undefined }
   }
-  const pens = Array.isArray(d.pens) ? d.pens.map((p: Record<string, unknown>) => ({ at: num(p.at), by: str(p.by, 128), byName: str(p.byName, 200), date: str(p.date, 10), amount: num(p.amount), unit: (UNITS as readonly string[]).includes(str(p.unit)) ? (p.unit as Unit) : 'EGP', reason: str(p.reason, 500), ...(typeof p.rule === 'string' && p.rule ? { rule: str(p.rule, 40), step: num(p.step) } : {}), ...(p.warn === true ? { warn: true } : {}) })) : []
-  return { id, uid: str(d.uid, 128), month: str(d.month, 7), days, pens }
+  const pens = Array.isArray(d.pens) ? d.pens.map((p: Record<string, unknown>) => ({ at: num(p.at), by: str(p.by, 128), byName: str(p.byName, 200), date: str(p.date, 10), amount: num(p.amount), unit: (UNITS as readonly string[]).includes(str(p.unit)) ? (p.unit as Unit) : 'EGP', reason: str(p.reason, 500), ...(typeof p.rule === 'string' && p.rule ? { rule: str(p.rule, 40), step: num(p.step) } : {}), ...(p.warn === true ? { warn: true } : {}), ...(p.auto === true ? { auto: true, when: str(p.when, 10) } : {}) })) : []
+  const replies: Record<string, Reply> = {}
+  for (const [k, v] of Object.entries((d.replies ?? {}) as Record<string, Record<string, unknown>>)) if (v && typeof v.text === 'string') replies[k] = { text: str(v.text, 500), at: num(v.at) }
+  return { id, uid: str(d.uid, 128), month: str(d.month, 7), days, pens, replies }
 }
 
 /** Minutes before the end of the shift of `date` (0 when the shift is over or there is none). */
@@ -422,6 +426,10 @@ export interface HrBackend {
   fixDay(uid: string, date: string, fix: DayFix): Promise<void>
   addPenalty(uid: string, month: string, p: Omit<Penalty, 'at' | 'by' | 'byName'>): Promise<void>
   removePenalty(m: Month, index: number): Promise<void>
+  /** Removes the automatic absence penalties on these dates (days off accepted for them). */
+  dropAutoAbsence(uid: string, dates: string[]): Promise<number>
+  /** The person's own reply to one of their penalties (empty text takes it back). */
+  reply(month: string, penAt: number, text: string): Promise<void>
   /** Adds an employee without an app account (for the attendance machine). Returns their new id. */
   addStaff(name: string): Promise<string>
   /** The attendance machine: its users, which employee each is, and how the sync is doing. */
@@ -507,6 +515,23 @@ function firestoreHr(fs: NonNullable<typeof firestore>): HrBackend {
     async removePenalty(m, index) {
       await updateDoc(doc(col, m.id), { pens: m.pens.filter((_, i) => i !== index) })
     },
+    async dropAutoAbsence(uid, dates) {
+      let n = 0
+      for (const month of [...new Set(dates.map(monthOf))]) {
+        const ref = doc(col, monthId(uid, month))
+        const snap = await getDoc(ref)
+        if (!snap.exists()) continue
+        const pens = toMonth(snap.id, snap.data()).pens
+        const keep = pens.filter((p) => !(p.auto && p.when === 'absent' && dates.includes(p.date)))
+        if (keep.length !== pens.length) { n += pens.length - keep.length; await updateDoc(ref, { pens: keep }) }
+      }
+      return n
+    },
+    async reply(month, penAt, text) {
+      const ref = doc(col, monthId(me().uid, month))
+      // rk names the one reply changed, so the database rules can check it.
+      await updateDoc(ref, { rk: String(penAt), [`replies.${penAt}`]: text.trim() ? { text: text.trim().slice(0, 500), at: Date.now() } : deleteField() })
+    },
     async addStaff(name) {
       const id = newStaffId()
       const p: Person = { name: name.trim().slice(0, 200), plans: [], dates: {}, noAccount: true }
@@ -527,7 +552,7 @@ const LOCAL_KEY = 'posterpilot.demo.hr.v2'
 type Local = { settings: HrSettings; shifts: Shifts; months: Month[]; templates?: Template[]; device?: DeviceInfo }
 const listeners = new Set<() => void>()
 
-const SHOP: Place = { name: 'Static shop', lat: 30.0626, lng: 31.3363, radius: 120, kx: metersPerLng(30.0626) }
+const SHOP: Place = { name: 'Static shop', lat: 30.0626, lng: 31.3363, radius: 120, kx: /* @__PURE__ */ metersPerLng(30.0626) }
 
 function demoData(): Local {
   const today = cairoNow().date
@@ -654,6 +679,12 @@ function localHr(): HrBackend {
     },
     async addPenalty(uid, month, p) { changeMonth(uid, month, (m) => ({ ...m, pens: [...m.pens, { ...p, at: Date.now(), by: 'demo-you', byName: 'You' }] })) },
     async removePenalty(m, index) { changeMonth(m.uid, m.month, (x) => ({ ...x, pens: x.pens.filter((_, i) => i !== index) })) },
+    async dropAutoAbsence(uid, dates) {
+      let n = 0
+      for (const month of [...new Set(dates.map(monthOf))]) changeMonth(uid, month, (x) => { const keep = x.pens.filter((p) => !(p.auto && p.when === 'absent' && dates.includes(p.date))); n += x.pens.length - keep.length; return { ...x, pens: keep } })
+      return n
+    },
+    async reply(month, penAt, text) { changeMonth(myUid(), month, (x) => { const replies = { ...(x.replies ?? {}) }; if (text.trim()) replies[String(penAt)] = { text: text.trim().slice(0, 500), at: Date.now() }; else delete replies[String(penAt)]; return { ...x, replies } }) },
     async addStaff(name) {
       const id = newStaffId()
       save({ ...load(), shifts: { ...load().shifts, [id]: { name: name.trim(), plans: [], dates: {}, noAccount: true } } })
@@ -670,4 +701,5 @@ function localHr(): HrBackend {
   }
 }
 
-export const hr: HrBackend = firestore ? firestoreHr(firestore) : localHr()
+// Marked pure so the workflow bundle (n8n/penalties) can leave the database code out.
+export const hr: HrBackend = firestore ? /* @__PURE__ */ firestoreHr(firestore) : /* @__PURE__ */ localHr()

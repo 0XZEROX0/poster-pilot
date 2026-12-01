@@ -603,7 +603,7 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   const st = (by, kind, more = {}) => ({ at: 2, by, byName: 'X', kind, note: '', ...more })
   await ok('owner makes an Orders role', setDoc(doc(boss, 'roles/orders'), { name: 'Orders', perms: ['orders', 'orders.edit'] }))
   await ok('owner makes an Orders viewer role', setDoc(doc(boss, 'roles/ordview'), { name: 'Order viewer', perms: ['orders'] }))
-  const every = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules']
+  const every = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto']
   await ok('owner saves a role with every permission ticked', setDoc(doc(boss, 'roles/allperms'), { name: 'Everything', perms: every, pages: ['prices', 'builder'], v: 9 }))
   await no('owner saves a role with an unknown permission', setDoc(doc(boss, 'roles/allperms'), { name: 'Everything', perms: [...every, 'made.up'] }))
   await ok('owner makes an order changer role', setDoc(doc(boss, 'roles/ordchg'), { name: 'Order changer', perms: ['orders', 'orders.change'] }))
@@ -1052,6 +1052,38 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   await no('penalty-rules role changes the shop location', setDoc(doc(pr, 'hr/settings'), { places: [], maxAcc: 100, grace: 10 }))
   await ok('penalty-rules role logs it', setDoc(doc(pr, 'activity/pr1'), { at: serverTimestamp(), by: 'u-pr', byName: 'P', app: 'hr', act: 'hr.penalty_rules', what: 'x' }))
   await no('staff logs a penalty rules change', setDoc(doc(st, 'activity/pr2'), { at: serverTimestamp(), by: 'u-st', byName: 'S', app: 'hr', act: 'hr.penalty_rules', what: 'x' }))
+  // Automatic penalties: 'Automatic penalties' changes only hr/penalties.auto; 'Penalty rules' never touches it.
+  const AUTO = (over = {}) => ({ on: true, from: '2026-12-01', skip: [], ...over })
+  await env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore()
+    await setDoc(doc(db, 'roles/autorole'), { name: 'Automatic penalties', perms: ['hr.auto'], v: 3 })
+    await setDoc(doc(db, 'members/u-ap'), m('ap@x.com', 'autorole'))
+  })
+  const ap = as('u-ap', 'ap@x.com')
+  await ok('automatic-penalties role switches them on', setDoc(doc(ap, 'hr/penalties'), { auto: AUTO() }, { merge: true }))
+  await ok('automatic-penalties role leaves someone out', setDoc(doc(ap, 'hr/penalties'), { auto: AUTO({ skip: ['u-st'] }) }, { merge: true }))
+  await no('automatic-penalties role changes the list', setDoc(doc(ap, 'hr/penalties'), { cap: 1 }, { merge: true }))
+  await no('automatic-penalties role with a bad start day', setDoc(doc(ap, 'hr/penalties'), { auto: AUTO({ from: 'monday' }) }, { merge: true }))
+  await no('automatic-penalties with a strange field', setDoc(doc(ap, 'hr/penalties'), { auto: { ...AUTO(), all: true } }, { merge: true }))
+  await no('penalty-rules role switches automatic penalties off', setDoc(doc(pr, 'hr/penalties'), { auto: AUTO({ on: false }) }, { merge: true }))
+  await ok('penalty-rules role still changes the list', setDoc(doc(pr, 'hr/penalties'), { window: 90, cap: 5, list: PR().list }, { merge: true }))
+  await no('staff switches automatic penalties off', setDoc(doc(st, 'hr/penalties'), { auto: AUTO({ on: false }) }, { merge: true }))
+  await no('HR manager without the permission switches them off', setDoc(doc(hrm, 'hr/penalties'), { auto: AUTO({ on: false }) }, { merge: true }))
+  await ok('automatic-penalties role reads the last run', getDoc(doc(ap, 'hr/autopen')))
+  await no('automatic-penalties role writes the last run', setDoc(doc(ap, 'hr/autopen'), { last: '2026-12-01' }))
+  await ok('automatic-penalties role logs it', setDoc(doc(ap, 'activity/ap1'), { at: serverTimestamp(), by: 'u-ap', byName: 'A', app: 'hr', act: 'hr.penalty_rules', what: 'x' }))
+  // Replies: a person answers their own penalty; nothing else in the month changes.
+  const att = `attendance/u-st_${month}`
+  await ok('staff replies to its penalty', updateDoc(doc(st, att), { rk: '1', 'replies.1': { text: 'I was at the bank for the shop', at: Date.now() } }))
+  await ok('staff changes its reply', updateDoc(doc(st, att), { rk: '1', 'replies.1': { text: 'The manager sent me', at: Date.now() } }))
+  await no('staff replies with an empty text', updateDoc(doc(st, att), { rk: '2', 'replies.2': { text: '', at: Date.now() } }))
+  await no('staff replies with a long text', updateDoc(doc(st, att), { rk: '2', 'replies.2': { text: 'x'.repeat(501), at: Date.now() } }))
+  await no('staff changes two replies at once', updateDoc(doc(st, att), { rk: '2', 'replies.2': { text: 'a', at: 1 }, 'replies.3': { text: 'b', at: 1 } }))
+  await no('staff replies and drops its penalties', updateDoc(doc(st, att), { rk: '2', 'replies.2': { text: 'a', at: 1 }, pens: [] }))
+  await no('staff replies with a strange field', updateDoc(doc(st, att), { rk: '2', 'replies.2': { text: 'a', at: 1, ok: true } }))
+  await no('staff replies on someone else\'s month', updateDoc(doc(st, `attendance/u-hrm_${month}`), { rk: '1', 'replies.1': { text: 'a', at: 1 } }))
+  await ok('staff takes its reply back', updateDoc(doc(st, att), { rk: '1', 'replies.1': deleteField() }))
+  await ok('HR manager still gives a penalty after replies', updateDoc(doc(hrm, att), { pens: [{ at: 2, by: 'u-hrm', byName: 'H', date: `${month}-${dd}`, amount: 1, unit: 'days', reason: 'Late' }] }))
   await ok('HR leave line in the activity log', setDoc(doc(hrm, 'activity/hr3'), { at: serverTimestamp(), by: 'u-hrm', byName: 'H', app: 'hr', act: 'hr.leave_ok', what: 'St' }))
 }
 console.log(`${n} checks, ${bad} wrong`)
