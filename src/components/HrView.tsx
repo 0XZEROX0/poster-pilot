@@ -5,8 +5,8 @@ import { track } from '../data/activity'
 import { addDays, cairoNow } from '../data/logic'
 import { allowed } from '../data/store'
 import {
-  addMonths, cairoMs, dateOf, fromDevice, isStaffId, clock12, clockOf, h12, windowText, DAY_NAMES, DEFAULT_SETTINGS, devicesOf, hm, hr, judgeDay, judgeMonth, leavePending, leaveRequests, metersPerLng, monthOf, myUid, openDay, giveTemplate, shiftOn, templateOf, weeklyOff, withWeeklyOff, UNITS, WEEK, weekdayOf, withDate, withPlan,
-  type DayResult, type DayState, type DeviceInfo, type DeviceUser, type HrSettings, type Month, type Person, type Place, type Shift, type Shifts, type Template, type Totals, type Unit,
+  addMonths, cairoMs, dateOf, myself, fromDevice, isStaffId, clock12, clockOf, h12, windowText, DAY_NAMES, DEFAULT_SETTINGS, devicesOf, hm, hr, judgeDay, judgeMonth, leavePending, leaveRequests, metersPerLng, monthOf, myUid, openDay, giveTemplate, shiftOn, templateOf, weeklyOff, withWeeklyOff, UNITS, WEEK, weekdayOf, withDate, withPlan,
+  type DayResult, type DayState, type DeviceInfo, type DeviceUser, type HrSettings, type Month, type Penalty, type Person, type Place, type Shift, type Shifts, type Template, type Totals, type Unit,
 } from '../data/hr'
 import { locale, t, tn } from '../i18n'
 import { Sheet } from './Sheet'
@@ -15,9 +15,12 @@ import { Balances, LeaveBoard, StaffFiles, useLeaves } from './HrRecords'
 import { balanceOf, leaveRules, DEFAULT_RULES, type LeaveRules } from '../data/leave'
 import { LeaveWhy, locate, locateError, punchNow, type PunchResult } from './HrClock'
 import { Avatar, Empty, Icon, showToast } from './ui'
+import { printSheet } from './hrPrint'
+import { GivePenalty, PenaltyRulesBoard, penText, timeText, type GivePen } from './HrPenalties'
+import { penaltyRules, DEFAULT_PENALTY_RULES, type PenaltyRules } from '../data/penalties'
 
-type Section = 'me' | 'leave' | 'today' | 'shifts' | 'report' | 'files' | 'setup' | 'device'
-const SECTION_LABEL: Record<Section, string> = { me: 'My attendance', leave: 'Days off', today: 'Today', shifts: 'Shifts', report: 'Report', files: 'Employee files', setup: 'Shop location', device: 'Attendance device' }
+type Section = 'me' | 'leave' | 'today' | 'shifts' | 'report' | 'files' | 'rules' | 'setup' | 'device'
+const SECTION_LABEL: Record<Section, string> = { me: 'My attendance', leave: 'Days off', today: 'Today', shifts: 'Shifts', report: 'Report', files: 'Employee files', rules: 'Penalty rules', setup: 'Shop location', device: 'Attendance device' }
 
 const STATE_LABEL: Record<DayState, string> = { off: 'Day off', upcoming: 'Shift later', notIn: 'Not in yet', absent: 'Absent', working: 'Working', noOut: 'No clock-out', done: 'Done', extra: 'Extra day' }
 const STATE_TONE: Record<DayState, string> = { off: '', upcoming: '', notIn: 'chip-warn', absent: 'chip-bad', working: 'chip-info', noOut: 'chip-warn', done: 'chip-good', extra: 'chip-info' }
@@ -41,10 +44,13 @@ export function HrView() {
   const canDevice = manager || allowed('hr.device') || allowed('hr.staff')
   // 'Leave balances and rules': yearly days of each kind, notice, when the leave year starts.
   const canRules = allowed('hr.leave')
-  const sections: Section[] = [...(clocks ? ['me' as const] : []), ...(manager ? ['today', 'leave', 'shifts', 'report', 'files', 'setup'] as const : [...(canFix ? ['today', 'report'] as const : []), ...(clocks || canRules ? ['leave' as const] : [])]), ...(canDevice ? ['device' as const] : [])]
+  // 'Penalty rules': changes the shop's penalty list. Everyone who clocks in reads it.
+  const canPenRules = allowed('hr.rules')
+  const sections: Section[] = [...(clocks ? ['me' as const] : []), ...(manager ? ['today', 'leave', 'shifts', 'report', 'files'] as const : [...(canFix ? ['today', 'report'] as const : []), ...(clocks || canRules ? ['leave' as const] : [])]), ...(clocks || canPenRules ? ['rules' as const] : []), ...(manager ? ['setup' as const] : []), ...(canDevice ? ['device' as const] : [])]
   const [section, setSection] = useKept<Section>('hr.section', canFix ? 'today' : clocks ? 'me' : canRules ? 'leave' : 'device', (v) => sections.includes(v as Section))
   const [settings, setSettings] = useState<HrSettings | null>(null)
   const [rules, setRules] = useState<LeaveRules | null>(null)
+  const [penRules, setPenRules] = useState<PenaltyRules | null>(null)
   const [shifts, setShifts] = useState<Shifts | null>(null)
   const [people, setPeople] = useState<{ uid: string; name: string }[]>([])
   const [error, setError] = useState('')
@@ -58,6 +64,8 @@ export function HrView() {
     hr.loadShifts().then(setShifts, (e) => { setShifts({}); setError(String(e)) })
     // Older rules (before leave balances) refuse hr/leave: the shop's default numbers are used until they are published.
     leaveRules.load().then(setRules, () => setRules(DEFAULT_RULES))
+    // The same for the penalty rules: the starting list shows until the new rules are published.
+    penaltyRules.load().then(setPenRules, () => setPenRules(structuredClone(DEFAULT_PENALTY_RULES)))
   }
   useEffect(reload, [])
   useEffect(() => { if (canFix || canDevice) hr.loadPeople().then(setPeople, () => setPeople([])) }, [canFix, canDevice])
@@ -75,24 +83,75 @@ export function HrView() {
   // Days-off requests: HR watches this year's (a handful of documents, for the badge); others only their own, on the Days off page.
   const leaves = useLeaves(manager, section === 'leave' || section === 'me', rules?.yearStart ?? null)
   const waitingLeaves = (leaves.all ?? []).filter((l) => l.state === 'pending').length
-  if (!settings || !shifts || !rules) return <div className="hr"><p className="muted">{t('Loading…')}</p></div>
+  if (!settings || !shifts || !rules || !penRules) return <div className="hr"><p className="muted">{t('Loading…')}</p></div>
+  const side = sections.length > 3
   return (
-    <div className="hr">
-      {sections.length > 1 && (
-        <div className="sections" role="tablist" aria-label={t('HR')}>
-          {sections.map((s) => <button key={s} role="tab" aria-selected={section === s} className={section === s ? 'on' : ''} onClick={() => setSection(s)}>{t(SECTION_LABEL[s])}{s === 'today' && pending > 0 && <span className="hr-badge">{pending}</span>}{s === 'leave' && waitingLeaves > 0 && <span className="hr-badge">{waitingLeaves}</span>}</button>)}
-        </div>
-      )}
+    <div className={`hr${side ? ' hr-side' : ''}`}>
+      {sections.length > 1 && <HrNav sections={sections} section={section} onPick={setSection} badges={{ today: pending, leave: waitingLeaves }} />}
+      <div className="hr-main">
       {(error || leaves.error) && <p className="banner banner-bad hr-banner" dir="ltr">{/permission/i.test(error || leaves.error) ? t('Your role does not allow this. Make sure the latest rules are published in Firebase.') : error || leaves.error}</p>}
       {section === 'me' && <MyAttendance settings={settings} person={shifts[myUid()]} mine={mine} leave={leaves.mine ? balanceOf(leaves.mine, myUid(), rules, cairoNow().date) : null} onLeave={() => setSection('leave')} />}
       {section === 'today' && <TodayBoard settings={settings} shifts={shifts} months={all} people={people} manager={manager} />}
       {section === 'shifts' && <ShiftsBoard shifts={shifts} people={people} onSaved={(changed) => setShifts({ ...shifts, ...changed })} />}
-      {section === 'report' && <Report settings={settings} shifts={shifts} months={all} month={month} setMonth={setMonth} people={people} manager={manager} />}
+      {section === 'report' && <Report settings={settings} shifts={shifts} months={all} month={month} setMonth={setMonth} people={people} manager={manager} penRules={penRules} />}
       {section === 'leave' && <LeaveBoard manager={manager} canAsk={clocks} canRules={canRules} all={leaves.all} mine={leaves.mine} shifts={shifts} rules={rules} onRules={setRules} people={peopleOf(shifts, null, people)} onShiftsSaved={(changed) => setShifts({ ...shifts, ...changed })} />}
       {section === 'files' && <StaffFiles people={peopleOf(shifts, null, people)} all={leaves.all} shifts={shifts} grace={settings.grace} rules={rules} />}
+      {section === 'rules' && <PenaltyRulesBoard rules={penRules} canEdit={canPenRules} onSaved={setPenRules} />}
       {section === 'setup' && <Setup settings={settings} onSaved={setSettings} />}
       {section === 'device' && <DeviceBoard people={[...peopleOf(shifts, null), ...people.filter((p) => !shifts[p.uid])]} onStaff={(uid, name) => setShifts({ ...shifts, [uid]: { name, plans: [], dates: {}, noAccount: true } })} />}
+      </div>
     </div>
+  )
+}
+
+const NAV_GROUPS: { title: string; list: Section[] }[] = [
+  { title: 'Me', list: ['me'] },
+  { title: 'Team', list: ['today', 'leave', 'shifts', 'report', 'files'] },
+  { title: 'Rules and setup', list: ['rules', 'setup', 'device'] },
+]
+const SECTION_ICON: Record<Section, string> = { me: 'clock', today: 'users', leave: 'calendar', shifts: 'rows', report: 'database', files: 'user', rules: 'shield', setup: 'globe', device: 'server' }
+
+/**
+ * HR's pages. Three or fewer: one row of buttons. More (HR managers): a menu down the side on a wide screen,
+ * and one drop-down on a phone, so the page starts with its content instead of rows of buttons.
+ */
+function HrNav({ sections, section, onPick, badges }: { sections: Section[]; section: Section; onPick: (s: Section) => void; badges: Partial<Record<Section, number>> }) {
+  const desktop = useDesktop()
+  const label = (s: Section) => t(SECTION_LABEL[s])
+  if (sections.length <= 3) {
+    return (
+      <div className="sections hr-tabs" role="tablist" aria-label={t('HR')}>
+        {sections.map((s) => <button key={s} role="tab" aria-selected={section === s} className={section === s ? 'on' : ''} onClick={() => onPick(s)}>{label(s)}{(badges[s] ?? 0) > 0 && <span className="hr-badge">{badges[s]}</span>}</button>)}
+      </div>
+    )
+  }
+  const groups = NAV_GROUPS.map((g) => ({ ...g, list: g.list.filter((s) => sections.includes(s)) })).filter((g) => g.list.length)
+  const waiting = Object.values(badges).reduce((a: number, n) => a + (n ?? 0), 0)
+  if (!desktop) {
+    return (
+      <div className="hr-pick-nav">
+        <span className="hr-pick-icon"><Icon name={SECTION_ICON[section]} size={20} /></span>
+        <select value={section} onChange={(e) => onPick(e.target.value as Section)} aria-label={t('HR page')}>
+          {groups.map((g) => <optgroup key={g.title} label={t(g.title)}>{g.list.map((s) => <option key={s} value={s}>{label(s)}{badges[s] ? ` (${badges[s]})` : ''}</option>)}</optgroup>)}
+        </select>
+        <span className="hr-pick-caret" aria-hidden="true" />
+        {waiting > 0 && <span className="hr-badge" title={t('Waiting for you')}>{waiting}</span>}
+      </div>
+    )
+  }
+  return (
+    <nav className="hr-sidenav" aria-label={t('HR')}>
+      {groups.map((g) => (
+        <div key={g.title} className="hr-sidenav-group">
+          <span className="hr-sidenav-title">{t(g.title)}</span>
+          {g.list.map((s) => (
+            <button key={s} className={section === s ? 'on' : ''} aria-current={section === s ? 'page' : undefined} onClick={() => onPick(s)}>
+              <Icon name={SECTION_ICON[s]} size={18} /><span>{label(s)}</span>{(badges[s] ?? 0) > 0 && <span className="hr-badge">{badges[s]}</span>}
+            </button>
+          ))}
+        </div>
+      ))}
+    </nav>
   )
 }
 
@@ -120,54 +179,72 @@ function MyAttendance({ settings, person, mine, leave, onLeave }: { settings: Hr
     setBusy(false)
   }
 
+  const hour = Number(cairoNow(new Date(now)).time.slice(0, 2))
+  const hello = t(hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening')
+  const first = myself().name.split(' ')[0]
   return (
     <div className="hr-me">
-      <section className="hr-clock">
-        <p className="hr-now" dir="ltr">{clock12(now)}</p>
-        <p className="muted">{dayLabel(today)} · {shift ? tn('Shift %s', { s: shiftText(shift) }) : person ? t('Day off today') : t('No shift set for you yet')}</p>
-        <div className="hr-state">
-          <span className={`chip ${STATE_TONE[r.state]}`}>{t(STATE_LABEL[r.state])}</span>
-          {day?.in && <span className="chip">{tn('In %t', { t: clock12(day.in) })}</span>}
-          {day?.out && <span className="chip">{tn('Out %t', { t: clock12(day.out) })}</span>}
-          {r.late > 0 && <span className="chip chip-bad">{tn('%m late', { m: hm(r.late) })}</span>}
-          {r.early > 0 && <span className="chip chip-warn">{tn('Left %m early', { m: hm(r.early) })}</span>}
-        </div>
-        {doneToday ? (
-          <p className="hint">{t('You are done for today.')}</p>
-        ) : (
-          <button className={`hr-punch${open ? ' out' : ''}`} onClick={punch} disabled={busy}>
-            <Icon name="clock" size={26} />
-            {busy ? t('Checking your location…') : open ? t('Clock out') : t('Clock in')}
-          </button>
-        )}
-        {msg && <p className={msg.bad ? 'banner banner-bad hr-msg' : 'banner hr-msg'}>{msg.text}</p>}
-        {msg?.needWhy && open && <LeaveWhy why={why} setWhy={setWhy} busy={busy} onGo={punch} />}
-        <p className="hint">{t('Your location is checked when you tap, and only then. It must be inside the shop.')}</p>
-        {(settings.inFrom || settings.inTo || settings.outFrom || settings.outTo) && (
-          <p className="hint" dir="auto">{[windowText(settings.inFrom, settings.inTo) && `${t('Clock in')} ${windowText(settings.inFrom, settings.inTo)}`, windowText(settings.outFrom, settings.outTo) && `${t('Clock out')} ${windowText(settings.outFrom, settings.outTo)}`].filter(Boolean).join(' · ')}</p>
-        )}
-      </section>
-      {leave && (
-        <section className="hr-off-box">
-          <div className="hr-bar"><h3>{t('My leave balance')}</h3><button className="btn btn-small btn-ghost" onClick={onLeave}>{t('Ask for days off')}</button></div>
-          <Balances bal={leave} compact />
+      <div className="hr-me-top">
+        <section className="hr-clock">
+          <div className="hr-clock-head">
+            <b dir="auto">{first ? `${hello}, ${first}` : hello}</b>
+            <span className="muted">{dayLabel(today)}</span>
+          </div>
+          <p className="hr-now" dir="ltr">{clock12(now)}</p>
+          <p className="hr-shift">{shift ? <><span className="muted">{t('Shift')}</span> <b dir="ltr">{shiftText(shift)}</b></> : <span className="muted">{person ? t('Day off today') : t('No shift set for you yet')}</span>}</p>
+          <div className="hr-state">
+            <span className={`chip ${STATE_TONE[r.state]}`}>{t(STATE_LABEL[r.state])}</span>
+            {day?.in && <span className="chip">{tn('In %t', { t: clock12(day.in) })}</span>}
+            {day?.out && <span className="chip">{tn('Out %t', { t: clock12(day.out) })}</span>}
+            {r.late > 0 && <span className="chip chip-bad">{tn('%m late', { m: hm(r.late) })}</span>}
+            {r.early > 0 && <span className="chip chip-warn">{tn('Left %m early', { m: hm(r.early) })}</span>}
+          </div>
+          {doneToday ? (
+            <p className="hr-done"><Icon name="check" size={18} />{t('You are done for today.')}</p>
+          ) : (
+            <button className={`hr-punch${open ? ' out' : ''}`} onClick={punch} disabled={busy}>
+              <Icon name="clock" size={24} />
+              {busy ? t('Checking your location…') : open ? t('Clock out') : t('Clock in')}
+            </button>
+          )}
+          {msg && <p className={msg.bad ? 'banner banner-bad hr-msg' : 'banner hr-msg'}>{msg.text}</p>}
+          {msg?.needWhy && open && <LeaveWhy why={why} setWhy={setWhy} busy={busy} onGo={punch} />}
+          <div className="hr-clock-foot">
+            <p>{t('Your location is checked when you tap, and only then. It must be inside the shop.')}</p>
+            {(settings.inFrom || settings.inTo || settings.outFrom || settings.outTo) && (
+              <p dir="auto">{[windowText(settings.inFrom, settings.inTo) && `${t('Clock in')} ${windowText(settings.inFrom, settings.inTo)}`, windowText(settings.outFrom, settings.outTo) && `${t('Clock out')} ${windowText(settings.outFrom, settings.outTo)}`].filter(Boolean).join(' · ')}</p>
+            )}
+          </div>
         </section>
-      )}
+        <div className="hr-me-side">
+          {leave && (
+            <section className="hr-card">
+              <div className="hr-bar"><h3>{t('My leave balance')}</h3><button className="btn btn-small" onClick={onLeave}>{t('Ask for days off')}</button></div>
+              <Balances bal={leave} compact />
+            </section>
+          )}
+          <Penalties list={mine?.pens ?? []} mine />
+        </div>
+      </div>
+      <h3 className="hr-h">{tn('This month · %m', { m: monthLabel(monthOf(today)) })}</h3>
       <TotalsTiles totals={month.totals} />
       <MonthDays days={month.days} />
-      {mine && mine.pens.length > 0 && <Penalties list={mine.pens} />}
     </div>
   )
 }
 
+function Stat({ value, label, sub, tone = '' }: { value: string | number; label: string; sub?: string; tone?: 'good' | 'bad' | 'warn' | '' }) {
+  return <div className={`hr-stat${tone ? ` ${tone}` : ''}`}><b>{value}</b><span>{label}</span>{sub && <small>{sub}</small>}</div>
+}
+
 function TotalsTiles({ totals }: { totals: Totals }) {
   return (
-    <div className="hr-tiles">
-      <div className="tile tile-good"><b>{hm(totals.workedMin)}</b><span>{tn('Worked · of %s in shifts', { s: hm(totals.shiftMin) })}</span></div>
-      <div className={`tile ${totals.missingMin ? 'tile-bad' : 'tile-zero'}`}><b>{hm(totals.missingMin)}</b><span>{totals.excusedMin ? tn('Missing (late, early, absent) · %e excused', { e: hm(totals.excusedMin) }) : t('Missing (late, early, absent)')}</span></div>
-      <div className={`tile ${totals.lateDays ? 'tile-bad' : 'tile-zero'}`}><b>{totals.lateDays}</b><span>{tn('Late days · %m', { m: hm(totals.lateMin) })}</span></div>
-      <div className={`tile ${totals.earlyDays || totals.absent ? 'tile-warn' : 'tile-zero'}`}><b>{totals.earlyDays}</b><span>{tn('Left early · %a absent', { a: totals.absent })}</span></div>
-      <div className={`tile ${totals.overtimeMin ? 'tile-good' : 'tile-zero'}`}><b>{hm(totals.overtimeMin)}</b><span>{tn('Overtime · %n days', { n: totals.otDays })}</span></div>
+    <div className="hr-stats">
+      <Stat value={hm(totals.workedMin)} label={t('Worked')} sub={tn('of %s in shifts', { s: hm(totals.shiftMin) })} tone="good" />
+      <Stat value={hm(totals.missingMin)} label={t('Missing')} sub={totals.excusedMin ? tn('%e excused', { e: hm(totals.excusedMin) }) : t('late, early, absent')} tone={totals.missingMin ? 'bad' : ''} />
+      <Stat value={totals.lateDays} label={t('Late days')} sub={hm(totals.lateMin)} tone={totals.lateDays ? 'bad' : ''} />
+      <Stat value={totals.absent} label={t('Absent')} sub={tn('Left early %n×', { n: totals.earlyDays })} tone={totals.absent ? 'bad' : totals.earlyDays ? 'warn' : ''} />
+      <Stat value={hm(totals.overtimeMin)} label={t('Overtime')} sub={tn('%n days', { n: totals.otDays })} tone={totals.overtimeMin ? 'good' : ''} />
     </div>
   )
 }
@@ -281,15 +358,17 @@ function ExcuseDay({ uid, name, r, onClose }: { uid: string; name: string; r: Da
   )
 }
 
-function Penalties({ list, onRemove }: { list: Month['pens']; onRemove?: (i: number) => void }) {
+/** A month's penalties and warnings. They are recorded during the month and taken off the salary at its end. */
+function Penalties({ list, onRemove, mine }: { list: Month['pens']; onRemove?: (i: number) => void; mine?: boolean }) {
+  if (!list.length && !onRemove) return null
   return (
     <section className="hr-pens">
-      <h3>{t('Penalties')}</h3>
-      {list.map((p, i) => (
-        <div key={`${p.at}-${i}`} className="hr-pen">
-          <b dir="ltr">{p.amount} {t(UNIT_LABEL[p.unit])}</b>
+      <div className="hr-bar"><h3>{t('Penalties and warnings')}</h3>{mine && <small className="muted">{t('Taken off at the end of the month')}</small>}</div>
+      {!list.length ? <p className="muted small">{t('None this month.')}</p> : list.map((p, i) => (
+        <div key={`${p.at}-${i}`} className={`hr-pen${p.warn ? ' warn' : ''}`}>
+          <b dir="auto">{penText(p)}</b>
           <span dir="auto">{p.reason || '—'}</span>
-          <small className="muted">{dayLabel(p.date)} · {p.byName}</small>
+          <small className="muted">{[dayLabel(p.date), timeText(p), p.byName].filter(Boolean).join(' · ')}</small>
           {onRemove && <button className="icon-btn" onClick={() => onRemove(i)} aria-label={t('Take back')} title={t('Take back')}><Icon name="trash" size={18} /></button>}
         </div>
       ))}
@@ -324,11 +403,11 @@ function TodayBoard({ settings, shifts, months, people, manager }: { settings: H
       {manager && <LeaveRequests list={leaveRequests(months, shifts, settings.grace)} />}
       <div className="hr-week-nav"><button className="btn btn-small hr-add-punch" onClick={() => setFixing({})}><Icon name="edit" size={16} />{t('Add or fix a clock-in')}</button></div>
       {fixing && <AddPunch people={peopleOf(shifts, months, people)} shifts={shifts} first={fixing.uid} onClose={() => setFixing(null)} />}
-      <div className="hr-tiles">
-        <div className="tile tile-good"><b>{count((s) => s === 'working')}</b><span>{t('In the shop now')}</span></div>
-        <div className={`tile ${rows.some((x) => x.r.late) ? 'tile-bad' : 'tile-zero'}`}><b>{rows.filter((x) => x.r.late).length}</b><span>{t('Came late today')}</span></div>
-        <div className={`tile ${count((s) => s === 'notIn') ? 'tile-warn' : 'tile-zero'}`}><b>{count((s) => s === 'notIn')}</b><span>{t('Not in yet')}</span></div>
-        <div className={`tile ${count((s) => s === 'absent') ? 'tile-bad' : 'tile-zero'}`}><b>{count((s) => s === 'absent')}</b><span>{t('Absent')}</span></div>
+      <div className="hr-stats hr-stats-4">
+        <Stat value={count((s) => s === 'working')} label={t('In the shop now')} tone="good" />
+        <Stat value={rows.filter((x) => x.r.late).length} label={t('Came late today')} tone={rows.some((x) => x.r.late) ? 'bad' : ''} />
+        <Stat value={count((s) => s === 'notIn')} label={t('Not in yet')} tone={count((s) => s === 'notIn') ? 'warn' : ''} />
+        <Stat value={count((s) => s === 'absent')} label={t('Absent')} tone={count((s) => s === 'absent') ? 'bad' : ''} />
       </div>
       <div className="hr-list">
         {rows.map(({ uid, name, m, r }) => {
@@ -753,7 +832,7 @@ function ShiftEditor({ uid, person, templates, onClose, onSaved }: { uid: string
 
 // ---------- Report ----------
 
-function Report({ settings, shifts, months, month, setMonth, people, manager }: { settings: HrSettings; shifts: Shifts; months: Month[] | null; month: string; setMonth: (m: string) => void; people: { uid: string; name: string }[]; manager: boolean }) {
+function Report({ settings, shifts, months, month, setMonth, people, manager, penRules }: { settings: HrSettings; shifts: Shifts; months: Month[] | null; month: string; setMonth: (m: string) => void; people: { uid: string; name: string }[]; manager: boolean; penRules: PenaltyRules }) {
   const desktop = useDesktop()
   const [open, setOpen] = useState<string | null>(null)
   const rows = useMemo(() => (months ? peopleOf(shifts, months, people).map((p) => {
@@ -816,7 +895,7 @@ function Report({ settings, shifts, months, month, setMonth, people, manager }: 
           ))}
         </div>
       )}
-      {current && <PersonMonth key={current.uid} uid={current.uid} name={current.name} month={month} m={current.m} days={current.days} totals={current.totals} manager={manager} onClose={() => setOpen(null)} />}
+      {current && <PersonMonth key={current.uid} uid={current.uid} name={current.name} month={month} m={current.m} days={current.days} totals={current.totals} manager={manager} penRules={penRules} onClose={() => setOpen(null)} />}
     </>
   )
 }
@@ -847,52 +926,26 @@ function ReportTable({ rows, pens, onOpen }: { rows: ReportRow[]; pens: (x: Tota
   )
 }
 
-/** Prints only the report sheet, on A4 landscape, then puts the page back. */
-function printSheet(name: string, done: () => void) {
-  const title = document.title
-  const page = document.createElement('style')
-  page.textContent = '@page { size: A4 landscape; margin: 10mm; }'
-  document.head.appendChild(page)
-  document.body.classList.add('printing-ticket')
-  document.title = name
-  let finished = false
-  const restore = () => {
-    if (finished) return
-    finished = true
-    document.title = title
-    page.remove()
-    document.body.classList.remove('printing-ticket')
-    done()
-  }
-  const started = Date.now()
-  window.print()
-  if (Date.now() - started > 1000) return restore()
-  window.addEventListener('afterprint', () => setTimeout(restore, 500), { once: true })
-  setTimeout(restore, 60_000)
-}
-
-function PersonMonth({ uid, name, month, m, days, totals, manager, onClose }: { uid: string; name: string; month: string; m?: Month; days: DayResult[]; totals: Totals; manager: boolean; onClose: () => void }) {
+function PersonMonth({ uid, name, month, m, days, totals, manager, penRules, onClose }: { uid: string; name: string; month: string; m?: Month; days: DayResult[]; totals: Totals; manager: boolean; penRules: PenaltyRules; onClose: () => void }) {
   const [fixing, setFixing] = useState<DayResult | null>(null)
   const [excusing, setExcusing] = useState<DayResult | null>(null)
-  const today = cairoNow().date
-  const [pen, setPen] = useState({ amount: '', unit: 'EGP' as Unit, date: monthOf(today) === month ? today : `${month}-01`, reason: '' })
   const [busy, setBusy] = useState(false)
-  async function addPen() {
-    const amount = Number(pen.amount)
-    if (!(amount > 0)) return showToast(t('Type how much.'))
+  async function addPen(p: GivePen) {
     setBusy(true)
     try {
-      await hr.addPenalty(uid, month, { amount, unit: pen.unit, date: pen.date, reason: pen.reason })
-      track('hr', 'hr.penalty', { what: name, note: `${amount} ${pen.unit} · ${pen.date} · ${pen.reason.trim()}`, ref: uid })
-      setPen({ ...pen, amount: '', reason: '' })
+      await hr.addPenalty(uid, month, p)
+      track('hr', 'hr.penalty', { what: name, note: `${penText(p as Penalty)}${p.rule ? ` (${timeText(p as Penalty)})` : ''} · ${p.date} · ${p.reason.trim()}`, ref: uid })
+      setBusy(false)
+      return true
     } catch (e) { refused(e) }
     setBusy(false)
+    return false
   }
   async function removePen(i: number) {
     if (!m || !confirm(t('Take this penalty back?'))) return
     try {
       await hr.removePenalty(m, i)
-      track('hr', 'hr.penalty_removed', { what: name, note: `${m.pens[i].amount} ${m.pens[i].unit} · ${m.pens[i].reason}`, ref: uid })
+      track('hr', 'hr.penalty_removed', { what: name, note: `${penText(m.pens[i])} · ${m.pens[i].reason}`, ref: uid })
     } catch (e) { refused(e) }
   }
   return (
@@ -901,16 +954,7 @@ function PersonMonth({ uid, name, month, m, days, totals, manager, onClose }: { 
         <TotalsTiles totals={totals} />
         <MonthDays days={days} onFix={setFixing} onExcuse={manager ? setExcusing : undefined} />
         <Penalties list={m?.pens ?? []} onRemove={manager ? removePen : undefined} />
-        {manager && <div className="form hr-pen-form">
-          <h3>{t('Give a penalty')}</h3>
-          <div className="hr-one">
-            <input type="number" min="0" step="0.25" inputMode="decimal" placeholder={t('Amount')} value={pen.amount} onChange={(e) => setPen({ ...pen, amount: e.target.value })} />
-            <select value={pen.unit} onChange={(e) => setPen({ ...pen, unit: e.target.value as Unit })}>{UNITS.map((u) => <option key={u} value={u}>{t(UNIT_LABEL[u])}</option>)}</select>
-            <input type="date" value={pen.date} min={`${month}-01`} max={`${month}-31`} onChange={(e) => setPen({ ...pen, date: e.target.value })} />
-          </div>
-          <input placeholder={t('Reason (they see it)')} value={pen.reason} onChange={(e) => setPen({ ...pen, reason: e.target.value })} maxLength={500} />
-          <button className="btn btn-primary" disabled={busy} onClick={addPen}>{t('Give penalty')}</button>
-        </div>}
+        {manager && <GivePenalty uid={uid} month={month} rules={penRules} onGive={addPen} busy={busy} />}
       </div>
       {fixing && <FixDay uid={uid} name={name} r={fixing} onClose={() => setFixing(null)} />}
       {excusing && <ExcuseDay uid={uid} name={name} r={excusing} onClose={() => setExcusing(null)} />}
