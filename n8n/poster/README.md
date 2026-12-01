@@ -27,3 +27,16 @@ read-only columns from it (`Build parts` as JSON, `Build hero`; see `n8n/direct/
   in front and low. Other parts are kept between 30% and 92% of the hero's size; a graphics card hero is shown 1.45x.
   The group may be up to 920 px wide. The name block becomes the build name plus the spec list (two short parts per
   line, words with a digit in the accent colour), which "Place Text Smartly" moves to a free spot. The price keeps its badge.
+
+### Layout v5 (user, 2026-12-01)
+
+- Every part stands on the podium (bottom line); nothing floats. Parts are packed close on both sides of the hero,
+  each tucking a little behind / in front of its neighbour (side lists `BT`: part, overlap, depth, turn).
+- The graphics card always stands in front where it is clearly seen. Next to a case or motherboard hero a long flat
+  card is turned upright ('v'), which fills the empty space beside the hero.
+- `window.__BUILD_FIX` (AI check, second render only) may also turn a part (`r`) besides moving / scaling it.
+- RAM: `ram-keep-whole-photo.js` ("RAM: Keep Whole Photo", after "Clean Cut Out") passes the whole RAM photo on uncut,
+  because the AI cut-out bit into silver / white heat spreaders. The page cuts it by its background colour and keeps
+  every pixel that lies inside the stick across its row and down its column.
+- The AI check prompt (`ai-check-prepare.js`) also asks for a clearly seen graphics card, nothing floating, no big gaps,
+  and broken cut-outs.

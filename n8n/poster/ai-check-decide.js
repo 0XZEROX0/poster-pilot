@@ -21,7 +21,7 @@ for (let i = 0; i < items.length; i++) {
       if (!f || !f.part || f.part === (prep && prep.json.ai_hero)) continue;
       const o = {};
       const dx = clamp(f.dx, -0.8, 0.8, 0), dy = clamp(f.dy, -0.5, 0.5, 0), s = clamp(f.s, 0.5, 1.6, 1), z = Math.round(clamp(f.z, 0, 9, 0));
-      if (dx) o.dx = dx; if (dy) o.dy = dy; if (s !== 1) o.s = s; if (z) o.z = z;
+      if (dx) o.dx = dx; if (dy) o.dy = dy; if (s !== 1) o.s = s; if (z) o.z = z; if (f.r === true) o.r = 1;
       if (Object.keys(o).length) fix[f.part] = o;
     }
   }
