@@ -79,16 +79,16 @@ const optsHtml = vTitle && vOpts.length ? '<span class="opts">' + vOpts.map(esc)
 const hiWords = s => esc(s).split(' ').map(w => /\d/.test(w) ? '<span class="hl">' + w + '</span>' : w).join(' ');
 let specLines = [];
 if (isBuild) {
-  const names = bparts.map(p => (p.qty > 1 ? p.qty + 'x ' : '') + String(p.name).split(' ').slice(0, 9).join(' '));
+  const names = bparts.map(p => (p.qty > 1 ? p.qty + 'x ' : '') + String(p.name).split(' ').slice(0, 7).join(' '));
   for (let i = 0; i < names.length; i++) {
     const a = names[i], b = names[i + 1];
-    if (b && a.length + b.length <= 46) { specLines.push(a + ' - ' + b); i++; } else specLines.push(a);
+    if (b && a.length + b.length <= 42) { specLines.push(a + ' - ' + b); i++; } else specLines.push(a);
   }
   specLines = specLines.slice(0, 7);
 }
 const buildTitle = isBuild ? shorten(String(prow['Item 1'] || info.item_name || '')) : '';
 const specWide = Math.max(0, ...specLines.map(l => l.length));
-const specSize = specWide > 44 ? 17 : (specWide > 36 ? 19 : 21);
+const specSize = specWide > 40 ? 16 : (specWide > 32 ? 18 : 20);
 h = isBuild
   ? h.replace(/<div class="name">[\s\S]*?<\/div>/, () => '<div class="name bspec">' + (buildTitle ? '<span class="btitle">' + esc(buildTitle) + '</span>' : '') + '<span class="blines">' + specLines.map(hiWords).join('<br>') + '</span></div>')
   : h.replace(/<div class="name">[\s\S]*?<\/div>/, () => '<div class="name">' + lines.map(esc).join('<br>') + optsHtml + '</div>');
@@ -125,7 +125,7 @@ const css = '.mstage{display:flex;align-items:flex-end;justify-content:center}'
       + '.name.bspec{display:block !important;-webkit-line-clamp:unset !important;overflow:visible !important;font-size:' + specSize + 'px !important;line-height:1.32 !important;letter-spacing:0.5px !important}'
       + '.name.bspec:after{display:none !important}'
       + '.bspec .btitle{display:block;font-size:1.75em;line-height:1.1;letter-spacing:1px;margin-bottom:8px}'
-      + '.bspec .blines{display:block;font-weight:700}'
+      + '.bspec .blines{display:block;font-weight:700;white-space:nowrap}'
       + '.bspec .hl{color:var(--acc,#FF9A1F)}'
     : '.name{font-size:' + size + 'px !important}');
 h = h.replace('</style>', css + '</style>');
@@ -195,8 +195,8 @@ p.src=el.getAttribute('data-src')||el.src;
 function sizeItems(){try{
 var stg=document.querySelector('.mstage');if(!stg)return;
 var SW=stg.clientWidth,SH=stg.clientHeight;if(!SW||!SH)return;
-/* PC build: the group may be wider than the product box (up to 920 px of the poster) and at least 470 px high, like shop build posters. */
-var BOXW=SW,BOXH=SH;if(BUILD){SW=Math.max(SW,Math.min(920,SW*1.6));SH=Math.max(SH,470);}
+/* PC build: the group may be wider than the product box (up to 920 px of the poster), never taller, so it stays clear of the spec list. */
+var BOXW=SW,BOXH=SH;if(BUILD){SW=Math.max(SW,Math.min(920,SW*1.6));}
 var its=stg.querySelectorAll('.pitem'),n=its.length,w=[],h=[],asp=[],Ls=DIMS.slice(),i,pod=document.body.classList.contains('podium');
 for(i=0;i<n;i++){var im=its[i].querySelector('img.mp');if(!im||!im.naturalWidth||!im.naturalHeight)return;asp.push(im.naturalWidth/im.naturalHeight);}
 function dim(){for(i=0;i<n;i++){if(asp[i]>=1){w[i]=Ls[i];h[i]=Ls[i]/asp[i];}else{h[i]=Ls[i];w[i]=Ls[i]*asp[i];}}}
