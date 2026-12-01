@@ -2275,3 +2275,8 @@ button.pr-row:hover { background: var(--surface-2); }
 .quick-parts li.quick-out { background: var(--warn-soft); }
 .quick-parts li.quick-out .quick-name { color: var(--warn); }
 .sheet-foot:has(.quick-send) { flex-wrap: wrap; }
+
+/* A PC build or bundle has one price: it takes the place of In build and Alone. */
+.ptable-one { grid-column: span 2; display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
+.ptable-one small { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.pcard-prices .pcard-one { grid-column: 1 / -1; }

@@ -62,8 +62,7 @@ export function QuickViewSheet({ cat, item, cats, onSend, onClose }: { cat: Pric
           </span>
         </div>
         <dl className="quick-prices">
-          <div><dt>{t('In build')}</dt><dd>{item.in != null ? money(item.in) : '—'}</dd></div>
-          <div><dt>{t('Alone')}</dt><dd>{item.alone != null ? money(item.alone) : '—'}</dd></div>
+          <div><dt>{t('Price')}</dt><dd>{(item.alone ?? item.in) != null ? money((item.alone ?? item.in)!) : '—'}</dd></div>
           {webShown && <div><dt>{t('Price before')}</dt><dd>{item.online != null ? money(item.online) : '—'}</dd></div>}
           {webShown && <div><dt>{t('Price after')}</dt><dd>{item.onlineSale != null ? money(item.onlineSale) : '—'}</dd></div>}
         </dl>

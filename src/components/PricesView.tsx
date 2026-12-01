@@ -319,6 +319,9 @@ function WebChip({ item }: { item: PriceItem }) {
   return <Chip tone="good">{t('Website')}</Chip>
 }
 const saver = (cat: PriceCategory, item: PriceItem) => (field: 'in' | 'alone' | 'online' | 'onlineSale', value: number | null) => prices.save(cat.id, item.id, { [field]: value }, item).catch(fail)
+/** A PC build or bundle has one price (set when it was made). It is kept in both In build and Alone, so everything that reads them still works. */
+const savePrice = (cat: PriceCategory, item: PriceItem) => (value: number | null) => prices.save(cat.id, item.id, { in: value, alone: value }, item).catch(fail)
+const priceOf = (item: PriceItem) => item.alone ?? item.in
 
 /** One line of the table: name and company, specs, then the two prices you can type into. */
 function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt, onQuick, onSendBundle, partsOut: out = 0 }: RowProps) {
@@ -345,8 +348,12 @@ function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, o
         </Opener>
         <span className="ptable-specs" role="cell">{specsOf(item).map((s) => <Chip key={s} tone="info">{s}</Chip>)}</span>
         <span className="ptable-stock" role="cell"><StockToggle cat={cat} item={item} canEdit={canEdit} /></span>
-        <PriceCell value={item.in} label={t('In build')} canEdit={canEdit} onSave={(v) => save('in', v)} />
-        <PriceCell value={item.alone} label={t('Alone')} canEdit={canEdit} onSave={(v) => save('alone', v)} />
+        {item.kind ? (
+          <span className="ptable-one"><small>{t('Price')}</small><PriceCell value={priceOf(item)} label={t('Price')} canEdit={canEdit} onSave={savePrice(cat, item)} /></span>
+        ) : <>
+          <PriceCell value={item.in} label={t('In build')} canEdit={canEdit} onSave={(v) => save('in', v)} />
+          <PriceCell value={item.alone} label={t('Alone')} canEdit={canEdit} onSave={(v) => save('alone', v)} />
+        </>}
         {seeWeb() && (
           <span className="ptable-web" title={t('Website prices')}>
             <PriceCell value={item.online ?? null} label={t('Price before')} canEdit={canEdit} onSave={(v) => save('online', v)} />
@@ -387,8 +394,12 @@ function PriceCard({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen,
         </Opener>
         {onMkt && <MarketLine item={item} onOpen={onMkt} />}
         <div className="pcard-prices">
-          <label><span>{t('In build')}</span><PriceCell value={item.in} label={t('In build')} canEdit={canEdit} onSave={(v) => save('in', v)} /></label>
-          <label><span>{t('Alone')}</span><PriceCell value={item.alone} label={t('Alone')} canEdit={canEdit} onSave={(v) => save('alone', v)} /></label>
+          {item.kind
+            ? <label className="pcard-one"><span>{t('Price')}</span><PriceCell value={priceOf(item)} label={t('Price')} canEdit={canEdit} onSave={savePrice(cat, item)} /></label>
+            : <>
+              <label><span>{t('In build')}</span><PriceCell value={item.in} label={t('In build')} canEdit={canEdit} onSave={(v) => save('in', v)} /></label>
+              <label><span>{t('Alone')}</span><PriceCell value={item.alone} label={t('Alone')} canEdit={canEdit} onSave={(v) => save('alone', v)} /></label>
+            </>}
           {seeWeb() && <div className="pcard-web">
             <span className="pcard-web-tag"><Icon name="globe" size={12} />{t('Website')}</span>
             <label><span>{t('Price before')}</span><PriceCell value={item.online ?? null} label={t('Price before')} canEdit={canEdit} onSave={(v) => save('online', v)} /></label>
@@ -580,10 +591,15 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, cos
             <ul>{(item.parts ?? []).map((p, i) => <li key={i} dir="auto">{p.qty > 1 ? `${p.qty} × ` : ''}{p.name}</li>)}</ul>
           </div>
         )}
-        <div className="form-row two">
-          <label><span>{t('In build')}</span><input inputMode="numeric" value={inb} readOnly={ro} onChange={(e) => setIn(e.target.value)} /></label>
-          <label><span>{t('Alone')}</span><input inputMode="numeric" value={alone} readOnly={ro} onChange={(e) => setAlone(e.target.value)} /></label>
-        </div>
+        {item?.kind ? (
+          // A build or bundle has one price; it is saved as both In build and Alone.
+          <label><span>{t('Price')}</span><input inputMode="numeric" value={alone || inb} readOnly={ro} onChange={(e) => { setIn(e.target.value); setAlone(e.target.value) }} /></label>
+        ) : (
+          <div className="form-row two">
+            <label><span>{t('In build')}</span><input inputMode="numeric" value={inb} readOnly={ro} onChange={(e) => setIn(e.target.value)} /></label>
+            <label><span>{t('Alone')}</span><input inputMode="numeric" value={alone} readOnly={ro} onChange={(e) => setAlone(e.target.value)} /></label>
+          </div>
+        )}
         {seeWeb() && <fieldset className="web-prices">
           <legend><Icon name="globe" size={14} />{t('Website prices')}</legend>
           <div className="form-row two">
