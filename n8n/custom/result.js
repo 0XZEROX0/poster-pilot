@@ -56,8 +56,14 @@ function resultOf(STEP, p, a) {
   if (STEP === 'note') Object.assign(patch, p.patch || {});
   if (STEP === 'igMade') {
     const id = String(a.container || a.id || '');
-    if (err || !id) patch.igStatus = 'Instagram error: ' + (err || 'Instagram gave no id');
-    else { patch['ex.igContainer'] = id; patch['ex.igMadeAt'] = String(Date.now()); patch.igStatus = 'Posting - Instagram is getting it ready'; }
+    // FETCH RETRY (2026-12-01): Instagram sometimes cannot fetch a Facebook photo link made seconds before (subcode
+    // 2207052, "media could not be fetched"); the same link works a minute later. Up to 3 tries on the next runs.
+    const tries = Number((p.f && p.f.ex && p.f.ex.igTries) || 0);
+    if (err && /could not be fetched|2207052|Only photo or video can be accepted/i.test(err) && tries < 3) {
+      patch.igStatus = 'Posting - trying again (Instagram could not fetch the photo yet)'; patch['ex.igTries'] = String(tries + 1);
+    }
+    else if (err || !id) patch.igStatus = 'Instagram error: ' + (err || 'Instagram gave no id');
+    else { patch['ex.igContainer'] = id; patch['ex.igMadeAt'] = String(Date.now()); patch.igStatus = 'Posting - Instagram is getting it ready'; patch['ex.igTries'] = ''; }
   }
   if (STEP === 'igWait') {
     const code = String(a.status_code || '');
