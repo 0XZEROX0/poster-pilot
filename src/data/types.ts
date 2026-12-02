@@ -161,6 +161,25 @@ export type Post = {
   webLink?: string
   webNote?: string
   webAt?: string
+  /**
+   * "Website link in the first comment": a link (normally the product's page on static-eg.com) that is posted as the
+   * first comment on the Facebook post once it is published, and on Instagram too when commentIg is on (the link
+   * is plain text there, Instagram does not make links in comments clickable). App only.
+   */
+  firstComment?: string
+  commentIg?: boolean
+  /**
+   * Where the first comment stands. The app writes 'asked' (new or changed link, or Try again) or 'remove' (link
+   * taken away after the comment went out); the engine then writes 'waiting' (the post is not out yet), 'done',
+   * 'failed' (see commentNote) or '' (removed).
+   */
+  commentState?: CommentState
+  /** When the engine should look at this post again (ms). The app writes 0 (look now); the engine removes it when nothing is left to do. */
+  commentDue?: number
+  /** Engine only: the Facebook and Instagram comment ids, and what happened last (with the Cairo time). */
+  commentId?: string
+  commentIgId?: string
+  commentNote?: string
   /** App only: the error text the person chose to ignore. The problem is hidden while the text stays the same. */
   ignoredProblem?: string
   /** App only: a missing Price before the person chose to ignore, for these products (category|name per item). Empty: shown again. */
@@ -177,6 +196,7 @@ export type Post = {
   photoChoices?: PhotoChoices
 }
 
+export type CommentState = '' | 'asked' | 'waiting' | 'done' | 'failed' | 'remove'
 export type WebAdd = '' | 'asked' | 'working' | 'waiting' | 'scheduled' | 'live' | 'failed' | 'remove' | 'removed'
 
 /** One photo of a product on the website: the full photo and a small one for the picker. */

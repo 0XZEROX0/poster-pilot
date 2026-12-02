@@ -84,6 +84,14 @@ export function createLocalBackend(): Backend {
         else if (!posted && !(p.postDate && p.postTime)) patchPost(id, { webAdd: 'waiting', webNote: 'Waits for a date and time.' })
         else patchPost(id, { webAdd: posted ? 'live' : 'scheduled', webProductId: 1, webLink: 'https://static-eg.com/product-category/static-friday/', webAt: posted ? stamp : `${p.postDate} ${p.postTime}`, webNote: stamp })
       }
+      if (p.commentState === 'asked' || p.commentState === 'remove' || p.commentState === 'waiting') {
+        // Website link in the first comment: posted once the post is out (the demo has no real Facebook).
+        const now = cairoNow()
+        const stamp = `${now.date} ${now.time}`
+        if (p.commentState === 'remove') patchPost(id, { commentState: '', commentId: '', commentIgId: '', commentNote: `Comment removed. ${stamp}` })
+        else if (p.fbStatus === 'Published') patchPost(id, { commentState: 'done', commentId: 'demo', commentNote: `Facebook: comment posted. ${stamp}` })
+        else patchPost(id, { commentState: 'waiting', commentNote: '' })
+      }
       if (p.takeDown === 'asked') {
         // Delete from Facebook and Instagram: gone from both.
         const now = cairoNow()

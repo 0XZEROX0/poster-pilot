@@ -779,6 +779,31 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   await env.withSecurityRulesDisabled(async (c) => { await updateDoc(doc(c.firestore(), 'posts/pub1'), { takeDown: '' }) })
   await ok('owner deletes from Facebook', updateDoc(doc(boss, 'posts/pub1'), ask('B')))
 }
+// Website link in the first comment (schedule.comment): its own permission; ids and notes are engine only.
+{
+  await env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore()
+    await setDoc(doc(db, 'posts/fc1'), { items: [], feedback: 'Done', fbStatus: 'Scheduled', fbPostId: '1_9', zone: 'approved', posterUrl: 'u', createdBy: 'x', postDate: '2026-12-05', postTime: '18:00' })
+    await setDoc(doc(db, 'posts/fc2'), { items: [], feedback: 'Done', fbStatus: 'Scheduled', fbPostId: '1_8', zone: 'approved', posterUrl: 'u', createdBy: 'x', firstComment: 'https://static-eg.com/p', commentState: 'waiting', commentDue: 5 })
+    await setDoc(doc(db, 'roles/commenter'), { name: 'Commenter', perms: ['schedule', 'schedule.comment'] })
+    await setDoc(doc(db, 'members', 'u-fc'), m('u-fc@x.com', 'commenter'))
+  })
+  const fc = P('u-fc')
+  const ask = { firstComment: 'https://static-eg.com/product/x', commentIg: false, commentState: 'asked', commentDue: 0 }
+  await no('scheduler without the permission sets a first comment', updateDoc(doc(sch, 'posts/fc1'), ask))
+  await no('commenter marks the comment done', updateDoc(doc(fc, 'posts/fc1'), { ...ask, commentState: 'done' }))
+  await no('commenter writes the comment id', updateDoc(doc(fc, 'posts/fc1'), { ...ask, commentId: '1_9_3' }))
+  await no('commenter writes the engine note', updateDoc(doc(fc, 'posts/fc1'), { commentNote: 'x' }))
+  await no('commenter sets a far future look', updateDoc(doc(fc, 'posts/fc1'), { ...ask, commentDue: 99 }))
+  await no('a link far too long', updateDoc(doc(fc, 'posts/fc1'), { ...ask, firstComment: 'https://x.com/' + 'a'.repeat(600) }))
+  await no('Instagram choice not true/false', updateDoc(doc(fc, 'posts/fc1'), { ...ask, commentIg: 'yes' }))
+  await ok('commenter sets a first comment', updateDoc(doc(fc, 'posts/fc1'), ask))
+  await ok('commenter logs it', setDoc(doc(fc, 'log/fc1'), { postId: 'fc1', at: serverTimestamp(), by: 'u-fc', byName: 'F', act: 'comment.set', note: 'https://static-eg.com/product/x' }))
+  await ok('commenter takes it away', updateDoc(doc(fc, 'posts/fc1'), { firstComment: '', commentIg: false, commentState: 'remove', commentDue: 0 }))
+  await ok('scheduler moves a post with a waiting comment (look again now)', updateDoc(doc(sch, 'posts/fc2'), { postDate: '2026-12-06', postTime: '19:00', commentDue: 0 }))
+  await no('scheduler without the permission tries the comment again', updateDoc(doc(sch, 'posts/fc2'), { commentState: 'asked', commentDue: 0 }))
+  await ok('built-in admin sets a first comment', updateDoc(doc(P('u-adm'), 'posts/fc2'), ask))
+}
 // Also add to the website (webAdd): scheduling turns it on and off; with it on, an approval asks again.
 {
   await env.withSecurityRulesDisabled(async (c) => {
