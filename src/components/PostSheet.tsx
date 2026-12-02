@@ -89,7 +89,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
     // "Also add to the website" turned on or off.
     if (webOn(draft) !== webOn(post)) out.webAdd = draft.webAdd ?? ''
     // "Website link in the first comment" set, changed or taken away.
-    Object.assign(out, commentPatch(post, draft.firstComment ?? '', !!draft.commentIg))
+    Object.assign(out, commentPatch(post, draft.firstComment ?? '', !!draft.commentIg, draft.commentBefore ?? '', draft.commentAfter ?? ''))
     return out
   }
   async function save(extra: Partial<Post>, message: string) {
@@ -439,7 +439,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
           {STORIES_ON && !custom && stage !== 'offer' && (mayPlan || post.story) && <StoryBox post={post} draft={draft} canEdit={mayPlan} onChange={set} onRetry={retryStory} onDesign={() => setDesigning(true)} />}
           {!custom && stage !== 'offer' && !removed && (mayPlan || post.webAdd) && <WebsiteBox post={post} draft={draft} canEdit={mayPlan} onChange={set} onRetry={retryWeb} />}
           {toFacebook && stage !== 'offer' && !removed && (mayComment || post.firstComment) && (
-            <FirstCommentBox post={post} draft={draft} canEdit={mayComment} onInstagram={!custom || placesOf(post).includes('ig')} onChange={set} onRetry={retryComment} />
+            <FirstCommentBox post={post} draft={draft} canEdit={mayComment} onInstagram={!custom || placesOf(post).includes('ig')} templates={data.commentTemplates ?? []} onChange={set} onRetry={retryComment} />
           )}
           {designing && <Suspense fallback={null}><StoryEditor post={post} onClose={() => setDesigning(false)} /></Suspense>}
           <label>

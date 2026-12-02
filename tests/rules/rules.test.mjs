@@ -803,6 +803,22 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   await ok('scheduler moves a post with a waiting comment (look again now)', updateDoc(doc(sch, 'posts/fc2'), { postDate: '2026-12-06', postTime: '19:00', commentDue: 0 }))
   await no('scheduler without the permission tries the comment again', updateDoc(doc(sch, 'posts/fc2'), { commentState: 'asked', commentDue: 0 }))
   await ok('built-in admin sets a first comment', updateDoc(doc(P('u-adm'), 'posts/fc2'), ask))
+  await ok('commenter sets text before and after the link', updateDoc(doc(fc, 'posts/fc1'), { ...ask, commentBefore: 'اطلب الآن', commentAfter: 'شحن لكل مصر' }))
+  await no('text before far too long', updateDoc(doc(fc, 'posts/fc1'), { ...ask, commentBefore: 'x'.repeat(1200) }))
+  await no('scheduler without the permission changes the text', updateDoc(doc(sch, 'posts/fc1'), { commentAfter: 'y' }))
+  // Templates for the first comment: only with 'comment.templates'.
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), 'roles/cmttpl'), { name: 'Comment templates', perms: ['schedule', 'schedule.comment', 'comment.templates'] })
+    await setDoc(doc(c.firestore(), 'members', 'u-ct'), m('u-ct@x.com', 'cmttpl'))
+  })
+  const ct = P('u-ct')
+  const T = { items: [{ name: 'Order now', before: 'اطلب الآن', after: '' }] }
+  await no('commenter saves a comment template', setDoc(doc(fc, 'catalog/commentTemplates'), T))
+  await ok('template keeper saves comment templates', setDoc(doc(ct, 'catalog/commentTemplates'), T))
+  await no('template keeper saves another field', setDoc(doc(ct, 'catalog/commentTemplates'), { ...T, x: 1 }))
+  await ok('template keeper logs it', setDoc(doc(ct, 'activity/ct1'), { at: serverTimestamp(), by: 'u-ct', byName: 'C', app: 'settings', act: 'comment.templates', note: 'Order now' }))
+  await no('commenter logs a template save', setDoc(doc(fc, 'activity/ct2'), { at: serverTimestamp(), by: 'u-fc', byName: 'F', app: 'settings', act: 'comment.templates' }))
+  await ok('commenter reads the templates', getDoc(doc(fc, 'catalog/commentTemplates')))
 }
 // Also add to the website (webAdd): scheduling turns it on and off; with it on, an approval asks again.
 {

@@ -1,6 +1,6 @@
 // "Calls" Code node of "Static OS - First comment": what to ask Facebook and Instagram for each post.
 // - Comment asked for (or waiting) and the post is out: a new Facebook comment with the link, or the comment edited
-//   when the link changed. With Instagram ticked and the Instagram post made: the link as an Instagram comment (an old
+//   when its text changed (the text before, the link and the text after, one per line). With Instagram ticked and the Instagram post made: the link as an Instagram comment (an old
 //   one with another link is deleted first: Instagram comments cannot be edited). Instagram ticked off: its comment is deleted.
 // - 'remove': the comments are deleted.
 // - Post not out yet, or nothing to do: no call; the Save step says when to look again.
@@ -20,11 +20,11 @@ const plans = $input.all().map((it, i) => {
     if (p.commentId) calls.push({ kind: 'fbDel', method: 'DELETE', url: G + p.commentId, body: {} });
     if (p.commentIgId) calls.push({ kind: 'igDel', method: 'DELETE', url: G + p.commentIgId, body: {} });
   } else if (out && p.link) {
-    if (!p.commentId) calls.push({ kind: 'fbNew', method: 'POST', url: G + p.fbPostId + '/comments', body: { message: p.link } });
-    else if (p.sent !== p.link) calls.push({ kind: 'fbEdit', method: 'POST', url: G + p.commentId, body: { message: p.link } });
-    if (p.ig && p.igId && !(p.commentIgId && p.igSent === p.link)) {
+    if (!p.commentId) calls.push({ kind: 'fbNew', method: 'POST', url: G + p.fbPostId + '/comments', body: { message: p.message } });
+    else if (p.sent !== p.message) calls.push({ kind: 'fbEdit', method: 'POST', url: G + p.commentId, body: { message: p.message } });
+    if (p.ig && p.igId && !(p.commentIgId && p.igSent === p.message)) {
       if (p.commentIgId) calls.push({ kind: 'igDel', method: 'DELETE', url: G + p.commentIgId, body: {} });
-      calls.push({ kind: 'igNew', method: 'POST', url: G + p.igId + '/comments', body: { message: p.link } });
+      calls.push({ kind: 'igNew', method: 'POST', url: G + p.igId + '/comments', body: { message: p.message } });
     }
     if (!p.ig && p.commentIgId) calls.push({ kind: 'igDel', method: 'DELETE', url: G + p.commentIgId, body: {} });
   }

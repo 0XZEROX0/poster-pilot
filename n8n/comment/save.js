@@ -37,10 +37,10 @@ for (const { plan: p, answers } of byPost.values()) {
     const t = errText(ans);
     const ok = !t;
     if (kind === 'fbNew') {
-      if (ok && ans.id) { v.commentId = String(ans.id); v.commentSent = p.link; notes.push('Facebook: comment posted'); logs.push(['comment.posted', 'Facebook: ' + p.link]); }
+      if (ok && ans.id) { v.commentId = String(ans.id); v.commentSent = p.message; notes.push('Facebook: comment posted'); logs.push(['comment.posted', 'Facebook: ' + p.link]); }
       else { failed = true; denied = denied || noRight(t); notes.push('Facebook: not posted (' + (noRight(t) ? 'the Meta token needs the pages_manage_engagement permission: ' : '') + (t || 'no answer') + ')'); logs.push(['comment.error', 'Facebook: ' + (t || 'no answer')]); }
     } else if (kind === 'fbEdit') {
-      if (ok) { v.commentSent = p.link; notes.push('Facebook: comment changed'); }
+      if (ok) { v.commentSent = p.message; notes.push('Facebook: comment changed'); }
       else if (gone(t)) { v.commentId = ''; v.commentSent = ''; retrySoon = true; notes.push('Facebook: the old comment is gone, a new one follows'); }
       else { failed = true; denied = denied || noRight(t); notes.push('Facebook: not changed (' + t + ')'); logs.push(['comment.error', 'Facebook: ' + t]); }
     } else if (kind === 'fbDel') {
@@ -50,7 +50,7 @@ for (const { plan: p, answers } of byPost.values()) {
       if (ok || gone(t)) { v.commentIgId = ''; v.commentIgSent = ''; if (p.state === 'remove' || !p.ig) notes.push('Instagram: comment removed'); }
       else { failed = true; denied = denied || noRight(t); notes.push('Instagram: old comment not removed (' + t + ')'); }
     } else if (kind === 'igNew') {
-      if (ok && ans.id) { v.commentIgId = String(ans.id); v.commentIgSent = p.link; notes.push('Instagram: comment posted'); logs.push(['comment.posted', 'Instagram: ' + p.link]); }
+      if (ok && ans.id) { v.commentIgId = String(ans.id); v.commentIgSent = p.message; notes.push('Instagram: comment posted'); logs.push(['comment.posted', 'Instagram: ' + p.link]); }
       else { failed = true; denied = denied || noRight(t); notes.push('Instagram: not posted (' + (noRight(t) ? 'the Meta token needs the instagram_manage_comments permission: ' : '') + (t || 'no answer') + ')'); logs.push(['comment.error', 'Instagram: ' + (t || 'no answer')]); }
     }
   }

@@ -51,7 +51,7 @@ export function createLocalBackend(): Backend {
   function commit(next: Data) {
     data = next
     try {
-      localStorage.setItem(KEY, JSON.stringify({ posts: data.posts, templates: data.templates }))
+      localStorage.setItem(KEY, JSON.stringify({ posts: data.posts, templates: data.templates, commentTemplates: data.commentTemplates }))
     } catch {
       // Storage is full or blocked: the demo still works until the page is closed.
     }
@@ -170,6 +170,9 @@ export function createLocalBackend(): Backend {
     },
     async saveTemplates(templates) {
       commit({ ...data, templates })
+    },
+    async saveCommentTemplates(commentTemplates) {
+      commit({ ...data, commentTemplates })
     },
     watchLog(postId, onLog) {
       const send = () => onLog(log.filter((e) => e.postId === postId))

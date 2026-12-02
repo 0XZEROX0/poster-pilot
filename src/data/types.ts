@@ -168,6 +168,9 @@ export type Post = {
    */
   firstComment?: string
   commentIg?: boolean
+  /** Text the comment shows before and after the link (each optional). The comment is: before, the link, after, one per line. */
+  commentBefore?: string
+  commentAfter?: string
   /**
    * Where the first comment stands. The app writes 'asked' (new or changed link, or Try again) or 'remove' (link
    * taken away after the comment went out); the engine then writes 'waiting' (the post is not out yet), 'done',
@@ -231,6 +234,8 @@ export type Market = { checkedAt: number; key: string; items: MarketItem[]; shop
 export type Product = { category: string; name: string; price: string; company: string }
 
 export type CaptionTemplate = { name: string; text: string }
+/** A saved text for the first comment: what goes before and after the website link (catalog/commentTemplates). */
+export type CommentTemplate = { name: string; before: string; after: string }
 
 /** Written by the engine so the app can show that it is alive. */
 export type Health = { lastSync: number; note: string }
@@ -254,6 +259,8 @@ export type Data = {
   products: Product[]
   styles: string[]
   templates: CaptionTemplate[]
+  /** Saved texts for the first comment (before and after the link). */
+  commentTemplates?: CommentTemplate[]
   health: Health | null
   /** Facebook and Instagram numbers of the published posts. Null until the engine has written them. */
   results: Results | null

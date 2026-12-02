@@ -20,7 +20,7 @@ import { fieldLabel } from './prices'
 export const ACTIVITY_ACTS = {
   builder: ['quote.saved', 'quote.updated', 'quote.deleted', 'quote.discount', 'quote.discount_removed', 'quote.live_edit'],
   people: ['join.accepted', 'join.declined', 'member.removed', 'member.role', 'role.saved', 'role.deleted', 'code.reset'],
-  settings: ['templates.saved', 'engine.run'],
+  settings: ['templates.saved', 'engine.run', 'comment.templates'],
   tickets: ['ticket.opened', 'ticket.step', 'ticket.edited', 'ticket.deleted', 'ticket.step_removed'],
   orders: ['order.added', 'order.edited', 'order.step', 'order.step_removed', 'order.deleted'],
   hr: ['hr.settings', 'hr.shifts', 'hr.fixed', 'hr.penalty', 'hr.penalty_removed', 'hr.file', 'hr.note', 'hr.leave_ok', 'hr.leave_no', 'hr.review', 'hr.device', 'hr.staff', 'hr.leave_rules', 'hr.penalty_rules', 'hr.auto_penalties', 'hr.kpi', 'hr.kpi_setup', 'hr.bonus', 'hr.bonus_rules'],
@@ -51,6 +51,7 @@ export const ACTIVITY_TEXT: Record<string, string> = {
   'role.deleted': 'Role deleted',
   'code.reset': 'New system code made',
   'templates.saved': 'Caption templates saved',
+  'comment.templates': 'First comment templates saved',
   'engine.run': 'Engine started by hand',
   'ticket.opened': 'Maintenance ticket opened',
   'ticket.step': 'Maintenance step added',
