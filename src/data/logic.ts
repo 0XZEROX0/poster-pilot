@@ -516,12 +516,15 @@ export function commentDueFor(before: Pick<Post, 'commentState'> | undefined, pa
   return 'postDate' in patch || 'postTime' in patch || 'postNow' in patch ? 0 : undefined
 }
 /** The fields to save when the comment link (or the Instagram choice) changed in the editor. */
-export function commentPatch(before: Pick<Post, 'firstComment' | 'commentIg' | 'commentId' | 'commentIgId' | 'commentState'>, link: string, ig: boolean): Partial<Post> {
+export function commentPatch(before: Pick<Post, 'firstComment' | 'commentIg' | 'commentBefore' | 'commentAfter' | 'commentId' | 'commentIgId' | 'commentState'>, link: string, ig: boolean, textBefore = before.commentBefore ?? '', textAfter = before.commentAfter ?? ''): Partial<Post> {
   const clean = link.trim()
-  if (clean === (before.firstComment ?? '') && ig === !!before.commentIg) return {}
-  if (!clean) return { firstComment: '', commentIg: false, commentState: before.commentId || before.commentIgId ? 'remove' : '', commentDue: 0 }
-  return { firstComment: clean, commentIg: ig, commentState: 'asked', commentDue: 0 }
+  const b = textBefore.trim(), a = textAfter.trim()
+  if (clean === (before.firstComment ?? '') && ig === !!before.commentIg && b === (before.commentBefore ?? '') && a === (before.commentAfter ?? '')) return {}
+  if (!clean) return { firstComment: '', commentIg: false, commentBefore: '', commentAfter: '', commentState: before.commentId || before.commentIgId ? 'remove' : '', commentDue: 0 }
+  return { firstComment: clean, commentIg: ig, commentBefore: b, commentAfter: a, commentState: 'asked', commentDue: 0 }
 }
+/** The comment as it goes out: the text before, the link, the text after, one per line. */
+export const commentMessage = (link: string, before = '', after = '') => [before.trim(), link.trim(), after.trim()].filter(Boolean).join('\n')
 /** Where the first comment stands, in words for the post editor. */
 export function commentStateOf(p: Pick<Post, 'commentState' | 'firstComment'>): { tone: 'good' | 'info' | 'bad' | 'neutral'; text: string } | null {
   switch (p.commentState) {

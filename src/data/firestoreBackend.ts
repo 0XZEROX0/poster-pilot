@@ -6,7 +6,7 @@ import type { Backend } from './backend'
 import { describe, describeDelete, describeNew } from './history'
 import { commentDueFor, webAskFor } from './logic'
 import { engineReachable, nudgeEngine, runEngineNow, type EngineJob } from './nudge'
-import { emptyData, type CaptionTemplate, type Data, type Health, type LogEntry, type Post, type Product, type Results, type VersionPhotos } from './types'
+import { emptyData, type CaptionTemplate, type CommentTemplate, type Data, type Health, type LogEntry, type Post, type Product, type Results, type VersionPhotos } from './types'
 
 // Firestore layout (the engine, n8n, reads and writes the same documents with a service account):
 //   posts/{id}          one post; see Post in types.ts
@@ -22,7 +22,7 @@ import { emptyData, type CaptionTemplate, type Data, type Health, type LogEntry,
 // tell what the person changed and carry it out. `appDirty` is true while something is waiting, so
 // the engine can ask for just those posts. The engine removes each entry when it is done.
 
-const APP_ONLY = new Set(['album', 'ignoredProblem', 'priceIgnored', 'offerNote', 'offerBy', 'marketAsk', 'photoAsk', 'storyDesign', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd', 'partPhotos', 'firstComment', 'commentIg', 'commentState', 'commentDue'])
+const APP_ONLY = new Set(['album', 'ignoredProblem', 'priceIgnored', 'offerNote', 'offerBy', 'marketAsk', 'photoAsk', 'storyDesign', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd', 'partPhotos', 'firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'commentState', 'commentDue'])
 
 const blankPost: Omit<Post, 'id'> = {
   order: 0, items: [], company: '', priceBefore: '', priceAfter: '', style: '', details: '', posterUrl: '', photoStatus: '', feedback: '',
@@ -88,6 +88,7 @@ export function createFirestoreBackend(db: Firestore, zones: () => string[] | nu
             products: (get('products')?.items as Product[] | undefined) ?? [],
             styles: (get('styles')?.names as string[] | undefined) ?? [],
             templates: (get('templates')?.items as CaptionTemplate[] | undefined) ?? [],
+            commentTemplates: (get('commentTemplates')?.items as CommentTemplate[] | undefined) ?? [],
           })
         }, fail),
         onSnapshot(doc(db, 'status', 'engine'), (snap) => push({ health: (snap.data() as Health | undefined) ?? null }), fail),
@@ -137,6 +138,10 @@ export function createFirestoreBackend(db: Firestore, zones: () => string[] | nu
       // The engine removes the document after it has cancelled anything already scheduled.
       await commit((b) => b.update(doc(db, 'posts', id), { appDeleted: true, appDirty: true, appEditedAt: serverTimestamp(), appEdits: deleteField() }), id, describeDelete(known.get(id)))
       nudgeEngine(getAuth(db.app))
+    },
+    async saveCommentTemplates(items) {
+      await setDoc(doc(db, 'catalog', 'commentTemplates'), { items, appEditedAt: serverTimestamp() })
+      track('settings', 'comment.templates', { note: items.map((x) => x.name).join(', ') })
     },
     async saveTemplates(templates) {
       await setDoc(doc(db, 'catalog', 'templates'), { items: templates, appEditedAt: serverTimestamp() })

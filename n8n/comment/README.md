@@ -21,6 +21,16 @@ plain text (they cannot be clicked).
   `schedule.comment`; `commentDue` only 0, with schedule or schedule.comment. `commentId`, `commentIgId`,
   `commentSent`, `commentIgSent`, `commentNote` are engine only.
 
+## Text before and after the link, templates (2026-12-02, second step)
+
+- The box also has **Text before the link** and **Text after the link** (`commentBefore`, `commentAfter`, max 1000 each,
+  same permission). The comment is: before, link, after, one per line (shown as a preview). Changing either text after
+  the comment went out edits the comment.
+- **Template** drop-down: saved texts in `catalog/commentTemplates` `{ items: [{ name, before, after }] }` (max 50).
+  Picking one fills both texts, which can still be changed for that post.
+- **Save as a template** / **Delete this template**: permission `comment.templates` "Manage first comment templates"
+  (owner, Admin, built-in Member). Activity line `settings` / `comment.templates`.
+
 ## n8n
 
 **Static OS - First comment** `vZlttazRM6tjS7n5` (folder Static OS / Posters & Facebook, build.cjs, plan.js, calls.js,

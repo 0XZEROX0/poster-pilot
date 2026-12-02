@@ -1,5 +1,5 @@
 import type { EngineJob } from './nudge'
-import type { CaptionTemplate, Data, LogEntry, NewPost, Post, VersionPhotos } from './types'
+import type { CaptionTemplate, CommentTemplate, Data, LogEntry, NewPost, Post, VersionPhotos } from './types'
 
 /** Where the app's data lives. The screens only use this, so the store behind it can change. */
 export interface Backend {
@@ -10,6 +10,8 @@ export interface Backend {
   updatePost(id: string, patch: Partial<Post>): Promise<void>
   removePost(id: string): Promise<void>
   saveTemplates(templates: CaptionTemplate[]): Promise<void>
+  /** First comment templates (catalog/commentTemplates). */
+  saveCommentTemplates(items: CommentTemplate[]): Promise<void>
   /** The history of one post, now and after every new entry, while the caller listens. */
   watchLog(postId: string, onLog: (entries: LogEntry[]) => void, onError: (message: string) => void): () => void
   /** The last entry of every post that is gone (deleted in the app or removed from the sheet). */

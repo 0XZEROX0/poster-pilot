@@ -37,6 +37,8 @@ for (const j of $input.all().map(i => i.json)) {
     id: d.name.split('/').pop(), name: d.name,
     title: (Array.isArray(f.items) ? f.items : []).map(it => [clean(it && it.name), clean(it && it.label)].filter(Boolean).join(' ')).filter(Boolean).join(' + ').slice(0, 280) || clean(f.caption).split('\n')[0].slice(0, 280),
     link: clean(f.firstComment),
+    // The comment as it goes out: the text before, the link, the text after, one per line.
+    message: [clean(f.commentBefore), clean(f.firstComment), clean(f.commentAfter)].filter(Boolean).join('\n'),
     ig: f.commentIg === true,
     state: clean(f.commentState),
     commentId: clean(f.commentId), commentIgId: clean(f.commentIgId),

@@ -2313,3 +2313,6 @@ button.pr-row:hover { background: var(--surface-2); }
 .build-parts li { display: flex; align-items: baseline; gap: 6px; font-size: 0.9rem; min-width: 0; overflow-wrap: anywhere; }
 .build-parts li svg { flex: none; align-self: center; color: var(--muted); }
 .build-parts li b { flex: none; font-weight: 600; }
+/* First comment box: template name + buttons, and the save/delete template links. */
+.comment-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.comment-tools input { flex: 1 1 160px; min-width: 0; }
