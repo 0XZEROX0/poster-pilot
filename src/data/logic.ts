@@ -504,6 +504,36 @@ export function webStateOf(p: Pick<Post, 'webAdd' | 'webAt' | 'webNote' | 'webLi
   }
 }
 
+// ---------- "Website link in the first comment" (post.firstComment) ----------
+/** A link that can go in the comment: a web address (http or https), nothing else. */
+export const commentLinkOk = (link: string) => /^https?:\/\/[^\s/$.?#][^\s]*$/i.test(link.trim()) && link.trim().length <= 500
+/**
+ * What to save with a change, or undefined to leave it: when a post with a comment waiting for it gets a new time (or
+ * Post now), the engine is asked to look again now, so the comment follows the post's new minute.
+ */
+export function commentDueFor(before: Pick<Post, 'commentState'> | undefined, patch: Partial<Post>): 0 | undefined {
+  if (!before || 'commentDue' in patch || (before.commentState !== 'waiting' && before.commentState !== 'asked')) return undefined
+  return 'postDate' in patch || 'postTime' in patch || 'postNow' in patch ? 0 : undefined
+}
+/** The fields to save when the comment link (or the Instagram choice) changed in the editor. */
+export function commentPatch(before: Pick<Post, 'firstComment' | 'commentIg' | 'commentId' | 'commentIgId' | 'commentState'>, link: string, ig: boolean): Partial<Post> {
+  const clean = link.trim()
+  if (clean === (before.firstComment ?? '') && ig === !!before.commentIg) return {}
+  if (!clean) return { firstComment: '', commentIg: false, commentState: before.commentId || before.commentIgId ? 'remove' : '', commentDue: 0 }
+  return { firstComment: clean, commentIg: ig, commentState: 'asked', commentDue: 0 }
+}
+/** Where the first comment stands, in words for the post editor. */
+export function commentStateOf(p: Pick<Post, 'commentState' | 'firstComment'>): { tone: 'good' | 'info' | 'bad' | 'neutral'; text: string } | null {
+  switch (p.commentState) {
+    case 'asked': return { tone: 'info', text: 'Comment being prepared' }
+    case 'waiting': return { tone: 'neutral', text: 'Goes out after the post is published' }
+    case 'done': return { tone: 'good', text: 'Comment posted' }
+    case 'failed': return { tone: 'bad', text: 'Comment not posted' }
+    case 'remove': return { tone: 'info', text: 'Comment being removed' }
+    default: return null
+  }
+}
+
 /** Brands for the Brand filter, taken from the price list's Company column, so a new brand shows up by itself. */
 export type BrandIndex = { byProduct: Map<string, string>; byName: Map<string, string>; known: { key: string; name: string }[] }
 const brandKey = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase()

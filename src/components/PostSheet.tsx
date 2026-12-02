@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
-import { buildCaption, cairoNow, formatPrice, itemName, listPriceOf, maxItems, nextFreeSlot, isBusy, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
+import { buildCaption, cairoNow, commentLinkOk, commentPatch, formatPrice, itemName, listPriceOf, maxItems, nextFreeSlot, isBusy, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
 import { allowed, backend, isOwner, myId, myName, ownOffer } from '../data/store'
 import type { Data, ItemLayer, Post, PostItem, PostPlaces, Product } from '../data/types'
 import { t, tn } from '../i18n'
@@ -17,6 +17,7 @@ import { StageChip } from './PostRow'
 import { STORIES_ON, StoryBox } from './StoryBox'
 import { Sheet } from './Sheet'
 import { WebsiteBox } from './WebsiteBox'
+import { FirstCommentBox } from './FirstCommentBox'
 import { Icon, showToast } from './ui'
 
 // The story editor (and its drawing library) loads only when it is opened.
@@ -87,6 +88,8 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
     if ((draft.storyDelay ?? '') !== (post.storyDelay ?? '')) out.storyDelay = draft.storyDelay ?? ''
     // "Also add to the website" turned on or off.
     if (webOn(draft) !== webOn(post)) out.webAdd = draft.webAdd ?? ''
+    // "Website link in the first comment" set, changed or taken away.
+    Object.assign(out, commentPatch(post, draft.firstComment ?? '', !!draft.commentIg))
     return out
   }
   async function save(extra: Partial<Post>, message: string) {
@@ -95,6 +98,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
       const missing = customProblem(custom, draft.caption, draft.media ?? [])
       if (missing) return showToast(t(missing))
     }
+    if (patch.firstComment && !commentLinkOk(patch.firstComment)) return showToast(t('Paste a full web link that starts with https://'))
     // A new price or style means a new poster, as in the sheet. A waiting offer gets its design made again too, once
     // it has one (or one is being made); before that, the first design is made with the new details anyway.
     const hasDesign = stage !== 'offer' || Boolean(post.posterUrl) || isBusy(post)
@@ -147,6 +151,11 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
     await backend.updatePost(post.id, { webAdd: 'asked' })
     showToast(t('It will be tried again'))
   }
+  /** The first comment could not be posted: ask again (the engine tries once more). */
+  async function retryComment() {
+    await backend.updatePost(post.id, { commentState: 'asked', commentDue: 0 })
+    showToast(t('It will be tried again'))
+  }
   async function remove() {
     await backend.removePost(post.id)
     showToast(t('Deleted'))
@@ -176,6 +185,9 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   const when = whenOf(post)
   const mayReview = allowed('designs.approve')
   const mayPlan = allowed('schedule')
+  // "Website link in the first comment": its own permission, with Schedule. Only for a post that goes to Facebook.
+  const mayComment = mayPlan && allowed('schedule.comment')
+  const toFacebook = !custom || placesOf(post).includes('fb')
   // Management ('Manage all offers') may edit and delete any offer at any stage before it is posted.
   const mayManage = allowed('offers.manage')
   const mayEdit = allowed('offers.create') || allowed('fix') || mayReview || mayManage || (!!custom && mayPlan)
@@ -426,6 +438,9 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
           )}
           {STORIES_ON && !custom && stage !== 'offer' && (mayPlan || post.story) && <StoryBox post={post} draft={draft} canEdit={mayPlan} onChange={set} onRetry={retryStory} onDesign={() => setDesigning(true)} />}
           {!custom && stage !== 'offer' && !removed && (mayPlan || post.webAdd) && <WebsiteBox post={post} draft={draft} canEdit={mayPlan} onChange={set} onRetry={retryWeb} />}
+          {toFacebook && stage !== 'offer' && !removed && (mayComment || post.firstComment) && (
+            <FirstCommentBox post={post} draft={draft} canEdit={mayComment} onInstagram={!custom || placesOf(post).includes('ig')} onChange={set} onRetry={retryComment} />
+          )}
           {designing && <Suspense fallback={null}><StoryEditor post={post} onClose={() => setDesigning(false)} /></Suspense>}
           <label>
             <span>{t(custom === 'text' ? 'Text' : 'Caption')}</span>

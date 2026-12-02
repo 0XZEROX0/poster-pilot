@@ -4,7 +4,7 @@ import { collection, deleteField, doc, getDocs, limit, onSnapshot, query, server
 import { track } from './activity'
 import type { Backend } from './backend'
 import { describe, describeDelete, describeNew } from './history'
-import { webAskFor } from './logic'
+import { commentDueFor, webAskFor } from './logic'
 import { engineReachable, nudgeEngine, runEngineNow, type EngineJob } from './nudge'
 import { emptyData, type CaptionTemplate, type Data, type Health, type LogEntry, type Post, type Product, type Results, type VersionPhotos } from './types'
 
@@ -22,7 +22,7 @@ import { emptyData, type CaptionTemplate, type Data, type Health, type LogEntry,
 // tell what the person changed and carry it out. `appDirty` is true while something is waiting, so
 // the engine can ask for just those posts. The engine removes each entry when it is done.
 
-const APP_ONLY = new Set(['album', 'ignoredProblem', 'priceIgnored', 'offerNote', 'offerBy', 'marketAsk', 'photoAsk', 'storyDesign', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd', 'partPhotos'])
+const APP_ONLY = new Set(['album', 'ignoredProblem', 'priceIgnored', 'offerNote', 'offerBy', 'marketAsk', 'photoAsk', 'storyDesign', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd', 'partPhotos', 'firstComment', 'commentIg', 'commentState', 'commentDue'])
 
 const blankPost: Omit<Post, 'id'> = {
   order: 0, items: [], company: '', priceBefore: '', priceAfter: '', style: '', details: '', posterUrl: '', photoStatus: '', feedback: '',
@@ -108,7 +108,9 @@ export function createFirestoreBackend(db: Firestore, zones: () => string[] | nu
     async updatePost(id, given) {
       // With "Also add to the website" on, a new price, product, approval or time brings the website product up to date.
       const webAsk = webAskFor(known.get(id), given)
-      const patch: Partial<Post> = webAsk ? { ...given, webAdd: webAsk } : given
+      const patch: Partial<Post> = webAsk ? { ...given, webAdd: webAsk } : { ...given }
+      // A post whose first comment waits for it got a new time: the comment workflow looks again now.
+      if (commentDueFor(known.get(id), patch) === 0) patch.commentDue = 0
       const edits: Record<string, unknown> = {}
       for (const [key, value] of Object.entries(patch)) {
         edits[key] = value

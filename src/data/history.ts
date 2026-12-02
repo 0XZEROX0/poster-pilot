@@ -10,7 +10,7 @@ import type { LogChange, LogEntry, Post } from './types'
 export const APP_ACTS = [
   'created', 'edited', 'offer.approved', 'offer.rejected', 'offer.resubmitted', 'design.approved', 'design.redo', 'design.redo_next',
   'design.skipped', 'design.back', 'schedule.set', 'schedule.cleared', 'schedule.cancel', 'schedule.postnow', 'problem.ignored', 'prices.recheck', 'deleted',
-  'social.delete',
+  'social.delete', 'comment.set', 'comment.remove',
 ] as const
 
 /** English text for each kind of entry, app and engine. */
@@ -38,6 +38,10 @@ export const ACT_TEXT: Record<string, string> = {
   'fb.removed': 'Removed from Facebook',
   'ig.removed': 'Removed from Instagram',
   'takedown.error': 'Could not remove from Facebook or Instagram',
+  'comment.set': 'Website link for the first comment set',
+  'comment.remove': 'Website link for the first comment removed',
+  'comment.posted': 'First comment posted',
+  'comment.error': 'First comment problem',
   'website.add': 'Asked to add to the website',
   'website.remove': 'Asked to hide on the website',
   'website.scheduled': 'Added to the website, goes live with the post',
@@ -139,6 +143,9 @@ export function describe(before: Post | undefined, patch: Partial<Post>): Omit<L
   // "Also add to the website" turned on or off. (A change it follows is logged as that change; a toggle saved with an approval or a new time is logged as that.)
   if (patch.webAdd === 'asked' && !webOn(before ?? {})) return { act: 'website.add' }
   if (patch.webAdd === 'remove' || (patch.webAdd === '' && before?.webAdd)) return { act: 'website.remove' }
+  // "Website link in the first comment" set, changed or taken away. (Saved with an approval or a new time, it is logged as that.)
+  if (patch.commentState === 'asked' && 'firstComment' in patch) return { act: 'comment.set', ...(patch.firstComment ? { note: short(patch.firstComment, 500) } : {}) }
+  if (patch.commentState === 'remove' || (patch.commentState === '' && before?.firstComment)) return { act: 'comment.remove' }
   if (patch.ignoredProblem && patch.ignoredProblem !== before?.ignoredProblem) return { act: 'problem.ignored', note: short(patch.ignoredProblem, 300) }
   // A missing Price before set aside (logged), or shown again (nothing to log).
   if ('priceIgnored' in patch) return patch.priceIgnored ? { act: 'problem.ignored', note: 'No Price before' } : null
