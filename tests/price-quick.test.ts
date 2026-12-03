@@ -11,7 +11,7 @@ describe('Quick view of builds and bundles', () => {
     expect(quickText(item, false, (n) => `Price: ${n}`).split('\n')).toEqual(['Gaming bundle', '- Mouse', '- 2 x Pad', 'Price: 1000'])
   })
   it('is a tick box in the Shop group that members get', () => {
-    expect(PERM_GROUPS.find((g) => g.title === 'Shop')?.perms).toContain('prices.quick')
+    expect(PERM_GROUPS.find((g) => g.id === 'prices')?.perms).toContain('prices.quick')
     expect(BUILT_IN.find((r) => r.id === 'member')?.perms).toContain('prices.quick')
   })
 })
@@ -30,7 +30,7 @@ describe('Bundles in Designer and parts out of stock', () => {
     expect(partsOut(undefined, cats)).toEqual([])
   })
   it('gives Send bundles to Designer to members and the Shop group', () => {
-    expect(PERM_GROUPS.find((g) => g.title === 'Shop')?.perms).toContain('prices.bundles.send')
+    expect(PERM_GROUPS.find((g) => g.id === 'prices')?.perms).toContain('prices.bundles.send')
     expect(BUILT_IN.find((r) => r.id === 'member')?.perms).toContain('prices.bundles.send')
   })
 })
