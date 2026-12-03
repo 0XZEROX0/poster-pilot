@@ -77,15 +77,45 @@ export const POST_PAGES: Page[] = ['offers', 'review', 'fix', 'calendar', 'poste
 /** The app where offers and their designs are approved (it was Offers and Review, then Offers & Approvals). */
 export const OFFERS_APP = 'Designer'
 export const PAGE_LABEL: Record<Page, string> = { prices: 'Prices', builder: 'Builder', offers: 'Offers', review: 'Designs', fix: 'Fix', calendar: 'Planner', posted: 'Posted', database: 'Database' }
+/** One part of the app in Settings > Roles: the pages it adds to the menu and its permissions, in small sections. */
+export type PermGroup = { id: string; title: string; hint: string; icon: string; pages: Page[]; sections: { title: string; perms: Perm[] }[]; perms: Perm[] }
+const group = (g: Omit<PermGroup, 'perms'>): PermGroup => ({ ...g, perms: g.sections.flatMap((x) => x.perms) })
 /**
- * How Settings > Roles groups the tick boxes, by the part of the app they belong to. Every permission must be in a
- * group, or nobody can be given it. permPages: pages switched on by a permission alone; they show among the page pills.
+ * How Settings > Roles groups the tick boxes, by the app they belong to. Every permission must be in a group, or nobody
+ * can be given it. Only the screen is arranged here: the stored permission ids never change.
  */
-export const PERM_GROUPS: { title: string; hint: string; pages: Page[]; perms: Perm[]; permPages?: { perm: Perm; label: string }[] }[] = [
-  { title: 'Shop', hint: 'Prices, the PC builder, website orders and maintenance tickets.', pages: ['prices', 'builder'], perms: ['prices.edit', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'prices.quick', 'prices.web', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'tickets', 'tickets.edit'], permPages: [{ perm: 'orders', label: 'Orders' }, { perm: 'tickets', label: 'Maintenance' }] },
-  { title: 'Posters', hint: 'Offers, posters, the schedule and Facebook.', pages: ['offers', 'review', 'fix', 'calendar', 'posted', 'database'], perms: ['offers.view', 'offers.create', 'offers.approve', 'offers.manage', 'designs.approve', 'designs.building', 'builds.photos', 'fix', 'schedule', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'brainstorm', 'delete', 'social.delete', 'templates.edit'], permPages: [{ perm: 'brainstorm', label: 'Brainstorm' }] },
-  { title: 'People', hint: 'Who is in the system, what everyone did, and how the system is doing.', pages: [], perms: ['people', 'activity.view', 'health.view'] },
-  { title: 'HR', hint: 'Clocking in at the shop, shifts, late minutes and penalties.', pages: [], perms: ['hr.clock', 'hr.fix', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr'], permPages: [{ perm: 'hr.clock', label: 'HR' }] },
+export const PERM_GROUPS: PermGroup[] = [
+  group({ id: 'prices', title: 'Prices and Builder', hint: 'The price list, PC builds and bundles, and quotes.', icon: 'prices', pages: ['prices', 'builder'], sections: [
+    { title: 'Price list', perms: ['prices.edit', 'prices.categories', 'prices.bulk', 'prices.builds', 'prices.quick'] },
+    { title: 'Hidden prices', perms: ['prices.web', 'cost'] },
+    { title: 'Send to Designer', perms: ['prices.designer', 'prices.bundles.send', 'prices.builds.send'] },
+    { title: 'Quotes', perms: ['quotes.all', 'quotes.discount', 'quotes.edit'] },
+  ] }),
+  group({ id: 'designer', title: 'Designer', hint: 'Offers, their posters, and fixing problems.', icon: 'designer', pages: ['offers', 'review', 'fix', 'database'], sections: [
+    { title: 'Offers', perms: ['offers.view', 'offers.create', 'offers.approve', 'offers.manage'] },
+    { title: 'Designs', perms: ['designs.approve', 'designs.building', 'builds.photos', 'fix', 'templates.edit'] },
+    { title: 'Deleting', perms: ['delete'] },
+  ] }),
+  group({ id: 'planner', title: 'Planner and posting', hint: 'When posts go out on Facebook and Instagram.', icon: 'calendar', pages: ['calendar', 'posted'], sections: [
+    { title: 'Schedule', perms: ['schedule', 'schedule.together', 'brainstorm'] },
+    { title: 'First comment', perms: ['schedule.comment', 'comment.templates', 'comment.photos'] },
+    { title: 'Facebook and Instagram', perms: ['social.delete'] },
+  ] }),
+  group({ id: 'orders', title: 'Orders', hint: 'Orders from static-eg.com and orders added by hand.', icon: 'cart', pages: [], sections: [
+    { title: '', perms: ['orders', 'orders.edit', 'orders.change', 'orders.delete'] },
+  ] }),
+  group({ id: 'tickets', title: 'Maintenance', hint: 'Maintenance and warranty tickets.', icon: 'wrench', pages: [], sections: [
+    { title: '', perms: ['tickets', 'tickets.edit'] },
+  ] }),
+  group({ id: 'hr', title: 'HR', hint: 'Clocking in, shifts, days off, penalties, KPIs and bonuses.', icon: 'clock', pages: [], sections: [
+    { title: 'For every employee', perms: ['hr.clock', 'hr.mykpi'] },
+    { title: 'Attendance', perms: ['hr', 'hr.fix', 'hr.staff', 'hr.device'] },
+    { title: 'Days off and penalties', perms: ['hr.leave', 'hr.rules', 'hr.auto'] },
+    { title: 'Pay and reports', perms: ['hr.kpis', 'hr.bonus', 'hr.report'] },
+  ] }),
+  group({ id: 'people', title: 'People and system', hint: 'Who is in the system, what everyone did, and how the system is doing.', icon: 'users', pages: [], sections: [
+    { title: '', perms: ['people', 'activity.view', 'health.view'] },
+  ] }),
 ]
 /**
  * The kinds of posts a set of pages may read. Every post carries a `zone` the engine keeps up to date

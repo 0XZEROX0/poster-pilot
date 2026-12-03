@@ -17,7 +17,7 @@ describe('PC builds sent to Designer', () => {
     expect(autoHero([{ slot: 'cpu', name: 'c', qty: 1 }])).toBe('')
   })
   it('has its own permission in the Shop group, which members get', () => {
-    expect(PERM_GROUPS.find((g) => g.title === 'Shop')?.perms).toContain('prices.builds.send')
+    expect(PERM_GROUPS.find((g) => g.id === 'prices')?.perms).toContain('prices.builds.send')
     expect(BUILT_IN.find((r) => r.id === 'member')?.perms).toContain('prices.builds.send')
   })
   it('lists the parts with a photo in the poster builder order, the first of each kind', () => {
@@ -26,11 +26,11 @@ describe('PC builds sent to Designer', () => {
     expect(posterParts({ parts: [parts[0]], hero: '' })).toEqual([])
   })
   it('gives Choose photos of PC build parts its own tick box, which members get', () => {
-    expect(PERM_GROUPS.find((g) => g.title === 'Posters')?.perms).toContain('builds.photos')
+    expect(PERM_GROUPS.find((g) => g.id === 'designer')?.perms).toContain('builds.photos')
     expect(BUILT_IN.find((r) => r.id === 'member')?.perms).toContain('builds.photos')
   })
   it('gives See posters being built its own tick box, which members get', () => {
-    expect(PERM_GROUPS.find((g) => g.title === 'Posters')?.perms).toContain('designs.building')
+    expect(PERM_GROUPS.find((g) => g.id === 'designer')?.perms).toContain('designs.building')
     expect(BUILT_IN.find((r) => r.id === 'member')?.perms).toContain('designs.building')
   })
 })

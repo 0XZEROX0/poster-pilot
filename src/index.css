@@ -920,8 +920,32 @@ button.stock:hover { filter: brightness(1.15); }
 .role-sum-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .role-card.open .role-sum { border-bottom: 1px solid var(--border); }
 .role-body { padding: 16px; display: grid; gap: 14px; }
-.perm-group { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
-.perm-group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.perm-list { display: grid; gap: 8px; min-width: 0; }
+.perm-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.perm-tools .perm-search { position: relative; flex: 1 1 220px; display: block; }
+.perm-search .icon { position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%); color: var(--text-2); pointer-events: none; }
+.form .perm-search input { padding-inline-start: 40px; }
+.form .perm-tools select { width: auto; flex: 0 1 auto; }
+.perm-group { display: grid; border-radius: 12px; background: var(--surface-2); border: 1px solid transparent; min-width: 0; }
+.perm-group.open { border-color: var(--border); }
+.perm-group-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; text-align: start; border-radius: 12px; color: inherit; }
+.perm-group-head:not(:disabled):hover { background: var(--surface); }
+.perm-group-head:disabled { cursor: default; opacity: 1; }
+.perm-group-icon { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--surface); color: var(--accent); }
+.perm-group-main { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.perm-count { flex: none; font-size: 0.8rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--surface); color: var(--text-2); white-space: nowrap; }
+.perm-count.on { background: var(--accent-soft); color: var(--accent); }
+.perm-chev { flex: none; display: grid; color: var(--text-2); transition: transform 0.15s; }
+[dir='rtl'] .perm-chev { transform: scaleX(-1); }
+.perm-group.open .perm-chev { transform: rotate(90deg); }
+.perm-group-body { display: grid; gap: 12px; padding: 4px 12px 14px; min-width: 0; }
+.perm-bulk { display: flex; gap: 16px; }
+.perm-bulk button { font-size: 0.85rem; font-weight: 600; color: var(--accent); padding: 0; background: none; }
+.perm-bulk button:disabled { color: var(--text-2); opacity: 0.6; cursor: default; }
+.perm-section { display: grid; gap: 8px; }
+.perm-section + .perm-section { padding-top: 12px; border-top: 1px solid var(--border); }
+.perm-section h4 { margin: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); }
+@media (max-width: 480px) { .form .perm-tools select { flex: 1 1 auto; } }
 .page-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-bottom: 4px; }
 .page-pills > .muted { margin-inline-end: 4px; }
 .page-pill { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-size: 0.85rem; font-weight: 600; cursor: pointer; color: var(--text-2); }

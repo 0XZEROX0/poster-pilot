@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { nameOf, useProfiles } from '../data/profiles'
 import { firestore } from '../data/firebase'
 import type { Session } from '../data/store'
-import { accept, BUILT_IN, decline, deleteRole, loadTeam, newRoleId, PAGE_LABEL, PAGES, PERM_GROUPS, PERM_LABEL, PERMS, removeMember, resetCode, saveRole, setRole, type Member, type Page, type Perm, type RoleDef, type Team } from '../data/team'
+import { accept, BUILT_IN, decline, deleteRole, loadTeam, newRoleId, PAGE_LABEL, PAGES, PERM_GROUPS, PERM_LABEL, PERMS, type PermGroup, removeMember, resetCode, saveRole, setRole, type Member, type Page, type Perm, type RoleDef, type Team } from '../data/team'
 import { t, tn } from '../i18n'
 import { Avatar, Chip, Icon, showToast } from './ui'
 
@@ -157,34 +157,7 @@ export function RolesPanel({ state }: { state: TeamState }) {
             {isOpen && (
               <div className="role-body">
                 <label><span>{t('Role name')}</span><input dir="auto" maxLength={60} value={r.name} onChange={(e) => editRole(r.id, { name: e.target.value })} /></label>
-                {PERM_GROUPS.map((g) => (
-                  <div key={g.title} className="perm-group">
-                    <div className="perm-group-head"><b>{t(g.title)}</b><span className="muted small">{t(g.hint)}</span></div>
-                    {g.pages.length > 0 && (
-                      <div className="page-pills" role="group" aria-label={t('Pages this role sees')}>
-                        <span className="muted small">{t('Pages')}</span>
-                        {g.pages.map((p) => (
-                          <label key={p} className={`page-pill${r.pages.includes(p) ? ' on' : ''}`}>
-                            <input type="checkbox" checked={r.pages.includes(p)} onChange={(e) => page(r, p, e.target.checked)} />
-                            {r.pages.includes(p) && <Icon name="check" size={14} />}{t(PAGE_LABEL[p])}
-                          </label>
-                        ))}
-                        {g.permPages?.map((x) => (
-                          <label key={x.perm} className={`page-pill${r.perms.includes(x.perm) ? ' on' : ''}`}>
-                            <input type="checkbox" checked={r.perms.includes(x.perm)} onChange={(e) => tick(r, x.perm, e.target.checked)} />
-                            {r.perms.includes(x.perm) && <Icon name="check" size={14} />}{t(x.label)}
-                          </label>
-                        ))}
-                      </div>
-                    )}
-                    {g.perms.map((p) => (
-                      <label key={p} className="check perm">
-                        <input type="checkbox" checked={r.perms.includes(p)} onChange={(e) => tick(r, p, e.target.checked)} />
-                        <span><b>{t(PERM_LABEL[p][0])}</b><small className="muted">{t(PERM_LABEL[p][1])}</small></span>
-                      </label>
-                    ))}
-                  </div>
-                ))}
+                <RolePerms role={r} tick={tick} tickMany={(list, on) => editRole(r.id, { perms: PERMS.filter((x) => (list.includes(x) ? on : r.perms.includes(x))) })} page={page} />
                 <p className="hint">{t('Home and Settings are always shown. A page also needs its permission to do anything there.')}</p>
                 <div className="actions">
                   <button className="btn btn-primary" disabled={!r.name.trim() || (saved && !changed(r))} onClick={() => run(saveRole(db, r), 'Saved')}>{t('Save')}</button>
@@ -206,6 +179,96 @@ export function RolesPanel({ state }: { state: TeamState }) {
       })}
       <button className="btn" onClick={add}><Icon name="plus" size={18} />{t('Add a role')}</button>
       {error && <p className="bad">{error}</p>}
+    </div>
+  )
+}
+
+type Show = 'all' | 'on' | 'off'
+/**
+ * The tick boxes of one role, one closed group per app. Searching or choosing what to show opens the groups that
+ * have a match and hides the rest. Each group says how many of its permissions are ticked.
+ */
+function RolePerms({ role, tick, tickMany, page }: { role: RoleDef; tick: (r: RoleDef, p: Perm, on: boolean) => void; tickMany: (list: Perm[], on: boolean) => void; page: (r: RoleDef, p: Page, on: boolean) => void }) {
+  const [query, setQuery] = useState('')
+  const [show, setShow] = useState<Show>('all')
+  const [opened, setOpened] = useState<string[]>([])
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const filtering = words.length > 0 || show !== 'all'
+  const matches = (p: Perm) => {
+    if (show === 'on' && !role.perms.includes(p)) return false
+    if (show === 'off' && role.perms.includes(p)) return false
+    const text = [...PERM_LABEL[p], ...PERM_LABEL[p].map((x) => t(x))].join(' ').toLowerCase()
+    return words.every((w) => text.includes(w))
+  }
+  const toggle = (id: string) => setOpened(opened.includes(id) ? opened.filter((x) => x !== id) : [...opened, id])
+  const groups = PERM_GROUPS.map((g) => ({ g, sections: g.sections.map((s) => ({ ...s, perms: s.perms.filter(matches) })).filter((s) => s.perms.length) })).filter((x) => !filtering || x.sections.length)
+  const allOpen = PERM_GROUPS.every((g) => opened.includes(g.id))
+
+  return (
+    <div className="perm-list">
+      <div className="perm-tools">
+        <label className="perm-search">
+          <Icon name="search" size={18} />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Find a permission')} aria-label={t('Find a permission')} />
+        </label>
+        <select value={show} onChange={(e) => setShow(e.target.value as Show)} aria-label={t('Show')}>
+          <option value="all">{t('All permissions')}</option>
+          <option value="on">{t('Only ticked')}</option>
+          <option value="off">{t('Only not ticked')}</option>
+        </select>
+        {!filtering && <button type="button" className="btn btn-ghost" onClick={() => setOpened(allOpen ? [] : PERM_GROUPS.map((g) => g.id))}>{t(allOpen ? 'Close all' : 'Open all')}</button>}
+      </div>
+      {!groups.length && <p className="hint">{t('No permission matches.')}</p>}
+      {groups.map(({ g, sections }) => (
+        <PermGroupCard key={g.id} g={g} sections={sections} role={role} open={filtering || opened.includes(g.id)} onToggle={filtering ? undefined : () => toggle(g.id)} tick={tick} tickMany={tickMany} page={page} />
+      ))}
+    </div>
+  )
+}
+
+function PermGroupCard({ g, sections, role, open, onToggle, tick, tickMany, page }: { g: PermGroup; sections: PermGroup['sections']; role: RoleDef; open: boolean; onToggle?: () => void; tick: (r: RoleDef, p: Perm, on: boolean) => void; tickMany: (list: Perm[], on: boolean) => void; page: (r: RoleDef, p: Page, on: boolean) => void }) {
+  const on = g.perms.filter((p) => role.perms.includes(p)).length
+  const pagesOn = g.pages.filter((p) => role.pages.includes(p)).length
+  return (
+    <div className={`perm-group${open ? ' open' : ''}`}>
+      <button type="button" className="perm-group-head" onClick={onToggle} aria-expanded={open} disabled={!onToggle}>
+        <span className="perm-group-icon"><Icon name={g.icon} size={18} /></span>
+        <span className="perm-group-main"><b>{t(g.title)}</b><span className="muted small">{t(g.hint)}</span></span>
+        <span className={`perm-count${on ? ' on' : ''}`}>{tn('%n of %m', { n: on, m: g.perms.length })}</span>
+        {onToggle && <span className="perm-chev"><Icon name="right" size={18} /></span>}
+      </button>
+      {open && (
+        <div className="perm-group-body">
+          {g.pages.length > 0 && (
+            <div className="page-pills" role="group" aria-label={t('Pages this role sees')}>
+              <span className="muted small">{tn(pagesOn === 1 ? 'In the menu (1 page)' : 'In the menu (%n pages)', { n: pagesOn })}</span>
+              {g.pages.map((p) => (
+                <label key={p} className={`page-pill${role.pages.includes(p) ? ' on' : ''}`}>
+                  <input type="checkbox" checked={role.pages.includes(p)} onChange={(e) => page(role, p, e.target.checked)} />
+                  {role.pages.includes(p) && <Icon name="check" size={14} />}{t(PAGE_LABEL[p])}
+                </label>
+              ))}
+            </div>
+          )}
+          {onToggle && (
+            <div className="perm-bulk">
+              <button type="button" className="link-btn" disabled={on === g.perms.length} onClick={() => tickMany(g.perms, true)}>{t('Tick all')}</button>
+              <button type="button" className="link-btn" disabled={!on} onClick={() => tickMany(g.perms, false)}>{t('Clear all')}</button>
+            </div>
+          )}
+          {sections.map((s) => (
+            <div key={s.title || g.id} className="perm-section">
+              {s.title && <h4>{t(s.title)}</h4>}
+              {s.perms.map((p) => (
+                <label key={p} className="check perm">
+                  <input type="checkbox" checked={role.perms.includes(p)} onChange={(e) => tick(role, p, e.target.checked)} />
+                  <span><b>{t(PERM_LABEL[p][0])}</b><small className="muted">{t(PERM_LABEL[p][1])}</small></span>
+                </label>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
