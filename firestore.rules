@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -31,7 +31,7 @@ service cloud.firestore {
       return role == 'owner' ? allPerms()
         : exists(rolePath(role)) ? get(rolePath(role)).data.perms
         : role == 'admin' ? allPerms()
-        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.comment', 'comment.templates']
+        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.comment', 'comment.templates', 'comment.photos']
         : [];
     }
     // Pages a role is shown. A role only reads the posts that belong to its pages: every post carries
@@ -129,6 +129,8 @@ service cloud.firestore {
         && (!keys.hasAny(['firstComment', 'commentIg', 'commentBefore', 'commentAfter'])
           || (can('schedule.comment') && now.get('firstComment', '') is string && now.get('firstComment', '').size() <= 500 && now.get('commentIg', false) is bool
             && now.get('commentBefore', '') is string && now.get('commentBefore', '').size() <= 1000 && now.get('commentAfter', '') is string && now.get('commentAfter', '').size() <= 1000))
+        // An album's own comment on each photo (Facebook): its own permission, at most one per photo (10).
+        && (!keys.hasAny(['photoComments']) || (can('schedule.comment') && can('comment.photos') && now.get('photoComments', []) is list && now.get('photoComments', []).size() <= 10))
         && (!keys.hasAny(['commentState']) || (can('schedule.comment') && now.get('commentState', '') in ['asked', 'remove', '']))
         && (!keys.hasAny(['commentDue']) || (canAny(['schedule', 'schedule.comment']) && now.get('commentDue', -1) == 0))
         && (!keys.hasAny(['ignoredProblem']) || can('fix'))
@@ -157,7 +159,7 @@ service cloud.firestore {
         // Only the fields the app is meant to change. Everything else is written by the engine only: competitor prices,
         // where a post stands (zone, order, the workflow queues `q`), what Facebook and the poster maker report, and
         // the workflows' own notes (`ex`: Facebook photo ids, story ids...), so nobody can point a workflow at another post.
-        && keys.hasOnly(['album', 'postDate', 'postTime', 'postNow', 'story', 'storyDelay', 'storyDesign', 'feedback', 'appDeleted', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd', 'firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'commentState', 'commentDue',
+        && keys.hasOnly(['album', 'postDate', 'postTime', 'postNow', 'story', 'storyDelay', 'storyDesign', 'feedback', 'appDeleted', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd', 'firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'commentState', 'commentDue', 'photoComments',
           'ignoredProblem', 'priceIgnored', 'photoAsk', 'partPhotos', 'marketAsk', 'retriedAt', 'items', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details',
           'caption', 'captionStyle', 'media', 'places', 'offer', 'offerNote', 'offerBy', 'appEdits', 'appDirty', 'appEditedAt']);
     }

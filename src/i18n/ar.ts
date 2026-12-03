@@ -2244,4 +2244,10 @@ export const ar: Record<string, string> = {
   "Manage first comment templates": "إدارة قوالب أول تعليق",
   "Save, change and delete the ready texts (before and after the website link) that anyone with \"Website link in the first comment\" can pick.": "حفظ وتعديل وحذف النصوص الجاهزة (قبل وبعد رابط الموقع) التي يختار منها كل من لديه صلاحية \"رابط الموقع في أول تعليق\".",
   "First comment templates saved": "تم حفظ قوالب أول تعليق",
+  "First comment on each photo of an album": "أول تعليق على كل صورة في الألبوم",
+  "On a post of designs posted together, give each photo of the Facebook album its own first comment (for example each colour's page on static-eg.com). Facebook only: Instagram takes comments on the whole carousel. Needs \"Website link in the first comment\" too.": "في بوست التصميمات المنشورة معًا، إعطاء كل صورة في ألبوم فيسبوك أول تعليق خاص بها (مثل صفحة كل لون على static-eg.com). فيسبوك فقط: إنستجرام يقبل التعليق على الكاروسيل كله. يحتاج صلاحية \"رابط الموقع في أول تعليق\" أيضًا.",
+  "A comment on each photo": "تعليق على كل صورة",
+  "Each photo of the Facebook album can have its own first comment, for example the page of that colour. Instagram cannot comment on one photo of a carousel, so these go on Facebook only.": "كل صورة في ألبوم فيسبوك يمكن أن يكون لها أول تعليق خاص بها، مثل صفحة هذا اللون. إنستجرام لا يسمح بالتعليق على صورة واحدة من الكاروسيل، لذلك هذه التعليقات على فيسبوك فقط.",
+  "Photo %n": "صورة %n",
+  "After saving, each comment is posted on its photo a few minutes after the post goes out.": "بعد الحفظ، يُنشر كل تعليق على صورته بعد نشر البوست بدقائق.",
 }

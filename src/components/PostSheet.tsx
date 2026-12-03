@@ -17,7 +17,8 @@ import { StageChip } from './PostRow'
 import { STORIES_ON, StoryBox } from './StoryBox'
 import { Sheet } from './Sheet'
 import { WebsiteBox } from './WebsiteBox'
-import { FirstCommentBox } from './FirstCommentBox'
+import { photosOf } from '../data/together'
+import { FirstCommentBox, PhotoCommentsBox } from './FirstCommentBox'
 import { Icon, showToast } from './ui'
 
 // The story editor (and its drawing library) loads only when it is opened.
@@ -89,7 +90,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
     // "Also add to the website" turned on or off.
     if (webOn(draft) !== webOn(post)) out.webAdd = draft.webAdd ?? ''
     // "Website link in the first comment" set, changed or taken away.
-    Object.assign(out, commentPatch(post, draft.firstComment ?? '', !!draft.commentIg, draft.commentBefore ?? '', draft.commentAfter ?? ''))
+    Object.assign(out, commentPatch(post, draft.firstComment ?? '', !!draft.commentIg, draft.commentBefore ?? '', draft.commentAfter ?? '', mayPhotoComments ? draft.photoComments ?? [] : undefined))
     return out
   }
   async function save(extra: Partial<Post>, message: string) {
@@ -99,6 +100,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
       if (missing) return showToast(t(missing))
     }
     if (patch.firstComment && !commentLinkOk(patch.firstComment)) return showToast(t('Paste a full web link that starts with https://'))
+    if (patch.photoComments?.some((c) => !commentLinkOk(c.link))) return showToast(t('Paste a full web link that starts with https://'))
     // A new price or style means a new poster, as in the sheet. A waiting offer gets its design made again too, once
     // it has one (or one is being made); before that, the first design is made with the new details anyway.
     const hasDesign = stage !== 'offer' || Boolean(post.posterUrl) || isBusy(post)
@@ -187,6 +189,9 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   const mayPlan = allowed('schedule')
   // "Website link in the first comment": its own permission, with Schedule. Only for a post that goes to Facebook.
   const mayComment = mayPlan && allowed('schedule.comment')
+  // An album (designs posted together): a comment on each photo of the Facebook album, its own permission.
+  const isAlbum = (post.albumOf?.length ?? 0) > 1
+  const mayPhotoComments = isAlbum && mayComment && allowed('comment.photos')
   const toFacebook = !custom || placesOf(post).includes('fb')
   // Management ('Manage all offers') may edit and delete any offer at any stage before it is posted.
   const mayManage = allowed('offers.manage')
@@ -440,6 +445,10 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
           {!custom && stage !== 'offer' && !removed && (mayPlan || post.webAdd) && <WebsiteBox post={post} draft={draft} canEdit={mayPlan} onChange={set} onRetry={retryWeb} />}
           {toFacebook && stage !== 'offer' && !removed && (mayComment || post.firstComment) && (
             <FirstCommentBox post={post} draft={draft} canEdit={mayComment} onInstagram={!custom || placesOf(post).includes('ig')} templates={data.commentTemplates ?? []} onChange={set} onRetry={retryComment} />
+          )}
+          {isAlbum && toFacebook && !removed && (mayPhotoComments || !!post.photoComments?.length) && (
+            <PhotoCommentsBox post={post} draft={draft} canEdit={mayPhotoComments} templates={data.commentTemplates ?? []} onChange={set}
+              designOf={(id) => data.posts.find((p) => post.albumOf!.includes(p.id) && photosOf(p).some((m) => m.id === id))} />
           )}
           {designing && <Suspense fallback={null}><StoryEditor post={post} onClose={() => setDesigning(false)} /></Suspense>}
           <label>
