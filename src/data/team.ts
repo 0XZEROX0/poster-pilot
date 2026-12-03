@@ -12,7 +12,7 @@ import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, onSnapsh
 //   roles/{id}       { name, perms, pages }                    the roles the owner made, and what each may do
 
 /** What a role may do. The same list is in firestore.rules, which is what really enforces it. */
-export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus'] as const
+export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen'] as const
 export type Perm = (typeof PERMS)[number]
 export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.view': ['See offers', 'See the Offers page and the price comparison, without approving or changing anything.'],
@@ -62,6 +62,7 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   'hr.bonus': ['Bonuses', 'Open HR, Bonuses: set the perfect-attendance bonus (how much, and how many absences or late days still count as perfect), give one-time bonuses with the reason, and take any back. Recorded for the month-end report; nothing is paid yet.'],
   'hr.mykpi': ['See my KPIs', 'See their own monthly targets, the real numbers once HR types them, and their score, on My attendance.'],
   'hr.report': ['Month-end report', "Open HR, Report and print or download the month-end report for everyone: days worked, days off by kind, absences, late and early, overtime and penalties. Read only: it changes nothing and takes nothing off any salary."],
+  'hr.pen': ['Add penalties quickly', 'An Add penalty button at the top of HR and on each person in Today: choose the person, the rule (or type one), the day, and save. They can see earlier penalties to count repeats, but cannot take a penalty back, change shifts or see employee files.'],
   'hr.auto': ['Automatic penalties', 'Switch automatic penalties on or off, add, change and remove the automatic rules, choose the day they start and who is left out. Each morning the system gives the penalties those rules set for yesterday.'],
   'hr.staff': ['Add employees without an account', 'Add an employee who does not use Static OS (HR, Shifts or Attendance device), so their shifts and attendance from the attendance machine show in HR. Changing their shifts needs Manage HR.'],
   hr: ['Manage HR', "Set the shop location, everyone's shifts and days off, fix clock-in times, give penalties, and see everyone's attendance and the monthly report."],
@@ -110,7 +111,7 @@ export const PERM_GROUPS: PermGroup[] = [
   group({ id: 'hr', title: 'HR', hint: 'Clocking in, shifts, days off, penalties, KPIs and bonuses.', icon: 'clock', pages: [], sections: [
     { title: 'For every employee', perms: ['hr.clock', 'hr.mykpi'] },
     { title: 'Attendance', perms: ['hr', 'hr.fix', 'hr.staff', 'hr.device'] },
-    { title: 'Days off and penalties', perms: ['hr.leave', 'hr.rules', 'hr.auto'] },
+    { title: 'Days off and penalties', perms: ['hr.leave', 'hr.pen', 'hr.rules', 'hr.auto'] },
     { title: 'Pay and reports', perms: ['hr.kpis', 'hr.bonus', 'hr.report'] },
   ] }),
   group({ id: 'people', title: 'People and system', hint: 'Who is in the system, what everyone did, and how the system is doing.', icon: 'users', pages: [], sections: [
@@ -131,7 +132,7 @@ export type RoleDef = { id: string; name: string; perms: Perm[]; pages: Page[] }
 /** The two roles every system starts with. The owner can change what they may do. */
 export const BUILT_IN: RoleDef[] = [
   { id: 'admin', name: 'Admin', perms: [...PERMS], pages: [...PAGES] },
-  { id: 'member', name: 'Member', perms: PERMS.filter((p) => p !== 'people' && p !== 'cost' && p !== 'activity.view' && p !== 'quotes.all' && p !== 'quotes.discount' && p !== 'quotes.edit' && p !== 'tickets.edit' && p !== 'social.delete' && p !== 'orders' && p !== 'orders.edit' && p !== 'orders.change' && p !== 'orders.delete' && p !== 'hr.clock' && p !== 'hr.fix' && p !== 'hr' && p !== 'health.view' && p !== 'offers.manage' && p !== 'prices.categories' && p !== 'prices.builds' && p !== 'prices.bulk' && p !== 'hr.device' && p !== 'hr.staff' && p !== 'hr.leave' && p !== 'hr.rules' && p !== 'hr.auto' && p !== 'hr.report' && p !== 'hr.kpis' && p !== 'hr.mykpi' && p !== 'hr.bonus'), pages: [...PAGES] },
+  { id: 'member', name: 'Member', perms: PERMS.filter((p) => p !== 'people' && p !== 'cost' && p !== 'activity.view' && p !== 'quotes.all' && p !== 'quotes.discount' && p !== 'quotes.edit' && p !== 'tickets.edit' && p !== 'social.delete' && p !== 'orders' && p !== 'orders.edit' && p !== 'orders.change' && p !== 'orders.delete' && p !== 'hr.clock' && p !== 'hr.fix' && p !== 'hr' && p !== 'health.view' && p !== 'offers.manage' && p !== 'prices.categories' && p !== 'prices.builds' && p !== 'prices.bulk' && p !== 'hr.device' && p !== 'hr.staff' && p !== 'hr.leave' && p !== 'hr.rules' && p !== 'hr.auto' && p !== 'hr.report' && p !== 'hr.kpis' && p !== 'hr.mykpi' && p !== 'hr.bonus' && p !== 'hr.pen'), pages: [...PAGES] },
 ]
 export type Member = { uid: string; email: string; name: string; role: Role; joinedAt: number }
 export type JoinRequest = { uid: string; email: string; name: string; createdAt: number }

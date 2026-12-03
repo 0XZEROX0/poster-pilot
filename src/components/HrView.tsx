@@ -58,8 +58,11 @@ export function HrView() {
   const canKpis = manager || allowed('hr.kpis')
   // 'Bonuses': the perfect-attendance bonus and one-time bonuses with a reason.
   const canBonus = manager || allowed('hr.bonus')
-  const sections: Section[] = [...(clocks ? ['me' as const] : []), ...(manager ? ['today', 'leave', 'shifts', 'report', 'files'] as const : [...(canFix ? ['today', 'report'] as const : canMonthEnd ? ['report' as const] : []), ...(canRules ? ['leave' as const] : [])]), ...(canKpis ? ['kpis' as const] : []), ...(canBonus ? ['bonus' as const] : []), ...(clocks || canPenRules || canAuto ? ['rules' as const] : []), ...(manager ? ['setup' as const] : []), ...(canDevice ? ['device' as const] : [])]
-  const [section, setSection] = useKept<Section>('hr.section', canFix ? 'today' : clocks ? 'me' : canMonthEnd ? 'report' : canRules ? 'leave' : 'device', (v) => sections.includes(v as Section))
+  // 'Add penalties quickly': the Add penalty button at the top of HR and on each person in Today.
+  const canQuickPen = allowed('hr.pen')
+  const [quickPen, setQuickPen] = useState<{ uid?: string } | null>(null)
+  const sections: Section[] = [...(clocks ? ['me' as const] : []), ...(manager ? ['today', 'leave', 'shifts', 'report', 'files'] as const : [...(canFix ? ['today', 'report'] as const : canMonthEnd ? ['report' as const] : []), ...(canRules ? ['leave' as const] : [])]), ...(canKpis ? ['kpis' as const] : []), ...(canBonus ? ['bonus' as const] : []), ...(clocks || canPenRules || canAuto || canQuickPen ? ['rules' as const] : []), ...(manager ? ['setup' as const] : []), ...(canDevice ? ['device' as const] : [])]
+  const [section, setSection] = useKept<Section>('hr.section', canFix ? 'today' : clocks ? 'me' : canMonthEnd ? 'report' : canRules ? 'leave' : canQuickPen && !canDevice ? 'rules' : 'device', (v) => sections.includes(v as Section))
   const [settings, setSettings] = useState<HrSettings | null>(null)
   const [rules, setRules] = useState<LeaveRules | null>(null)
   const [penRules, setPenRules] = useState<PenaltyRules | null>(null)
@@ -102,8 +105,10 @@ export function HrView() {
       {sections.length > 1 && <HrNav sections={sections} section={section} onPick={setSection} badges={{ today: pending, leave: waitingLeaves }} />}
       <div className="hr-main">
       {(error || leaves.error) && <p className="banner banner-bad hr-banner" dir="ltr">{/permission/i.test(error || leaves.error) ? t('Your role does not allow this. Make sure the latest rules are published in Firebase.') : error || leaves.error}</p>}
+      {canQuickPen && <div className="hr-quick"><button className="btn btn-small btn-primary" onClick={() => setQuickPen({})}><Icon name="plus" size={16} />{t('Add penalty')}</button></div>}
+      {quickPen && <QuickPenalty people={peopleOf(shifts, null, people)} first={quickPen.uid} rules={penRules} onClose={() => setQuickPen(null)} />}
       {section === 'me' && <MyAttendance settings={settings} person={shifts[myUid()]} mine={mine} leaves={leaves.mine} rules={rules} />}
-      {section === 'today' && <TodayBoard settings={settings} shifts={shifts} months={all} people={people} manager={manager} />}
+      {section === 'today' && <TodayBoard settings={settings} shifts={shifts} months={all} people={people} manager={manager} onPen={canQuickPen ? (uid) => setQuickPen({ uid }) : undefined} />}
       {section === 'shifts' && <ShiftsBoard shifts={shifts} people={people} onSaved={(changed) => setShifts({ ...shifts, ...changed })} />}
       {section === 'report' && <Report settings={settings} shifts={shifts} months={all} month={month} setMonth={setMonth} people={people} manager={manager} canFix={canFix} canMonthEnd={canMonthEnd} penRules={penRules} />}
       {section === 'bonus' && <BonusBoard shifts={shifts} people={peopleOf(shifts, null, people)} grace={settings.grace} />}
@@ -436,7 +441,7 @@ function peopleOf(shifts: Shifts, months: Month[] | null, extra: { uid: string; 
   return [...names.entries()].map(([uid, name]) => ({ uid, name })).sort((a, b) => a.name.localeCompare(b.name))
 }
 
-function TodayBoard({ settings, shifts, months, people, manager }: { settings: HrSettings; shifts: Shifts; months: Month[] | null; people: { uid: string; name: string }[]; manager: boolean }) {
+function TodayBoard({ settings, shifts, months, people, manager, onPen }: { settings: HrSettings; shifts: Shifts; months: Month[] | null; people: { uid: string; name: string }[]; manager: boolean; onPen?: (uid: string) => void }) {
   const today = cairoNow().date
   const dd = today.slice(8, 10)
   const [fixing, setFixing] = useState<{ uid?: string } | null>(null)
@@ -484,6 +489,7 @@ function TodayBoard({ settings, shifts, months, people, manager }: { settings: H
                 {p && !fromDevice(p) && <a className="chip chip-info" href={mapLink(p.lat, p.lng)} target="_blank" rel="noreferrer" title={t('Where they clocked in')}>{settings.places[p.place]?.name ?? '?'} ±{p.acc} m</a>}
                 {devices > 1 && <span className="chip chip-warn" title={t('Clocked in from more than one phone this month. Worth a look.')}>{tn('%n phones', { n: devices })}</span>}
                 {(r.state === 'notIn' || r.state === 'absent' || r.state === 'noOut' || r.state === 'working' || r.state === 'done' || r.state === 'extra') && <button className="btn btn-small btn-ghost" onClick={() => setFixing({ uid })}><Icon name="edit" size={16} />{t('Fix')}</button>}
+                {onPen && <button className="btn btn-small btn-ghost" onClick={() => onPen(uid)}><Icon name="shield" size={16} />{t('Penalty')}</button>}
               </div>
             </div>
           )
@@ -987,6 +993,42 @@ function ReportTable({ rows, pens, onOpen }: { rows: ReportRow[]; pens: (x: Tota
   )
 }
 
+/**
+ * HR > Add penalty ('Add penalties quickly'): choose the person (already chosen when opened from their row in Today),
+ * then the same form as in their month: a rule (earlier times counted) or one typed by hand, the day, a note.
+ */
+function QuickPenalty({ people, first, rules, onClose }: { people: { uid: string; name: string }[]; first?: string; rules: PenaltyRules; onClose: () => void }) {
+  const [uid, setUid] = useState(first ?? '')
+  const [busy, setBusy] = useState(false)
+  const name = people.find((p) => p.uid === uid)?.name ?? ''
+  async function give(p: GivePen) {
+    if (!uid) return false
+    setBusy(true)
+    try {
+      await hr.addPenalty(uid, monthOf(p.date), p)
+      track('hr', 'hr.penalty', { what: name, note: `${penText(p as Penalty)}${p.rule ? ` (${timeText(p as Penalty)})` : ''} · ${p.date} · ${p.reason.trim()}`, ref: uid })
+      showToast(tn('Penalty given to %n', { n: name }))
+      onClose()
+      return true
+    } catch (e) { refused(e) }
+    setBusy(false)
+    return false
+  }
+  return (
+    <Sheet title={t('Add penalty')} onClose={onClose}>
+      <div className="form">
+        <label><span>{t('Who is it for')}</span>
+          <select value={uid} autoFocus={!first} onChange={(e) => setUid(e.target.value)}>
+            <option value="">{t('Choose…')}</option>
+            {people.map((p) => <option key={p.uid} value={p.uid}>{p.name}</option>)}
+          </select>
+        </label>
+      </div>
+      {uid ? <GivePenalty key={uid} uid={uid} rules={rules} onGive={give} busy={busy} bare /> : <p className="muted">{t('Choose who the penalty is for.')}</p>}
+    </Sheet>
+  )
+}
+
 function PersonMonth({ uid, name, month, m, days, totals, manager, penRules, onClose }: { uid: string; name: string; month: string; m?: Month; days: DayResult[]; totals: Totals; manager: boolean; penRules: PenaltyRules; onClose: () => void }) {
   const [fixing, setFixing] = useState<DayResult | null>(null)
   const [excusing, setExcusing] = useState<DayResult | null>(null)
@@ -1015,7 +1057,7 @@ function PersonMonth({ uid, name, month, m, days, totals, manager, penRules, onC
         <TotalsTiles totals={totals} />
         <MonthDays days={days} onFix={setFixing} onExcuse={manager ? setExcusing : undefined} />
         <Penalties list={m?.pens ?? []} replies={m?.replies} onRemove={manager ? removePen : undefined} />
-        {manager && <GivePenalty uid={uid} month={month} rules={penRules} onGive={addPen} busy={busy} />}
+        {(manager || allowed('hr.pen')) && <GivePenalty uid={uid} month={month} rules={penRules} onGive={addPen} busy={busy} />}
       </div>
       {fixing && <FixDay uid={uid} name={name} r={fixing} onClose={() => setFixing(null)} />}
       {excusing && <ExcuseDay uid={uid} name={name} r={excusing} onClose={() => setExcusing(null)} />}

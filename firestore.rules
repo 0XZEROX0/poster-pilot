@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -359,6 +359,7 @@ service cloud.firestore {
           || (d.app == 'orders' && ((d.act in ['order.step', 'order.added', 'order.edited'] && can('orders.edit')) || (d.act == 'order.edited' && can('orders.change'))
               || (d.act == 'order.deleted' && (isOwner() || can('orders.delete'))) || (d.act == 'order.step_removed' && isOwner())))
           || (d.app == 'hr' && d.act == 'hr.fixed' && can('hr.fix'))
+          || (d.app == 'hr' && d.act == 'hr.penalty' && can('hr.pen'))
           || (d.app == 'hr' && d.act == 'hr.device' && canAny(['hr', 'hr.device']))
           || (d.app == 'hr' && d.act == 'hr.staff' && canAny(['hr', 'hr.staff']))
           || (d.app == 'hr' && d.act == 'hr.leave_rules' && can('hr.leave'))
@@ -735,7 +736,7 @@ service cloud.firestore {
     }
     match /hr/{id} {
       // hr/kpis holds everyone's targets: only 'KPIs and targets' and Manage HR read it.
-      allow read: if (id != 'kpis' && (canClock() || canAny(['hr', 'hr.fix', 'hr.device', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.bonus'])))
+      allow read: if (id != 'kpis' && (canClock() || canAny(['hr', 'hr.fix', 'hr.device', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.bonus', 'hr.pen'])))
         || (id == 'kpis' && canAny(['hr', 'hr.kpis']));
       // hr/kpis: the measures (Sales...) and each person's usual monthly targets.
       allow create, update: if id == 'kpis' && canAny(['hr', 'hr.kpis'])
@@ -892,9 +893,28 @@ service cloud.firestore {
         && d.days is map && d.days.size() <= 31
         && (!('pens' in d) || (d.pens is list && d.pens.size() <= 100));
     }
+    // 'Add penalties quickly': one new penalty added at the end, given in their own name; nothing else changes.
+    function penOk(p) {
+      return p is map && p.keys().hasOnly(['date', 'amount', 'unit', 'warn', 'rule', 'step', 'reason', 'at', 'by', 'byName'])
+        && p.by == request.auth.uid && p.at is int
+        && p.date is string && p.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && p.amount is number && p.amount >= 0 && p.amount <= 100000
+        && p.unit in ['EGP', 'hours', 'days']
+        && p.reason is string && p.reason.size() <= 500;
+    }
+    function oneNewPen(id) {
+      let d = request.resource.data;
+      return can('hr.pen') && attendanceShapeOk(id) && d.pens is list
+        && (resource == null
+          ? d.keys().hasOnly(['uid', 'month', 'days', 'pens']) && d.days.size() == 0 && d.pens.size() == 1 && penOk(d.pens[0])
+          : d.diff(resource.data).affectedKeys().hasOnly(['pens'])
+            && d.pens.size() == resource.data.get('pens', []).size() + 1
+            && d.pens[0:resource.data.get('pens', []).size()] == resource.data.get('pens', [])
+            && penOk(d.pens[d.pens.size() - 1]));
+    }
     match /attendance/{id} {
-      allow read: if canAny(['hr', 'hr.fix', 'hr.report', 'hr.bonus']) || (canClock() && id.matches(request.auth.uid + '_[0-9]{4}-[0-9]{2}'));
-      allow create, update: if ownPunch(id) || ownReply(id) || (can('hr') && attendanceShapeOk(id)
+      allow read: if canAny(['hr', 'hr.fix', 'hr.report', 'hr.bonus', 'hr.pen']) || (canClock() && id.matches(request.auth.uid + '_[0-9]{4}-[0-9]{2}'));
+      allow create, update: if ownPunch(id) || ownReply(id) || oneNewPen(id) || (can('hr') && attendanceShapeOk(id)
         && (resource == null || (request.resource.data.uid == resource.data.uid && request.resource.data.month == resource.data.month)))
         // 'Fix clock-ins and clock-outs': only the days (times and notes), never the penalties.
         || (can('hr.fix') && attendanceShapeOk(id)

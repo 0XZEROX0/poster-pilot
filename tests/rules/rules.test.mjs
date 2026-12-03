@@ -625,7 +625,7 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   const st = (by, kind, more = {}) => ({ at: 2, by, byName: 'X', kind, note: '', ...more })
   await ok('owner makes an Orders role', setDoc(doc(boss, 'roles/orders'), { name: 'Orders', perms: ['orders', 'orders.edit'] }))
   await ok('owner makes an Orders viewer role', setDoc(doc(boss, 'roles/ordview'), { name: 'Order viewer', perms: ['orders'] }))
-  const every = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus']
+  const every = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen']
   await ok('owner saves a role with every permission ticked', setDoc(doc(boss, 'roles/allperms'), { name: 'Everything', perms: every, pages: ['prices', 'builder'], v: 9 }))
   await no('owner saves a role with an unknown permission', setDoc(doc(boss, 'roles/allperms'), { name: 'Everything', perms: [...every, 'made.up'] }))
   await ok('owner makes an order changer role', setDoc(doc(boss, 'roles/ordchg'), { name: 'Order changer', perms: ['orders', 'orders.change'] }))
@@ -951,6 +951,8 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
     await setDoc(doc(db, 'members/u-hrm'), m('hrm@x.com', 'hrboss'))
     await setDoc(doc(db, 'roles/fixer'), { name: 'Fixer', perms: ['hr.fix'], v: 3 })
     await setDoc(doc(db, 'members/u-fx'), m('fx@x.com', 'fixer'))
+    await setDoc(doc(db, 'roles/penner'), { name: 'Supervisor', perms: ['hr.pen'], v: 8 })
+    await setDoc(doc(db, 'members/u-pn'), m('pn@x.com', 'penner'))
   })
   const st = as('u-st', 'st@x.com'), nc = as('u-nc', 'nc@x.com'), hrm = as('u-hrm', 'hrm@x.com'), fx = as('u-fx', 'fx@x.com'), out = as('u-out2', 'out2@x.com')
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
@@ -1027,6 +1029,28 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   await no('fixer reads an employee file', getDoc(doc(fx, 'staff/u-st')))
   await ok('fixer logs a fixed day', setDoc(doc(fx, 'activity/hr4'), { at: serverTimestamp(), by: 'u-fx', byName: 'F', app: 'hr', act: 'hr.fixed', what: 'St' }))
   await no('fixer logs a penalty', setDoc(doc(fx, 'activity/hr5'), { at: serverTimestamp(), by: 'u-fx', byName: 'F', app: 'hr', act: 'hr.penalty', what: 'St' }))
+  // Add penalties quickly (without Manage HR): one new penalty at the end, in their own name, nothing else
+  {
+    const pn = as('u-pn', 'pn@x.com')
+    const pen = (more = {}) => ({ at: Date.now(), by: 'u-pn', byName: 'P', date: `${month}-${dd}`, amount: 1, unit: 'days', reason: 'Late again', ...more })
+    await ok('quick penalty: reads the shifts', getDoc(doc(pn, 'hr/shifts')))
+    await ok('quick penalty: reads a month (to count earlier times)', getDoc(doc(pn, `attendance/u-st_${month}`)))
+    const was = (await getDoc(doc(pn, `attendance/u-st_${month}`))).data().pens ?? []
+    const one = [...was, pen()], two = [...one, pen({ amount: 0, warn: true, rule: 'late', step: 1 })]
+    await ok('quick penalty: adds one penalty', updateDoc(doc(pn, `attendance/u-st_${month}`), { pens: one }))
+    await ok('quick penalty: adds a rule warning', updateDoc(doc(pn, `attendance/u-st_${month}`), { pens: two }))
+    await no('quick penalty: takes a penalty back', updateDoc(doc(pn, `attendance/u-st_${month}`), { pens: one }))
+    await no('quick penalty: changes an earlier penalty', updateDoc(doc(pn, `attendance/u-st_${month}`), { pens: [...two.slice(0, -1), { ...two[two.length - 1], amount: 5 }, pen()] }))
+    await no('quick penalty: adds two at once', updateDoc(doc(pn, `attendance/u-st_${month}`), { pens: [...two, pen(), pen()] }))
+    await no('quick penalty: gives it in someone else\'s name', updateDoc(doc(pn, `attendance/u-st_${month}`), { pens: [...two, pen({ by: 'u-hrm' })] }))
+    await no('quick penalty: changes a day too', updateDoc(doc(pn, `attendance/u-st_${month}`), { pens: [...two, pen()], [`days.${dd}.note`]: 'changed by the supervisor' }))
+    await ok('quick penalty: month for someone who never clocked in', setDoc(doc(pn, `attendance/u-pn2_${month}`), { uid: 'u-pn2', month, days: {}, pens: [pen()] }))
+    await no('quick penalty: new month with a clock-in', setDoc(doc(pn, `attendance/u-pn3_${month}`), { uid: 'u-pn3', month, days: { [dd]: { in: new Date() } }, pens: [pen()] }))
+    await no('quick penalty: changes shifts', setDoc(doc(pn, 'hr/shifts'), { people: {} }))
+    await no('quick penalty: reads an employee file', getDoc(doc(pn, 'staff/u-st')))
+    await ok('quick penalty: logs the penalty', setDoc(doc(pn, 'activity/hrq1'), { at: serverTimestamp(), by: 'u-pn', byName: 'P', app: 'hr', act: 'hr.penalty', what: 'St' }))
+    await no('quick penalty: logs a removed penalty', setDoc(doc(pn, 'activity/hrq2'), { at: serverTimestamp(), by: 'u-pn', byName: 'P', app: 'hr', act: 'hr.penalty_removed', what: 'St' }))
+  }
   // Attendance device (hr/device: n8n writes users and sync, the app sets only `map`) and employees without an account
   await env.withSecurityRulesDisabled(async (c) => {
     const db = c.firestore()
