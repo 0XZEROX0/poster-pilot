@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { addMinutes, cairoNow, cleanPhotoComments, commentLinkOk, titleOf } from '../data/logic'
+import { addMinutes, cairoNow, cleanPhotoComments, commentLinkOk, commentPatch, titleOf } from '../data/logic'
 import { allowed, backend } from '../data/store'
 import { canGoTogether, MAX_TOGETHER, needsCancel, photosOf, togetherCaption } from '../data/together'
 import type { Data, PhotoComment, Post, PostPlaces } from '../data/types'
 import { t, tn } from '../i18n'
 import { freeTimeOn, PlacesPicker } from './CustomPost'
+import { FirstCommentBox, PhotoCommentsBox } from './FirstCommentBox'
 import { Poster } from './Poster'
 import { Sheet } from './Sheet'
 import { dayLabel, Icon, showToast, timeLabel } from './ui'
@@ -36,6 +37,18 @@ export function PostTogetherSheet({ data, ids, day, time, onClose, onDone }: { d
   const [busy, setBusy] = useState(false)
   const skipped = ids.length - order.length
   const photos = order.flatMap(photosOf).slice(0, MAX_TOGETHER)
+  // The first comment, set before posting: the album's own (Facebook, and Instagram if ticked) and one on each photo.
+  const mayComment = allowed('schedule.comment')
+  const mayPhotos = mayComment && allowed('comment.photos')
+  const [comment, setComment] = useState<Partial<Post>>(() => ({
+    // Designs that had their own first comment keep it, on their photo of the album.
+    photoComments: mayPhotos ? cleanPhotoComments(order.map((p) => {
+      const m = photosOf(p)[0]
+      return m ? { media: m.id, link: p.firstComment ?? '', before: p.commentBefore ?? '', after: p.commentAfter ?? '' } : null
+    }).filter((c): c is PhotoComment => !!c && commentLinkOk(c.link))) : [],
+  }))
+  // The album as it will be, for the comment boxes (its products give the link list).
+  const album = { id: '', kind: 'image', places, media: photos, albumOf: order.map((p) => p.id), items: order.flatMap((p) => p.items) } as unknown as Post
   const where = (places === 'fb+ig' ? ['fb', 'ig'] : [places]).map((w) => (w === 'fb' ? 'Facebook' : 'Instagram')).join(t(' and '))
 
   const move = (i: number, by: number) => {
@@ -48,6 +61,7 @@ export function PostTogetherSheet({ data, ids, day, time, onClose, onDone }: { d
 
   async function create(now: boolean) {
     if (order.length < 2) return setError(t('Pick at least 2 approved designs.'))
+    if (mayComment && ((comment.firstComment ?? '').trim() && !commentLinkOk(comment.firstComment ?? '') || (comment.photoComments ?? []).some((c) => c.link.trim() && !commentLinkOk(c.link)))) return setError(t('Paste a full web link that starts with https://'))
     const at = cairoNow()
     if (!now) {
       if (!postDate || !postTime) return setError(t('Pick a date and a time.'))
@@ -65,12 +79,10 @@ export function PostTogetherSheet({ data, ids, day, time, onClose, onDone }: { d
         ...(p.postNow ? { postNow: '' } : {}),
         ...(needsCancel(p) ? { feedback: 'Cancel' as const } : {}),
       })))
-      // Designs that had their own first comment keep it, on their photo of the album ('comment.photos').
-      const carried = allowed('schedule.comment') && allowed('comment.photos') ? cleanPhotoComments(order.map((p) => {
-        const m = photosOf(p)[0]
-        return m && photos.some((x) => x.id === m.id) ? { media: m.id, link: p.firstComment ?? '', before: p.commentBefore ?? '', after: p.commentAfter ?? '' } : null
-      }).filter((c): c is PhotoComment => !!c && commentLinkOk(c.link))) : []
-      const comments = carried.length ? { photoComments: carried, commentState: 'asked' as const, commentDue: 0 } : {}
+      // The first comment set here: the album's own, and one on each photo ('comment.photos').
+      const kept = new Set(photos.map((m) => m.id))
+      const comments = mayComment ? commentPatch({}, comment.firstComment ?? '', !!comment.commentIg, comment.commentBefore ?? '', comment.commentAfter ?? '',
+        mayPhotos ? (comment.photoComments ?? []).filter((c) => kept.has(c.media)) : undefined) : {}
       await backend.updatePost(id, now ? { feedback: 'Done', postNow: 'yes', postDate: at.date, postTime: at.time, ...comments } : { feedback: 'Done', postDate, postTime, ...comments })
       showToast(now ? `${t('Posting now on')} ${where}` : `${tn('%n designs together', { n: order.length })} · ${dayLabel(postDate)} · ${timeLabel(postTime)}`)
       onDone()
@@ -124,6 +136,15 @@ export function PostTogetherSheet({ data, ids, day, time, onClose, onDone }: { d
           <label><span>{t('Date')}</span><input type="date" value={postDate} min={today} onChange={(e) => { setPostDate(e.target.value); setError('') }} /></label>
           <label><span>{t('Time')}</span><input type="time" value={postTime} onChange={(e) => { setPostTime(e.target.value); setError('') }} /></label>
         </div>
+        {mayComment && places !== 'ig' && (
+          <FirstCommentBox post={album} draft={{ ...album, ...comment }} canEdit onInstagram={places.includes('ig')} templates={data.commentTemplates ?? []}
+            onChange={(patch) => setComment((c) => ({ ...c, ...patch }))} onRetry={() => undefined} />
+        )}
+        {mayPhotos && places !== 'ig' && (
+          <PhotoCommentsBox post={album} draft={{ ...album, ...comment }} canEdit templates={data.commentTemplates ?? []}
+            onChange={(patch) => setComment((c) => ({ ...c, ...patch }))}
+            designOf={(id) => order.find((p) => photosOf(p).some((m) => m.id === id))} />
+        )}
         {error && <p className="hint"><b className="bad">{error}</b></p>}
       </div>
     </Sheet>
