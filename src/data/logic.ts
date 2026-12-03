@@ -1,4 +1,4 @@
-import type { CaptionTemplate, PhotoChoiceItem, Post, PostItem, PostKind, Product } from './types'
+import type { CaptionTemplate, PhotoChoiceItem, PhotoComment, Post, PostItem, PostKind, Product } from './types'
 
 // ---------- text, photo and video posts (post.kind) ----------
 /** Where a text, photo or video post goes: a text post goes to Facebook only (Instagram needs a picture). */
@@ -515,13 +515,37 @@ export function commentDueFor(before: Pick<Post, 'commentState'> | undefined, pa
   if (!before || 'commentDue' in patch || (before.commentState !== 'waiting' && before.commentState !== 'asked')) return undefined
   return 'postDate' in patch || 'postTime' in patch || 'postNow' in patch ? 0 : undefined
 }
-/** The fields to save when the comment link (or the Instagram choice) changed in the editor. */
-export function commentPatch(before: Pick<Post, 'firstComment' | 'commentIg' | 'commentBefore' | 'commentAfter' | 'commentId' | 'commentIgId' | 'commentState'>, link: string, ig: boolean, textBefore = before.commentBefore ?? '', textAfter = before.commentAfter ?? ''): Partial<Post> {
+/** The photo comments worth keeping: one per photo, trimmed, only those with a link. */
+export function cleanPhotoComments(list: PhotoComment[] | undefined): PhotoComment[] {
+  const seen = new Set<string>()
+  const out: PhotoComment[] = []
+  for (const c of list ?? []) {
+    if (!c || !c.media || seen.has(c.media) || !c.link.trim()) continue
+    seen.add(c.media)
+    out.push({ media: c.media, link: c.link.trim(), before: c.before.trim(), after: c.after.trim() })
+  }
+  return out
+}
+/**
+ * The fields to save when the comment link (or the Instagram choice, the texts, or an album's photo comments) changed in
+ * the editor. `photos` left out: the photo comments are not touched.
+ */
+export function commentPatch(before: Pick<Post, 'firstComment' | 'commentIg' | 'commentBefore' | 'commentAfter' | 'commentId' | 'commentIgId' | 'commentState' | 'photoComments' | 'photoCommentIds'>, link: string, ig: boolean, textBefore = before.commentBefore ?? '', textAfter = before.commentAfter ?? '', photos?: PhotoComment[]): Partial<Post> {
   const clean = link.trim()
   const b = textBefore.trim(), a = textAfter.trim()
-  if (clean === (before.firstComment ?? '') && ig === !!before.commentIg && b === (before.commentBefore ?? '') && a === (before.commentAfter ?? '')) return {}
-  if (!clean) return { firstComment: '', commentIg: false, commentBefore: '', commentAfter: '', commentState: before.commentId || before.commentIgId ? 'remove' : '', commentDue: 0 }
-  return { firstComment: clean, commentIg: ig, commentBefore: b, commentAfter: a, commentState: 'asked', commentDue: 0 }
+  const oldPhotos = cleanPhotoComments(before.photoComments)
+  const newPhotos = photos === undefined ? oldPhotos : cleanPhotoComments(photos)
+  const photosChanged = JSON.stringify(newPhotos) !== JSON.stringify(oldPhotos)
+  const mainChanged = !(clean === (before.firstComment ?? '') && ig === !!before.commentIg && b === (before.commentBefore ?? '') && a === (before.commentAfter ?? ''))
+  if (!mainChanged && !photosChanged) return {}
+  const out: Partial<Post> = {}
+  if (mainChanged) Object.assign(out, clean ? { firstComment: clean, commentIg: ig, commentBefore: b, commentAfter: a } : { firstComment: '', commentIg: false, commentBefore: '', commentAfter: '' })
+  if (photosChanged) out.photoComments = newPhotos
+  // Something left to post: the engine looks now. Nothing left: what went out is taken away.
+  const posted = !!(before.commentId || before.commentIgId || Object.values(before.photoCommentIds ?? {}).some(Boolean))
+  out.commentState = clean || newPhotos.length ? 'asked' : posted ? 'remove' : ''
+  out.commentDue = 0
+  return out
 }
 /** The comment as it goes out: the text before, the link, the text after, one per line. */
 export const commentMessage = (link: string, before = '', after = '') => [before.trim(), link.trim(), after.trim()].filter(Boolean).join('\n')

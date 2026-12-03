@@ -183,6 +183,15 @@ export type Post = {
   commentId?: string
   commentIgId?: string
   commentNote?: string
+  /**
+   * Posts made from designs posted together (an album): a first comment of its own on each photo of the Facebook album
+   * ('comment.photos'), by the photo's Drive id (media[].id). Facebook only: an Instagram carousel takes comments on the
+   * whole post, not on one photo. Uses commentState and commentDue with the post's own first comment. App only.
+   */
+  photoComments?: PhotoComment[]
+  /** Engine only: each photo's Facebook comment id and the text it was sent with, by the photo's Drive id. */
+  photoCommentIds?: Record<string, string>
+  photoCommentSent?: Record<string, string>
   /** App only: the error text the person chose to ignore. The problem is hidden while the text stays the same. */
   ignoredProblem?: string
   /** App only: a missing Price before the person chose to ignore, for these products (category|name per item). Empty: shown again. */
@@ -200,6 +209,8 @@ export type Post = {
 }
 
 export type CommentState = '' | 'asked' | 'waiting' | 'done' | 'failed' | 'remove'
+/** The first comment on one photo of an album: the photo (its Drive id), the link and the text before and after it. */
+export type PhotoComment = { media: string; link: string; before: string; after: string }
 export type WebAdd = '' | 'asked' | 'working' | 'waiting' | 'scheduled' | 'live' | 'failed' | 'remove' | 'removed'
 
 /** One photo of a product on the website: the full photo and a small one for the picker. */

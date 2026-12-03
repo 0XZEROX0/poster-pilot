@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { describe as describeChange } from '../src/data/history'
-import { commentDueFor, commentLinkOk, commentMessage, commentPatch, commentStateOf } from '../src/data/logic'
+import { cleanPhotoComments, commentDueFor, commentLinkOk, commentMessage, commentPatch, commentStateOf } from '../src/data/logic'
 import type { Post } from '../src/data/types'
 
 describe('Website link in the first comment', () => {
@@ -33,6 +33,19 @@ describe('Website link in the first comment', () => {
     const done = { firstComment: 'https://a.com', commentBefore: 'x', commentState: 'done' as const, commentId: '1' }
     expect(commentPatch(done, 'https://a.com', false, 'x', '')).toEqual({})
     expect(commentPatch(done, 'https://a.com', false, 'y', 'z')).toMatchObject({ commentBefore: 'y', commentAfter: 'z', commentState: 'asked' })
+  })
+  it('gives each photo of an album its own comment', () => {
+    const red = { media: 'd1', link: ' https://a.com/red ', before: 'Red', after: '' }
+    expect(cleanPhotoComments([red, { media: 'd2', link: '', before: 'x', after: '' }, { ...red, link: 'https://dup' }])).toEqual([{ media: 'd1', link: 'https://a.com/red', before: 'Red', after: '' }])
+    // Only photo comments: the engine is asked, even with no comment on the post itself.
+    expect(commentPatch({}, '', false, '', '', [red])).toEqual({ photoComments: [{ media: 'd1', link: 'https://a.com/red', before: 'Red', after: '' }], commentState: 'asked', commentDue: 0 })
+    const saved = { photoComments: [{ media: 'd1', link: 'https://a.com/red', before: 'Red', after: '' }], photoCommentIds: { d1: '5' }, commentState: 'done' as const }
+    expect(commentPatch(saved, '', false, '', '', [red])).toEqual({})
+    expect(commentPatch(saved, '', false, '', '')).toEqual({})
+    // All taken away after they went out: removed.
+    expect(commentPatch(saved, '', false, '', '', [])).toEqual({ photoComments: [], commentState: 'remove', commentDue: 0 })
+    // The post's own link taken away while photos keep theirs: still asked (the engine removes the post's comment).
+    expect(commentPatch({ ...saved, firstComment: 'https://a.com', commentId: '1' }, '', false, '', '', [red]).commentState).toBe('asked')
   })
   it('says where it stands and logs the change', () => {
     expect(commentStateOf({ commentState: 'waiting' })?.text).toBe('Goes out after the post is published')

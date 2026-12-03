@@ -2316,3 +2316,6 @@ button.pr-row:hover { background: var(--surface-2); }
 /* First comment box: template name + buttons, and the save/delete template links. */
 .comment-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
 .comment-tools input { flex: 1 1 160px; min-width: 0; }
+.photo-comment { display: grid; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
+.photo-comment:first-of-type { border-top: 0; }
+.photo-comment > .check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

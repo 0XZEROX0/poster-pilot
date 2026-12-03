@@ -20,7 +20,7 @@ const byPost = new Map();
 $input.all().forEach((it, i) => {
   const c = $('Calls').itemMatching(i).json;
   if (!byPost.has(c.id)) byPost.set(c.id, { plan: c.plan, answers: [] });
-  byPost.get(c.id).answers.push({ kind: c.kind, ans: it.json || {} });
+  byPost.get(c.id).answers.push({ kind: c.kind, ans: it.json || {}, c });
 });
 const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 const rid = () => { let s = ''; for (let i = 0; i < 20; i++) s += abc[Math.floor(Math.random() * abc.length)]; return s; };
@@ -28,11 +28,13 @@ const at = new Date().toISOString();
 const writes = [];
 const report = [];
 for (const { plan: p, answers } of byPost.values()) {
-  const v = { commentId: p.commentId, commentIgId: p.commentIgId, commentSent: p.sent, commentIgSent: p.igSent };
+  const v = { commentId: p.commentId, commentIgId: p.commentIgId, commentSent: p.sent, commentIgSent: p.igSent, pIds: { ...(p.photoIds || {}) }, pSent: { ...(p.photoSent || {}) } };
+  const photoNo = media => (p.mediaOrder || []).indexOf(media) + 1;
+  let photosPosted = 0;
   const notes = [];
   const logs = [];
   let state = p.state, due = null, denied = false, failed = false, retrySoon = false;
-  for (const { kind, ans } of answers) {
+  for (const { kind, ans, c } of answers) {
     if (kind === 'none') continue;
     const t = errText(ans);
     const ok = !t;
@@ -49,11 +51,23 @@ for (const { plan: p, answers } of byPost.values()) {
     } else if (kind === 'igDel') {
       if (ok || gone(t)) { v.commentIgId = ''; v.commentIgSent = ''; if (p.state === 'remove' || !p.ig) notes.push('Instagram: comment removed'); }
       else { failed = true; denied = denied || noRight(t); notes.push('Instagram: old comment not removed (' + t + ')'); }
+    } else if (kind === 'pNew') {
+      if (ok && ans.id) { v.pIds[c.media] = String(ans.id); v.pSent[c.media] = c.message; photosPosted++; }
+      else { failed = true; denied = denied || noRight(t); notes.push('Facebook photo ' + c.n + ': not posted (' + (t || 'no answer') + ')'); logs.push(['comment.error', 'Facebook photo ' + c.n + ': ' + (t || 'no answer')]); }
+    } else if (kind === 'pEdit') {
+      if (ok) { v.pSent[c.media] = c.message; notes.push('Facebook photo ' + c.n + ': comment changed'); }
+      else if (gone(t)) { delete v.pIds[c.media]; delete v.pSent[c.media]; retrySoon = true; }
+      else { failed = true; denied = denied || noRight(t); notes.push('Facebook photo ' + c.n + ': not changed (' + t + ')'); }
+    } else if (kind === 'pDel') {
+      if (ok || gone(t)) { delete v.pIds[c.media]; delete v.pSent[c.media]; notes.push('Facebook photo ' + (photoNo(c.media) || '') + ': comment removed'); }
+      else { failed = true; denied = denied || noRight(t); notes.push('Facebook photo comment not removed (' + t + ')'); }
     } else if (kind === 'igNew') {
       if (ok && ans.id) { v.commentIgId = String(ans.id); v.commentIgSent = p.message; notes.push('Instagram: comment posted'); logs.push(['comment.posted', 'Instagram: ' + p.link]); }
       else { failed = true; denied = denied || noRight(t); notes.push('Instagram: not posted (' + (noRight(t) ? 'the Meta token needs the instagram_manage_comments permission: ' : '') + (t || 'no answer') + ')'); logs.push(['comment.error', 'Instagram: ' + (t || 'no answer')]); }
     }
   }
+  if (photosPosted) { notes.push('Facebook: ' + photosPosted + (photosPosted === 1 ? ' photo comment' : ' photo comments') + ' posted'); logs.push(['comment.posted', 'Facebook: ' + photosPosted + ' photo comment(s)']); }
+  if (p.out && (p.missing || []).length) { failed = true; notes.push('Facebook: photo ' + p.missing.join(', ') + ' not found on the post'); }
   const base = Math.max(p.slot || 0, 0);
   if (p.removed || !['asked', 'waiting', 'failed', 'remove'].includes(p.state)) {
     // Nothing to do: only the look-again time is removed.
@@ -61,7 +75,7 @@ for (const { plan: p, answers } of byPost.values()) {
   } else if (p.state === 'remove') {
     state = failed ? 'failed' : '';
     if (!notes.length) notes.push('Comment removed');
-  } else if (!p.link) {
+  } else if (!p.link && !(p.photos || []).length) {
     state = '';
   } else if (!p.out) {
     // The post is not out yet: look again just after its minute, or every few minutes once that minute has passed
@@ -90,6 +104,11 @@ for (const { plan: p, answers } of byPost.values()) {
     commentSent: { stringValue: v.commentSent }, commentIgSent: { stringValue: v.commentIgSent },
   };
   const mask = ['commentState', 'commentId', 'commentIgId', 'commentSent', 'commentIgSent', 'commentDue'];
+  // Each photo's comment id and text (an album), only when something about them is known or changed.
+  const strMap = o => ({ mapValue: { fields: Object.fromEntries(Object.entries(o).map(([k, x]) => [k, { stringValue: String(x) }])) } });
+  if (JSON.stringify(v.pIds) !== JSON.stringify(p.photoIds || {}) || JSON.stringify(v.pSent) !== JSON.stringify(p.photoSent || {})) {
+    fields.photoCommentIds = strMap(v.pIds); fields.photoCommentSent = strMap(v.pSent); mask.push('photoCommentIds', 'photoCommentSent');
+  }
   if (notes.length) { fields.commentNote = { stringValue: notes.join('. ') + '. ' + when }; mask.push('commentNote'); }
   if (due !== null) fields.commentDue = { integerValue: String(Math.round(due)) };
   writes.push({ update: { name: p.name, fields }, updateMask: { fieldPaths: mask } });

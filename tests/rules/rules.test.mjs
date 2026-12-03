@@ -819,6 +819,18 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   await ok('template keeper logs it', setDoc(doc(ct, 'activity/ct1'), { at: serverTimestamp(), by: 'u-ct', byName: 'C', app: 'settings', act: 'comment.templates', note: 'Order now' }))
   await no('commenter logs a template save', setDoc(doc(fc, 'activity/ct2'), { at: serverTimestamp(), by: 'u-fc', byName: 'F', app: 'settings', act: 'comment.templates' }))
   await ok('commenter reads the templates', getDoc(doc(fc, 'catalog/commentTemplates')))
+  // A comment on each photo of an album: only with 'comment.photos' (and 'schedule.comment'), at most 10.
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), 'roles/cmtphoto'), { name: 'Photo comments', perms: ['schedule', 'schedule.comment', 'comment.photos'] })
+    await setDoc(doc(c.firestore(), 'members', 'u-cp'), m('u-cp@x.com', 'cmtphoto'))
+  })
+  const cp = P('u-cp')
+  const PC = { photoComments: [{ media: 'd1', link: 'https://static-eg.com/product/red', before: '', after: '' }], commentState: 'asked', commentDue: 0 }
+  await no('commenter without the photo permission sets photo comments', updateDoc(doc(fc, 'posts/fc1'), PC))
+  await ok('photo commenter sets a comment on each photo', updateDoc(doc(cp, 'posts/fc1'), PC))
+  await no('photo comments not a list', updateDoc(doc(cp, 'posts/fc1'), { ...PC, photoComments: 'x' }))
+  await no('more than 10 photo comments', updateDoc(doc(cp, 'posts/fc1'), { ...PC, photoComments: Array.from({ length: 11 }, (_, i) => ({ media: 'd' + i, link: 'https://a.com', before: '', after: '' })) }))
+  await no('photo commenter writes the photo comment ids', updateDoc(doc(cp, 'posts/fc1'), { photoCommentIds: { d1: '9' } }))
 }
 // Also add to the website (webAdd): scheduling turns it on and off; with it on, an approval asks again.
 {

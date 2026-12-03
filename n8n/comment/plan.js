@@ -33,6 +33,13 @@ for (const j of $input.all().map(i => i.json)) {
     if (dt.isValid) slot = dt.toMillis();
   }
   const okId = /^[\d_]+$/.test(fbPostId) ? fbPostId : '';
+  // An album (designs posted together) can have a comment on each photo, by the photo's Drive id. The photos' Facebook
+  // ids come with the "is it out" answer (the post's attachments, in the order the photos were given).
+  const mediaOrder = (Array.isArray(f.media) ? f.media : []).filter(m => m && m.type !== 'video' && clean(m.id)).map(m => clean(m.id)).slice(0, 10);
+  const photos = (Array.isArray(f.photoComments) ? f.photoComments : [])
+    .filter(c => c && clean(c.media) && clean(c.link) && mediaOrder.includes(clean(c.media)))
+    .map(c => ({ media: clean(c.media), link: clean(c.link), message: [clean(c.before), clean(c.link), clean(c.after)].filter(Boolean).join('\n'), n: mediaOrder.indexOf(clean(c.media)) + 1 }));
+  const asMap = v => { const o = {}; if (v && typeof v === 'object') for (const k of Object.keys(v)) if (clean(v[k])) o[k] = clean(v[k]); return o; };
   out.push({ json: {
     id: d.name.split('/').pop(), name: d.name,
     title: (Array.isArray(f.items) ? f.items : []).map(it => [clean(it && it.name), clean(it && it.label)].filter(Boolean).join(' ')).filter(Boolean).join(' + ').slice(0, 280) || clean(f.caption).split('\n')[0].slice(0, 280),
@@ -49,7 +56,8 @@ for (const j of $input.all().map(i => i.json)) {
     removed: clean(f.takeDown) === 'done',
     slot,
     tries: Number(f.commentTries || 0),
-    checkUrl: 'https://graph.facebook.com/v26.0/' + (okId ? okId + '?fields=is_published' : PAGE + '?fields=id'),
+    photos, mediaOrder, photoIds: asMap(f.photoCommentIds), photoSent: asMap(f.photoCommentSent),
+    checkUrl: 'https://graph.facebook.com/v26.0/' + (okId ? okId + '?fields=is_published' + (photos.length || Object.keys(asMap(f.photoCommentIds)).length ? ',attachments{target{id},subattachments.limit(10){target{id}}}' : '') : PAGE + '?fields=id'),
   } });
 }
 return out;

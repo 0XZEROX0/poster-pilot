@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { addMinutes, cairoNow, titleOf } from '../data/logic'
+import { addMinutes, cairoNow, cleanPhotoComments, commentLinkOk, titleOf } from '../data/logic'
 import { allowed, backend } from '../data/store'
 import { canGoTogether, MAX_TOGETHER, needsCancel, photosOf, togetherCaption } from '../data/together'
-import type { Data, Post, PostPlaces } from '../data/types'
+import type { Data, PhotoComment, Post, PostPlaces } from '../data/types'
 import { t, tn } from '../i18n'
 import { freeTimeOn, PlacesPicker } from './CustomPost'
 import { Poster } from './Poster'
@@ -65,7 +65,13 @@ export function PostTogetherSheet({ data, ids, day, time, onClose, onDone }: { d
         ...(p.postNow ? { postNow: '' } : {}),
         ...(needsCancel(p) ? { feedback: 'Cancel' as const } : {}),
       })))
-      await backend.updatePost(id, now ? { feedback: 'Done', postNow: 'yes', postDate: at.date, postTime: at.time } : { feedback: 'Done', postDate, postTime })
+      // Designs that had their own first comment keep it, on their photo of the album ('comment.photos').
+      const carried = allowed('schedule.comment') && allowed('comment.photos') ? cleanPhotoComments(order.map((p) => {
+        const m = photosOf(p)[0]
+        return m && photos.some((x) => x.id === m.id) ? { media: m.id, link: p.firstComment ?? '', before: p.commentBefore ?? '', after: p.commentAfter ?? '' } : null
+      }).filter((c): c is PhotoComment => !!c && commentLinkOk(c.link))) : []
+      const comments = carried.length ? { photoComments: carried, commentState: 'asked' as const, commentDue: 0 } : {}
+      await backend.updatePost(id, now ? { feedback: 'Done', postNow: 'yes', postDate: at.date, postTime: at.time, ...comments } : { feedback: 'Done', postDate, postTime, ...comments })
       showToast(now ? `${t('Posting now on')} ${where}` : `${tn('%n designs together', { n: order.length })} · ${dayLabel(postDate)} · ${timeLabel(postTime)}`)
       onDone()
       onClose()

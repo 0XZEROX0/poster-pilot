@@ -1,7 +1,7 @@
 import type { Backend } from './backend'
 import { DEMO_POSTER, demoData, demoPhotoChoices, demoVersionPhotos } from './demo'
 import { describe, describeDelete, describeNew } from './history'
-import { buildCaption, cairoNow, storyTo, webAskFor } from './logic'
+import { buildCaption, cairoNow, commentMessage, storyTo, webAskFor } from './logic'
 import type { Data, LogEntry, Post } from './types'
 
 const KEY = 'posterpilot.demo.v2'
@@ -88,8 +88,12 @@ export function createLocalBackend(): Backend {
         // Website link in the first comment: posted once the post is out (the demo has no real Facebook).
         const now = cairoNow()
         const stamp = `${now.date} ${now.time}`
-        if (p.commentState === 'remove') patchPost(id, { commentState: '', commentId: '', commentIgId: '', commentNote: `Comment removed. ${stamp}` })
-        else if (p.fbStatus === 'Published') patchPost(id, { commentState: 'done', commentId: 'demo', commentNote: `Facebook: comment posted. ${stamp}` })
+        if (p.commentState === 'remove') patchPost(id, { commentState: '', commentId: '', commentIgId: '', photoCommentIds: {}, photoCommentSent: {}, commentNote: `Comment removed. ${stamp}` })
+        else if (p.fbStatus === 'Published') patchPost(id, {
+          commentState: 'done', commentId: p.firstComment ? 'demo' : '', commentNote: `Facebook: comment posted. ${stamp}`,
+          photoCommentIds: Object.fromEntries((p.photoComments ?? []).map((c) => [c.media, 'demo'])),
+          photoCommentSent: Object.fromEntries((p.photoComments ?? []).map((c) => [c.media, commentMessage(c.link, c.before, c.after)])),
+        })
         else patchPost(id, { commentState: 'waiting', commentNote: '' })
       }
       if (p.takeDown === 'asked') {
