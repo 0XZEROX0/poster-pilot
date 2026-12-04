@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { allowed, myId } from '../data/store'
 import { tasks, unreadCount, useMyTasks, type Task } from '../data/tasks'
+import { isUnread, otherOf, useMyChats } from '../data/chats'
+import { nameOf } from '../data/profiles'
 import { t } from '../i18n'
 import { Avatar, Icon, agoLabel, showToast } from './ui'
 
@@ -11,13 +13,13 @@ const when = (ms: number) => (Date.now() - ms < 86400_000 ? agoLabel(ms) : new D
 const APP_LABEL: Record<Task['app'], string> = { designs: 'Design', hub: 'Task' }
 
 /** Whether this person gets the bell. */
-export const seesBell = () => allowed('notify') || allowed('hub')
+export const seesBell = () => allowed('notify') || allowed('hub') || allowed('hub.chat')
 
 /**
  * The bell next to Static OS: how many notifications are unread, and a drop-down list of what was sent to this
  * person, newest first. Opening one marks it read and opens it; Done takes it off the list.
  */
-export function Bell({ onOpen, onAll }: { onOpen: (x: Task) => void; onAll?: () => void }) {
+export function Bell({ onOpen, onAll, onChat }: { onOpen: (x: Task) => void; onAll?: () => void; onChat?: (uid: string) => void }) {
   // In the demo nobody is signed in: the samples are sent to 'demo-you'.
   const me = myId() || 'demo-you'
   const { list } = useMyTasks(seesBell() ? me : undefined)
@@ -26,7 +28,9 @@ export function Bell({ onOpen, onAll }: { onOpen: (x: Task) => void; onAll?: () 
   const box = useRef<HTMLDivElement>(null)
   const pop = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<CSSProperties>({})
-  const unread = unreadCount(list)
+  const { list: talks } = useMyChats(onChat && allowed('hub.chat') ? me : undefined)
+  const newChats = talks.filter((c) => isUnread(c, me))
+  const unread = unreadCount(list) + newChats.length
 
   useEffect(() => {
     if (!open) return
@@ -81,9 +85,29 @@ export function Bell({ onOpen, onAll }: { onOpen: (x: Task) => void; onAll?: () 
         <div className="bell-pop" ref={pop} style={place} role="dialog" aria-label={t('Notifications')}>
           <div className="bell-head">
             <strong>{t('Notifications')}</strong>
-            {unread > 0 && <button className="link" onClick={allRead}>{t('Mark all as read')}</button>}
+            {unreadCount(list) > 0 && <button className="link" onClick={allRead}>{t('Mark all as read')}</button>}
           </div>
-          {list.length ? <ul className="bell-list">{list.map(row)}</ul> : <p className="bell-empty muted">{t('Nothing sent to you right now.')}</p>}
+          {newChats.length > 0 && (
+            <ul className="bell-list">
+              {newChats.map((c) => {
+                const other = otherOf(c, me)
+                const name = nameOf(other) || t('Someone')
+                return (
+                  <li key={c.id} className="bell-item bell-unread">
+                    <button className="bell-open" onClick={() => { setOpen(false); onChat?.(other) }}>
+                      <Avatar uid={other} name={name} size={32} />
+                      <span className="bell-text">
+                        <span className="bell-line"><b dir="auto">{name}</b> <span className="muted">{t('sent you a message')}</span></span>
+                        <span className="bell-note" dir="auto">{c.lastText}</span>
+                        <small className="muted">{when(c.lastAt)}</small>
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          {list.length ? <ul className="bell-list">{list.map(row)}</ul> : !newChats.length && <p className="bell-empty muted">{t('Nothing sent to you right now.')}</p>}
           {onAll && <button className="link bell-more" onClick={() => { setOpen(false); onAll() }}>{t('See all my tasks in the Hub')}</button>}
           {done === null
             ? <button className="link bell-more" onClick={showDone}>{t('Show done')}</button>

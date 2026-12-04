@@ -242,7 +242,7 @@ export default function App() {
     if (p) open(p.id)
     else showToast(t('This design is no longer where you can open it.'))
   }
-  const bell = <Bell onOpen={openTask} onAll={seesHubTab ? () => { location.hash = '#/hub/mine' } : undefined} />
+  const bell = <Bell onOpen={openTask} onAll={seesHubTab ? () => { location.hash = '#/hub/mine' } : undefined} onChat={seesHubTab ? (uid) => { location.hash = `#/hub/chat/${uid}` } : undefined} />
   const banners = (
     <>
       {session.mode === 'demo' && <p className="banner"><b>{t('Demo mode')}.</b> {t('Sample data in this browser. Nothing is posted.')}</p>}
