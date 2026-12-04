@@ -12,11 +12,12 @@ import { Poster } from './Poster'
 import { StageChip } from './PostRow'
 import { CategoryPick, categoryOn, Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
 import { useKept } from '../data/kept'
+import { maySendBack, onFacebook, sendBack, useSendBack } from './SendBack'
 
 const egp = (n: number) => `${n.toLocaleString('en-US')} EGP`
 const stockOf = (h: MarketHit) => (h.inStock === false ? t('out of stock') : h.inStock === null ? t('stock unknown') : '')
 /** On the Facebook schedule (or already on Facebook): the engine will not delete it until its schedule is cancelled. */
-const onSchedule = (p: Post) => /^scheduled/i.test(p.fbStatus) || p.fbPostId !== ''
+const onSchedule = onFacebook
 /** Who may ask for a waiting offer's design to be made again: the same people who may edit the offer. */
 const mayEditOffer = () => allowed('offers.create') || allowed('fix') || allowed('designs.approve') || allowed('offers.manage')
 /** A waiting offer whose design is made (or failed) and is not being made right now: it can be made again. */
@@ -85,6 +86,7 @@ function MarketBox({ post: p }: { post: Post }) {
 /** A poster that is still being made: its 'being built' tile, what it is, and who sent it. Tap to open it. */
 function BuildingCard({ post: p, onOpen }: { post: Post; onOpen: (id: string) => void }) {
   useProfiles()
+  const back = useSendBack(p)
   return (
     <article className="card">
       <button className="card-poster" onClick={() => onOpen(p.id)} aria-label={t('Edit')}><Poster post={p} zoom /></button>
@@ -93,6 +95,7 @@ function BuildingCard({ post: p, onOpen }: { post: Post; onOpen: (id: string) =>
         <p className="price offer-price"><span dir="ltr"><b>{formatPrice(priceOf(p))} EGP</b></span> <span className="muted">· {p.style}</span></p>
         <p className="post-state"><StageChip post={p} /></p>
         {p.createdByName && <p className="muted small">{t('Made by')} {nameOf(p.createdBy, p.createdByName)}</p>}
+        {back.form || (back.button && <div className="actions">{back.button}</div>)}
       </div>
     </article>
   )
@@ -101,7 +104,7 @@ function BuildingCard({ post: p, onOpen }: { post: Post; onOpen: (id: string) =>
 /** One offer waiting for a decision: its design (made automatically), what is in it, who made it, and the decision buttons. */
 function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: string) => void; noBefore: boolean }) {
   useProfiles()
-  const [note, setNote] = useState<string | null>(null)
+  const back = useSendBack(p)
   const [deleting, setDeleting] = useState(false)
   const mine = ownOffer(p)
   // An offer that was already approved (shown to management only): it has a poster or is getting one.
@@ -112,7 +115,6 @@ function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: str
   const redo = () => askRedo(p.id).then(() => showToast(t('Making the design again')))
   const remove = () => backend.removePost(p.id).then(() => showToast(t('Deleted')))
   const approve = () => approveOffer(p)
-  const sendBack = () => backend.updatePost(p.id, { offer: 'Rejected', offerBy: myName(), offerNote: (note ?? '').trim() }).then(() => showToast(t('Offer sent back')))
   const again = () => backend.updatePost(p.id, { offer: '' }).then(() => showToast(t('Sent for approval again')))
   return (
     <article className={`card offer${rejected ? ' card-problem' : ''}`}>
@@ -136,18 +138,10 @@ function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: str
             <button className="btn btn-danger" onClick={remove}><Icon name="trash" size={18} />{t('Delete')}</button>
             <button className="btn btn-ghost" onClick={() => setDeleting(false)}>{t('Cancel')}</button>
           </div>
-        ) : note !== null ? (
-          <>
-            <label><span>{t('Why is it sent back?')}</span><textarea dir="auto" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-            <div className="actions">
-              <button className="btn btn-danger" onClick={sendBack}>{t('Send back')}</button>
-              <button className="btn btn-ghost" onClick={() => setNote(null)}>{t('Cancel')}</button>
-            </div>
-          </>
-        ) : (
+        ) : back.form ? back.form : (
           <div className="actions">
             {!rejected && mayDecide && <button className="btn btn-primary" onClick={approve}><Icon name="check" size={18} />{t('Approve offer')}</button>}
-            {!rejected && mayDecide && <button className="btn" onClick={() => setNote('')}>{t('Send back')}</button>}
+            {back.button}
             {rejected && (p.createdBy === myId() || isOwner()) && <button className="btn btn-primary" onClick={again}><Icon name="redo" size={18} />{t('Send again')}</button>}
             {mayEdit && mayRedo(p) && <button className="btn btn-ghost" onClick={redo}><Icon name="redo" size={18} />{t('Redo design')}</button>}
             <button className="btn btn-ghost" onClick={() => onOpen(p.id)}><Icon name={mayEdit ? 'edit' : 'expand'} size={18} />{t(mayEdit ? 'Edit' : 'View')}</button>
@@ -276,7 +270,7 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
       { label: 'Approve', icon: 'check', tone: 'primary' as const, run: (id: string) => { const p = open(id); if (p && allowed('offers.approve')) return approveOffer(p); return design(id) ? backend.updatePost(id, { feedback: 'Done' }) : false } },
     ] : []),
     ...(allowed('offers.approve') ? [
-      { label: 'Send back', run: (id: string) => (open(id) ? backend.updatePost(id, { offer: 'Rejected', offerBy: myName(), offerNote: '' }) : false) },
+      { label: 'Send back', run: (id: string) => { const p = post(id); return p && maySendBack(p) ? sendBack(p, '') : false } },
     ] : []),
     // Makes the design again: a waiting offer's (one that is being made already is skipped), or a finished one.
     ...(mayEditOffer() ? [{ label: 'Redo design', icon: 'redo', run: (id: string) => { const p = post(id); if (p && mayRedo(p)) return askRedo(id); const d = design(id); return d && !d.kind ? askRedo(id) : false } }] : []),
