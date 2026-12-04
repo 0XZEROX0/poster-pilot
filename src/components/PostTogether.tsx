@@ -69,26 +69,29 @@ export function PostTogetherSheet({ data, ids, day, time, onClose, onDone }: { d
     }
     setBusy(true)
     try {
-      const id = await backend.addPost({
-        kind: 'image', places, media: photos, caption, albumOf: order.map((p) => p.id),
-        items: [], company: '', priceBefore: '', priceAfter: '', style: '', details: '', captionStyle: '', postDate: '', postTime: '',
-      })
-      // The designs leave the schedule first (taken off Facebook's schedule when they were on it), so none goes out alone.
-      await Promise.all(order.map((p) => backend.updatePost(p.id, {
-        album: id, postDate: '', postTime: '',
-        ...(p.postNow ? { postNow: '' } : {}),
-        ...(needsCancel(p) ? { feedback: 'Cancel' as const } : {}),
-      })))
       // The first comment set here: the album's own, and one on each photo ('comment.photos').
       const kept = new Set(photos.map((m) => m.id))
       const comments = mayComment ? commentPatch({}, comment.firstComment ?? '', !!comment.commentIg, comment.commentBefore ?? '', comment.commentAfter ?? '',
         mayPhotos ? (comment.photoComments ?? []).filter((c) => kept.has(c.media)) : undefined) : {}
-      await backend.updatePost(id, now ? { feedback: 'Done', postNow: 'yes', postDate: at.date, postTime: at.time, ...comments } : { feedback: 'Done', postDate, postTime, ...comments })
+      // One step: the album, already approved with its time (or Post now) and comments, and the designs put into it.
+      // The designs leave the schedule (taken off Facebook's schedule when they were on it), so none goes out alone.
+      // If any part is refused nothing is saved, so a failed try leaves no empty album behind.
+      await backend.postTogether({
+        kind: 'image', places, media: photos, caption, albumOf: order.map((p) => p.id),
+        items: [], company: '', priceBefore: '', priceAfter: '', style: '', details: '', captionStyle: '',
+        ...(now ? { feedback: 'Done', postNow: 'yes', postDate: at.date, postTime: at.time } : { feedback: 'Done', postDate, postTime }),
+        ...comments,
+      }, order.map((p) => ({ id: p.id, patch: {
+        postDate: '', postTime: '',
+        ...(p.postNow ? { postNow: '' } : {}),
+        ...(needsCancel(p) ? { feedback: 'Cancel' as const } : {}),
+      } })))
       showToast(now ? `${t('Posting now on')} ${where}` : `${tn('%n designs together', { n: order.length })} · ${dayLabel(postDate)} · ${timeLabel(postTime)}`)
       onDone()
       onClose()
     } catch {
-      showToast(t('Could not save the post. Try again.'))
+      setError(t('Could not save. Nothing was changed, so you can try again.'))
+      setConfirmNow(false)
       setBusy(false)
     }
   }

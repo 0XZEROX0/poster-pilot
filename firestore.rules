@@ -70,12 +70,12 @@ service cloud.firestore {
     }
     // Who may set which Feedback. Taking a post off the schedule belongs to scheduling. Text, photo and video
     // posts (`custom`) are made and approved in the Planner, by the people who schedule.
-    function feedbackOk(value, was, custom) {
-      return (custom && (can('schedule') || can('designs.approve')))
-        || (value == 'Cancel' ? can('schedule')
-          : (value == 'Done' && was == 'Cancel') ? (can('schedule') || can('designs.approve'))
-          : value in ['Redo', 'Redo next image'] ? canAny(['designs.approve', 'fix', 'offers.create', 'offers.manage'])
-          : can('designs.approve'));
+    function feedbackOk(value, was, custom, p) {
+      return (custom && (('schedule' in p) || ('designs.approve' in p)))
+        || (value == 'Cancel' ? ('schedule' in p)
+          : (value == 'Done' && was == 'Cancel') ? (('schedule' in p) || ('designs.approve' in p))
+          : value in ['Redo', 'Redo next image'] ? p.hasAny(['designs.approve', 'fix', 'offers.create', 'offers.manage'])
+          : ('designs.approve' in p));
     }
     // Text, photo and video posts (`kind`): the kind is set when the post is made and never changes; up to 10
     // uploaded files (Drive ids); where it goes. A text post goes to Facebook only.
@@ -94,27 +94,49 @@ service cloud.firestore {
         && (!('media' in d) || (d.media is list && d.media.size() <= 10))
         && (!('places' in d) || (d.places in ['fb+ig', 'fb', 'ig'] && (d.get('kind', '') != 'text' || d.places == 'fb')));
     }
+    // "Post together" made in one step: approved ('' or Done), its time or Post now (with Schedule), and the same first
+    // comment checks as a change to a post.
+    function togetherStartOk(d) {
+      return togetherStartWith(d, permsOf(myRole()));
+    }
+    // One look at the role for all the checks (rules stop after 1000 steps, and this is saved in one batch with the designs).
+    function togetherStartWith(d, p) {
+      return (d.get('feedback', '') == '' || (d.get('feedback', '') == 'Done' && p.hasAny(['schedule', 'designs.approve'])))
+        && (d.get('postDate', '') == '' && d.get('postTime', '') == '' && d.get('postNow', '') == '' || 'schedule' in p)
+        && d.get('postNow', '') in ['', 'yes']
+        && (!d.keys().hasAny(['firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'photoComments', 'commentState'])
+          || ('schedule.comment' in p && d.get('firstComment', '') is string && d.get('firstComment', '').size() <= 500 && d.get('commentIg', false) is bool
+            && d.get('commentBefore', '') is string && d.get('commentBefore', '').size() <= 1000 && d.get('commentAfter', '') is string && d.get('commentAfter', '').size() <= 1000
+            && d.get('commentState', '') in ['asked', '']
+            && (!d.keys().hasAny(['photoComments']) || ('comment.photos' in p && d.get('photoComments', []) is list && d.get('photoComments', []).size() <= 10))))
+        && d.get('commentDue', 0) == 0;
+    }
     // A change to a post, field by field. `appEdits` is the copy of the change that the engine
     // carries to the sheet, so it is held to the same rules.
     function postChangeOk() {
+      return postChangeWith(permsOf(myRole()));
+    }
+    // One look at the role for every check below: the checks are many, and rules stop after 1000 steps (an album
+    // approved with its time and its photo comments at once went past that on 2026-12-04).
+    function postChangeWith(p) {
       let now = request.resource.data;
       let was = resource.data;
       let edits = now.get('appEdits', {});
       let sent = edits.diff(was.get('appEdits', {}));
       let keys = now.diff(was).affectedKeys().union(sent.addedKeys()).union(sent.changedKeys());
-      return (!keys.hasAny(['postDate', 'postTime']) || can('schedule'))
+      return (!keys.hasAny(['postDate', 'postTime']) || ('schedule' in p))
         // "Post now" publishes on Facebook and Instagram at once: only someone who may schedule can ask for it.
-        && (!keys.hasAny(['postNow']) || can('schedule'))
+        && (!keys.hasAny(['postNow']) || ('schedule' in p))
         // Also posting it as a story (where, and how long after the post) belongs to scheduling too.
-        && (!keys.hasAny(['story', 'storyDelay', 'storyDesign']) || can('schedule'))
-        && (!keys.hasAny(['feedback']) || (feedbackOk(now.get('feedback', ''), was.get('feedback', ''), was.get('kind', '') != '') && feedbackOk(edits.get('feedback', now.get('feedback', '')), was.get('feedback', ''), was.get('kind', '') != '')))
+        && (!keys.hasAny(['story', 'storyDelay', 'storyDesign']) || ('schedule' in p))
+        && (!keys.hasAny(['feedback']) || (feedbackOk(now.get('feedback', ''), was.get('feedback', ''), was.get('kind', '') != '', p) && feedbackOk(edits.get('feedback', now.get('feedback', '')), was.get('feedback', ''), was.get('kind', '') != '', p)))
         // 'Manage all offers' (management) may also delete any post that is not on the schedule.
-        && (!keys.hasAny(['appDeleted']) || canAny(['delete', 'offers.manage']))
+        && (!keys.hasAny(['appDeleted']) || p.hasAny(['delete', 'offers.manage']))
         // "Delete from Facebook and Instagram" takes a published post off the Page and Instagram for good: only with
         // its own permission, only as a new ask ('asked', with the time and the name of who asked), and only once
         // (again only after the engine reported that it failed).
         && (!keys.hasAny(['takeDown', 'takeDownAt', 'takeDownBy'])
-          || (can('social.delete') && now.get('takeDown', '') == 'asked' && was.get('takeDown', '') in ['', 'failed']
+          || (('social.delete' in p) && now.get('takeDown', '') == 'asked' && was.get('takeDown', '') in ['', 'failed']
             && now.get('takeDownAt', 0) is int && now.get('takeDownBy', '') is string && now.get('takeDownBy', '').size() <= 200
             && was.get('fbStatus', '') == 'Published'))
         // "Also add to the website" (static-eg.com) belongs to scheduling: turned on ('asked'), off ('remove' or ''), or tried
@@ -122,39 +144,39 @@ service cloud.firestore {
         // ('asked') whoever makes that change. Where the website product stands (webProductId, webLink, webNote, webAt) is engine only.
         && (!keys.hasAny(['webAdd'])
           || (now.get('webAdd', '') in ['asked', 'remove', '']
-            && (can('schedule') || (now.get('webAdd', '') == 'asked' && was.get('webAdd', '') in ['working', 'waiting', 'scheduled', 'live', 'failed']))))
+            && (('schedule' in p) || (now.get('webAdd', '') == 'asked' && was.get('webAdd', '') in ['working', 'waiting', 'scheduled', 'live', 'failed']))))
         // "Website link in the first comment": the link (and whether Instagram gets it too) needs its own permission; so does
         // asking the engine to post, change, try again ('asked') or take the comment away ('remove'). commentDue 0 asks the
         // engine to look now, also when someone who may schedule gives the post a new time. The comment ids and note are engine only.
         && (!keys.hasAny(['firstComment', 'commentIg', 'commentBefore', 'commentAfter'])
-          || (can('schedule.comment') && now.get('firstComment', '') is string && now.get('firstComment', '').size() <= 500 && now.get('commentIg', false) is bool
+          || (('schedule.comment' in p) && now.get('firstComment', '') is string && now.get('firstComment', '').size() <= 500 && now.get('commentIg', false) is bool
             && now.get('commentBefore', '') is string && now.get('commentBefore', '').size() <= 1000 && now.get('commentAfter', '') is string && now.get('commentAfter', '').size() <= 1000))
         // An album's own comment on each photo (Facebook): its own permission, at most one per photo (10).
-        && (!keys.hasAny(['photoComments']) || (can('schedule.comment') && can('comment.photos') && now.get('photoComments', []) is list && now.get('photoComments', []).size() <= 10))
-        && (!keys.hasAny(['commentState']) || (can('schedule.comment') && now.get('commentState', '') in ['asked', 'remove', '']))
-        && (!keys.hasAny(['commentDue']) || (canAny(['schedule', 'schedule.comment']) && now.get('commentDue', -1) == 0))
-        && (!keys.hasAny(['ignoredProblem']) || can('fix'))
+        && (!keys.hasAny(['photoComments']) || (('schedule.comment' in p) && ('comment.photos' in p) && now.get('photoComments', []) is list && now.get('photoComments', []).size() <= 10))
+        && (!keys.hasAny(['commentState']) || (('schedule.comment' in p) && now.get('commentState', '') in ['asked', 'remove', '']))
+        && (!keys.hasAny(['commentDue']) || (p.hasAny(['schedule', 'schedule.comment']) && now.get('commentDue', -1) == 0))
+        && (!keys.hasAny(['ignoredProblem']) || ('fix' in p))
         // "Ignore" on a missing Price before: the products it was ignored for (a change of products shows it again).
-        && (!keys.hasAny(['priceIgnored']) || (canAny(['offers.approve', 'designs.approve', 'fix', 'offers.manage']) && now.get('priceIgnored', '') is string && now.get('priceIgnored', '').size() <= 2000))
+        && (!keys.hasAny(['priceIgnored']) || (p.hasAny(['offers.approve', 'designs.approve', 'fix', 'offers.manage']) && now.get('priceIgnored', '') is string && now.get('priceIgnored', '').size() <= 2000))
         // Asking for the website photos of the items, for the photo picker.
-        && (!keys.hasAny(['photoAsk']) || canAny(['offers.create', 'fix', 'designs.approve', 'offers.manage']))
-        && (!keys.hasAny(['items', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details', 'caption', 'captionStyle', 'media', 'places']) || canAny(['offers.create', 'fix', 'designs.approve', 'offers.manage']) || (was.get('kind', '') != '' && can('schedule')))
+        && (!keys.hasAny(['photoAsk']) || p.hasAny(['offers.create', 'fix', 'designs.approve', 'offers.manage']))
+        && (!keys.hasAny(['items', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details', 'caption', 'captionStyle', 'media', 'places']) || p.hasAny(['offers.create', 'fix', 'designs.approve', 'offers.manage']) || (was.get('kind', '') != '' && ('schedule' in p)))
         && customOk(now) && customOk(edits)
         // The photos of a PC build's parts: only with their own permission, and only on a PC build.
-        && (!keys.hasAny(['partPhotos']) || (can('builds.photos') && 'build' in was && partPhotosOk(now.partPhotos)))
+        && (!keys.hasAny(['partPhotos']) || (('builds.photos' in p) && 'build' in was && partPhotosOk(now.partPhotos)))
         // "Post together": a design is put into (or taken out of) a post together only with its own permission.
         // The list of designs a post together was made from never changes.
-        && (!keys.hasAny(['album']) || (can('schedule.together') && now.get('album', '') is string && now.get('album', '').size() <= 40))
+        && (!keys.hasAny(['album']) || (('schedule.together' in p) && now.get('album', '') is string && now.get('album', '').size() <= 40))
         && !keys.hasAny(['albumOf'])
         // An offer is approved by someone other than the person who made it. The owner always may.
         && (!keys.hasAny(['offer', 'offerNote', 'offerBy'])
-          || (can('offers.approve') && (isOwner() || isAdmin() || was.get('createdBy', '') != request.auth.uid))
+          || (('offers.approve' in p) && (isOwner() || isAdmin() || was.get('createdBy', '') != request.auth.uid))
           // Someone who approves designs and sends products to Designer from Prices approves their own new offer at
           // once, so it goes straight to its design (and then to the Planner). Only from waiting to Approved.
-          || (can('designs.approve') && canAny(['prices.designer', 'prices.bundles.send', 'prices.builds.send']) && was.get('createdBy', '') == request.auth.uid && was.get('offer', '') == ''
+          || (('designs.approve' in p) && p.hasAny(['prices.designer', 'prices.bundles.send', 'prices.builds.send']) && was.get('createdBy', '') == request.auth.uid && was.get('offer', '') == ''
             && now.get('offer', '') == 'Approved' && edits.get('offer', 'Approved') == 'Approved' && now.get('offerNote', '') == '')
           // The maker may send an offer that was sent back in again, and nothing else.
-          || (can('offers.create') && was.get('createdBy', '') == request.auth.uid && was.get('offer', '') == 'Rejected'
+          || (('offers.create' in p) && was.get('createdBy', '') == request.auth.uid && was.get('offer', '') == 'Rejected'
             && now.get('offer', '') == '' && edits.get('offer', '') == '' && !keys.hasAny(['offerNote', 'offerBy'])))
         // Only the fields the app is meant to change. Everything else is written by the engine only: competitor prices,
         // where a post stands (zone, order, the workflow queues `q`), what Facebook and the poster maker report, and
@@ -300,7 +322,8 @@ service cloud.firestore {
         && request.resource.data.get('createdBy', '') == request.auth.uid
         && request.resource.data.keys().hasOnly(['kind', 'media', 'places', 'order', 'items', 'variants', 'title', 'build', 'company', 'priceBefore', 'priceAfter', 'style', 'details',
           'posterUrl', 'photoStatus', 'feedback', 'postDate', 'postTime', 'scheduledFor', 'caption', 'captionStyle', 'fbStatus', 'igStatus', 'fbPostId', 'createdAt',
-          'story', 'zone', 'createdBy', 'createdByName', 'appNew', 'appDirty', 'appEditedAt', 'albumOf'])
+          'story', 'zone', 'createdBy', 'createdByName', 'appNew', 'appDirty', 'appEditedAt', 'albumOf',
+          'postNow', 'firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'commentState', 'commentDue', 'photoComments'])
         // "Post together": a photo post made from 2 to 10 approved designs, only with its own permission.
         && (!('albumOf' in request.resource.data) || (can('schedule.together') && request.resource.data.get('kind', '') == 'image'
           && request.resource.data.albumOf is list && request.resource.data.albumOf.size() >= 2 && request.resource.data.albumOf.size() <= 10))
@@ -309,8 +332,12 @@ service cloud.firestore {
         && (!('build' in request.resource.data) || (can('prices.builds.send') && buildOk(request.resource.data.build)))
         && (!('story' in request.resource.data) || can('schedule'))
         && request.resource.data.get('zone', 'offer') == 'offer'
-        && request.resource.data.get('feedback', '') == ''
-        && request.resource.data.get('postDate', '') == '' && request.resource.data.get('postTime', '') == ''
+        // A post together is saved in one step with its designs, already approved with its time (or Post now) and its
+        // first comments, so a failed try never leaves an empty album behind. Any other new post starts with none of these.
+        && (('albumOf' in request.resource.data && togetherStartOk(request.resource.data))
+          || (request.resource.data.get('feedback', '') == ''
+            && request.resource.data.get('postDate', '') == '' && request.resource.data.get('postTime', '') == ''
+            && !request.resource.data.keys().hasAny(['postNow', 'firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'commentState', 'commentDue', 'photoComments'])))
         && request.resource.data.get('fbStatus', '') == '' && request.resource.data.get('igStatus', '') == '' && request.resource.data.get('fbPostId', '') == ''
         && request.resource.data.get('scheduledFor', '') == '' && request.resource.data.get('posterUrl', '') == ''
         && customOk(request.resource.data);

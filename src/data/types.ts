@@ -278,6 +278,8 @@ export type Data = {
 }
 
 export type NewPost = Pick<Post, 'items' | 'variants' | 'title' | 'company' | 'priceBefore' | 'priceAfter' | 'style' | 'details' | 'captionStyle' | 'postDate' | 'postTime' | 'story' | 'kind' | 'media' | 'places'> & Partial<Pick<Post, 'caption' | 'albumOf' | 'build'>>
+/** What a "Post together" album carries from the start: its approval, its time (or Post now) and its first comments. */
+export type TogetherExtra = Pick<Post, 'feedback' | 'postDate' | 'postTime'> & Partial<Pick<Post, 'postNow' | 'firstComment' | 'commentIg' | 'commentBefore' | 'commentAfter' | 'commentState' | 'commentDue' | 'photoComments'>>
 
 export const emptyData: Data = { loaded: false, posts: [], products: [], styles: [], templates: [], health: null, results: null }
 

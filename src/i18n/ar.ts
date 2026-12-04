@@ -1224,6 +1224,7 @@ export const ar: Record<string, string> = {
   'Facebook needs at least %n minutes of notice. Pick a later time, or use Post now.': 'فيسبوك يحتاج %n دقيقة على الأقل قبل النشر. اختر وقتًا أبعد، أو استخدم «انشر الآن».',
   'Schedule sends it at that date and time (at least %n minutes from now). Post now sends it at once.': '«الجدولة» تنشره في هذا التاريخ والوقت (بعد %n دقيقة على الأقل من الآن). «انشر الآن» ينشره فورًا.',
   'Could not save the post. Try again.': 'تعذّر حفظ المنشور. حاول مرة أخرى.',
+  'Could not save. Nothing was changed, so you can try again.': 'تعذّر الحفظ. لم يتغيّر شيء، فيمكنك المحاولة مرة أخرى.',
   ' and ': ' و',
   'Post created. It is waiting in Review.': 'تم إنشاء المنشور. في انتظار المراجعة.',
   'Give both a date and a time, or neither.': 'اكتب التاريخ والوقت معًا، أو اتركهما فارغين.',

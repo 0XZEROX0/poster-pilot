@@ -46,7 +46,7 @@ function guarded(b: Backend): Backend {
       else reportAppError('Save', e)
       throw e
     })
-  return { ...b, addPost: tell(b.addPost), updatePost: tell(b.updatePost), removePost: tell(b.removePost), saveTemplates: tell(b.saveTemplates) }
+  return { ...b, addPost: tell(b.addPost), updatePost: tell(b.updatePost), postTogether: tell(b.postTogether), removePost: tell(b.removePost), saveTemplates: tell(b.saveTemplates) }
 }
 let stop = () => {}
 
