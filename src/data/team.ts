@@ -12,7 +12,7 @@ import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, onSnapsh
 //   roles/{id}       { name, perms, pages }                    the roles the owner made, and what each may do
 
 /** What a role may do. The same list is in firestore.rules, which is what really enforces it. */
-export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify'] as const
+export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task'] as const
 export type Perm = (typeof PERMS)[number]
 export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.view': ['See offers', 'See the offers in Designer and their price comparison, without approving or changing anything.'],
@@ -51,6 +51,8 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   'leads.edit': ['Edit any lead', 'Change the details of any lead (name, number, product, salesperson, notes), not only the ones they added.'],
   'leads.delete': ['Delete leads', 'Delete a lead together with its whole follow-up log.'],
   'designs.sendto': ['Send designs to a member', 'Send to on an offer or design: choose which member gets it, with a note. It goes to Sent back and shows under that member\'s bell. Sending it at all still needs Approve offers.'],
+  hub: ['Open the Hub', 'Open the Hub: the team around the Static logo, and My tasks with every task sent to them, where they mark it Working on it or Done, and Sent tasks to follow what they sent.'],
+  'hub.task': ['Send tasks to a member', 'In the Hub, tap a member to send them a task: what to do, a note and, if needed, the day it should be done by. It shows under their bell and in their tasks.'],
   notify: ['Notifications', 'The bell next to Static OS: see the designs other members sent them, open them, and mark them done.'],
   tickets: ['Open maintenance tickets', 'See the Maintenance page, open new tickets, print the receipt and message the customer on WhatsApp. Without Edit tickets, a ticket cannot be changed after it is opened.'],
   'tickets.edit': ['Edit maintenance tickets', 'Change a ticket\'s details and add steps to its log (given to warranty, fixed, replaced, delivered and so on). Only the owner can delete a ticket or take a step out.'],
@@ -137,6 +139,9 @@ export const PERM_GROUPS: PermGroup[] = [
     { title: 'Days off and penalties', perms: ['hr.leave', 'hr.pen', 'hr.rules', 'hr.auto'] },
     { title: 'Pay and reports', perms: ['hr.kpis', 'hr.bonus', 'hr.report'] },
   ] }),
+  group({ id: 'hub', title: 'Hub', hint: 'The team, and tasks members send each other.', icon: 'hub', pages: [], sections: [
+    { title: '', perms: ['hub', 'hub.task'] },
+  ] }),
   group({ id: 'people', title: 'People and system', hint: 'Who is in the system, what everyone did, and how the system is doing.', icon: 'users', pages: [], sections: [
     { title: '', perms: ['people', 'activity.view', 'health.view', 'notify'] },
   ] }),
@@ -180,11 +185,11 @@ export function newCode(): string {
 
 const out = (access: Access): Standing => ({ access, role: '', roleName: '', perms: [], pages: [] })
 /** Permissions that came after roles were first saved. A role saved before one existed (no `v`, or a lower one) keeps seeing it, so nothing disappears. */
-const ROLE_VERSION = 9
+const ROLE_VERSION = 10
 // HR is off unless the owner ticks it for a role (they test it with some people first), so 'hr.clock' is not given to older roles.
 // Quick view of builds and bundles only shows what the role already sees, so roles saved before it get it too.
-// Everyone already in gets the bell (notifications).
-const ADDED_IN: [number, Perm][] = [[2, 'prices.web'], [4, 'prices.quick'], [9, 'notify']]
+// Everyone already in gets the bell (notifications), and the Hub (their own tasks).
+const ADDED_IN: [number, Perm][] = [[2, 'prices.web'], [4, 'prices.quick'], [9, 'notify'], [10, 'hub']]
 // Sending bundles (and later PC builds) to Designer goes to roles saved before it that approve designs or send products to Designer.
 const ADDED_IF: [number, Perm, Perm[]][] = [[5, 'prices.bundles.send', ['designs.approve', 'prices.designer']], [6, 'prices.builds.send', ['designs.approve', 'prices.designer']],
   // Choosing the photos of PC build parts goes to roles saved before it that could already change a poster's photos.
@@ -192,7 +197,9 @@ const ADDED_IF: [number, Perm, Perm[]][] = [[5, 'prices.bundles.send', ['designs
   // Seeing posters being built in Designer goes to roles saved before it that make, send or approve posters.
   [8, 'designs.building', ['offers.create', 'offers.approve', 'designs.approve', 'fix', 'offers.manage', 'prices.designer', 'prices.bundles.send', 'prices.builds.send']],
   // Choosing who gets a sent-back design goes to roles saved before it that could send back. The database rules hold the same.
-  [9, 'designs.sendto', ['offers.approve']]]
+  [9, 'designs.sendto', ['offers.approve']],
+  // Sending tasks from the Hub goes to roles saved before it that manage people or could already send designs to a member.
+  [10, 'hub.task', ['people', 'designs.sendto']]]
 const asRole = (id: string, data: { name?: string; perms?: string[]; pages?: string[]; v?: number } | undefined): RoleDef | null => {
   if (!data) return null
   const v = typeof data.v === 'number' ? data.v : 1

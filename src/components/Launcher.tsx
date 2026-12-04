@@ -8,6 +8,7 @@ export type LauncherItem = { id: string; label: string; icon: string }
 /** Each app's own colour on the home screen and in its top bar. */
 const COLORS: Record<string, string> = {
   dashboard: '#283890',
+  hub: '#1b2a6b',
   prices: '#f05828',
   builder: '#2f6bd8',
   maintenance: '#0f9488',
@@ -36,7 +37,7 @@ export const APP_GROUPS: { title: string; ids: string[] }[] = [
   { title: 'Shop', ids: ['prices', 'builder'] },
   { title: 'Online sales', ids: ['orders', 'leads'] },
   { title: 'Posters', ids: ['calendar', 'brainstorm', 'posted'] },
-  { title: 'Team', ids: ['offers', 'maintenance', 'hr', 'activity', 'health'] },
+  { title: 'Team', ids: ['hub', 'offers', 'maintenance', 'hr', 'activity', 'health'] },
 ]
 
 /** An app's icon: a coloured rounded square with the app's line icon in white. */

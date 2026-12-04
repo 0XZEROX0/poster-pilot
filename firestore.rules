@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -31,7 +31,7 @@ service cloud.firestore {
       return role == 'owner' ? allPerms()
         : exists(rolePath(role)) ? get(rolePath(role)).data.perms
         : role == 'admin' ? allPerms()
-        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.comment', 'comment.templates', 'comment.photos', 'designs.sendto', 'notify']
+        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.comment', 'comment.templates', 'comment.photos', 'designs.sendto', 'notify', 'hub', 'hub.task']
         : [];
     }
     // Pages a role is shown. A role only reads the posts that belong to its pages: every post carries
@@ -314,7 +314,7 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
         && request.resource.data.perms is list
-        && request.resource.data.perms.size() <= 60
+        && request.resource.data.perms.size() <= 80
         && request.resource.data.perms.hasOnly(allPerms());
       allow delete: if isOwner() && !(id in ['admin', 'member']);
     }
@@ -668,15 +668,17 @@ service cloud.firestore {
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closed', 'nextOn', 'steps', 'updatedAt']));
       allow delete: if isOwner() || can('leads.delete');
     }
-    // Notifications (tasks/{auto id}): something one member sends another to look at, shown under their bell.
-    // 'designs' = a post sent with Send to ('Send designs to a member'); a later 'prices' only adds its own line.
+    // Notifications and tasks (tasks/{auto id}): something one member sends another, shown under their bell and in
+    // their Hub tasks. 'designs' = a post sent with Send to ('Send designs to a member'); 'hub' = a task typed in the
+    // Hub ('Send tasks to a member'), with nothing to open. `due` is an optional day.
     // It is always in the sender's own name and goes to someone else who is inside. Only the person it was sent to
-    // reads it (with 'Notifications') and ticks it read or done; the sender may read what they sent.
+    // reads it (with 'Notifications' or 'Open the Hub') and ticks it read, working on it or done; the sender may read what they sent.
     function taskOk(d) {
-      return d.keys().hasOnly(['app', 'ref', 'title', 'note', 'to', 'toName', 'from', 'fromName', 'at', 'read', 'done'])
-        && d.app in ['designs']
-        && d.ref is string && d.ref.size() > 0 && d.ref.size() <= 200
-        && d.title is string && d.title.size() <= 300
+      return d.keys().hasOnly(['app', 'ref', 'title', 'note', 'due', 'to', 'toName', 'from', 'fromName', 'at', 'read', 'done'])
+        && d.app in ['designs', 'hub']
+        && d.ref is string && d.ref.size() <= 200 && (d.app == 'hub' || d.ref.size() > 0)
+        && d.get('due', '') is string && (d.get('due', '') == '' || d.get('due', '').matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'))
+        && d.title is string && d.title.size() <= 300 && (d.app != 'hub' || d.title.size() > 0)
         && d.note is string && d.note.size() <= 1000
         && d.to is string && d.toName is string && d.toName.size() <= 200
         && d.fromName is string && d.fromName.size() <= 200
@@ -684,16 +686,18 @@ service cloud.firestore {
         && d.at == request.time && d.read == false && d.done == false;
     }
     match /tasks/{id} {
-      allow read: if isMember() && ((resource.data.to == request.auth.uid && canNew('notify', 9, allPerms())) || resource.data.from == request.auth.uid);
+      allow read: if isMember() && ((resource.data.to == request.auth.uid && (canNew('notify', 9, allPerms()) || canNew('hub', 10, allPerms()))) || resource.data.from == request.auth.uid);
       allow create: if isMember() && taskOk(request.resource.data)
         && exists(memberPath(request.resource.data.to))
-        && (request.resource.data.app == 'designs' && canNew('designs.sendto', 9, ['offers.approve'])
-          && exists(/databases/$(database)/documents/posts/$(request.resource.data.ref)));
+        && ((request.resource.data.app == 'designs' && canNew('designs.sendto', 9, ['offers.approve'])
+            && exists(/databases/$(database)/documents/posts/$(request.resource.data.ref)))
+          || (request.resource.data.app == 'hub' && canNew('hub.task', 10, ['people', 'designs.sendto'])));
       allow update: if isMember() && resource.data.to == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'done', 'readAt', 'doneAt'])
-        && request.resource.data.read is bool && request.resource.data.done is bool
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'done', 'doing', 'readAt', 'doneAt', 'doingAt'])
+        && request.resource.data.read is bool && request.resource.data.done is bool && request.resource.data.get('doing', false) is bool
         && (!('readAt' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.readAt == request.time)
-        && (!('doneAt' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.doneAt == request.time);
+        && (!('doneAt' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.doneAt == request.time)
+        && (!('doingAt' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.doingAt == request.time);
       allow delete: if isOwner();
     }
     // Website orders (orders/W<website order id>), one document each with its whole event log inside.

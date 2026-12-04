@@ -58,8 +58,18 @@ export function myNameFor(user: Pick<User, 'uid' | 'displayName' | 'email'> | nu
 }
 
 let loaded = false
+const DEMO_TEAM: [string, string][] = [['demo-boss', 'Ahmed Samir'], ['demo-2', 'Mona Adel'], ['demo-3', 'Youssef Hany'], ['demo-4', 'Sara Nabil'], ['demo-5', 'Omar Khaled'], ['demo-6', 'Karim Fathy'], ['demo-7', 'Nour Hassan']]
 /** Reads everyone's picture once. A failure (old rules) just leaves initials. */
 export async function loadProfiles() {
+  if (!firestore && !loaded) {
+    // Demo mode: a small sample team, so the Hub and Send to have people to show.
+    loaded = true
+    const next = new Map(profiles)
+    for (const [uid, name] of DEMO_TEAM) if (!next.has(uid)) next.set(uid, { name, photo: '', custom: false, nameCustom: false })
+    profiles = next
+    listeners.forEach((l) => l())
+    return
+  }
   if (loaded || !firestore) return
   loaded = true
   try {
