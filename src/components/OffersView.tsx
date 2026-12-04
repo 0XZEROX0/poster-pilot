@@ -116,8 +116,9 @@ function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: str
   const again = () => backend.updatePost(p.id, { offer: '' }).then(() => showToast(t('Sent for approval again')))
   return (
     <article className={`card offer${rejected ? ' card-problem' : ''}`}>
-      {/* The design, made automatically when the offer was added. A sent-back offer only shows one it already has. */}
-      {!approved && (!rejected || p.posterUrl) && <div className="card-poster"><Poster post={p} zoom /></div>}
+      {/* The design, made automatically when the offer was added. A sent-back offer only shows one it already has, and an
+          approved one (management's "Approved, not posted yet") shows its finished design. */}
+      {(approved ? Boolean(p.posterUrl) : (!rejected || Boolean(p.posterUrl))) && <div className="card-poster"><Poster post={p} zoom /></div>}
       <div className="card-body">
         <h3 dir="auto">{titleOf(p)}</h3>
         {p.items.length > 1 && <ul className="offer-items">{p.items.map((it, i) => <li key={i} dir="auto">{it.name}</li>)}</ul>}
