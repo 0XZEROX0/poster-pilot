@@ -63,6 +63,12 @@ describe('Automatic penalties workflow', () => {
     expect(monaW.updateMask.fieldPaths).toEqual(['uid', 'month'])
     expect(plan.writes.find((x: any) => x.update?.name.endsWith('hr/autopen')).update.fields.last).toEqual({ stringValue: y })
     expect(plan.writes.some((x: any) => x.update?.fields?.act?.stringValue === 'hr.auto_penalties')).toBe(true)
+    // Each person hears about theirs under the bell: what was taken off, or that it is only a warning.
+    const news = plan.writes.filter((x: any) => x.update?.name.includes('/tasks/'))
+    expect(news.map((x: any) => [x.update.fields.to.stringValue, x.update.fields.title.stringValue, x.update.fields.ref.stringValue])).toEqual([['ali', 'Penalty', `ali_${y.slice(0, 7)}`], ['mona', 'Warning', `mona_${y.slice(0, 7)}`]])
+    expect(news[0].update.fields.pen.mapValue.fields).toMatchObject({ amount: { integerValue: '3' }, unit: { stringValue: 'days' }, warn: { booleanValue: false }, auto: { booleanValue: true }, date: { stringValue: y } })
+    expect(news[1].update.fields).toMatchObject({ from: { stringValue: 'system' }, read: { booleanValue: false }, done: { booleanValue: false }, note: { stringValue: 'Late · 20 min' } })
+    expect(news[0].currentDocument).toEqual({ exists: false })
     // A day-off request still waiting covers Ali's day: his absence is left for HR.
     const waitingPlan = await runNode('plan.js', [], { Settings: [settings], 'Which days': [which], 'Read waiting days off': [[{ document: { fields: (enc({ uid: 'ali', from: y, to: y }) as any).mapValue.fields } }]] })
     expect(waitingPlan.lines).toEqual([`Mona ${y}: Absent without notice (3 days)`])

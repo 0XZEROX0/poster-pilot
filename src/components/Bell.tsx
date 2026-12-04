@@ -2,19 +2,29 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { allowed, myId } from '../data/store'
 import { mayChat, seesHub } from '../data/hub'
-import { tasks, unreadCount, useMyTasks, type Task } from '../data/tasks'
+import { tasks, unreadCount, useMyTasks, type Task, type TaskPen } from '../data/tasks'
 import { isUnread, otherOf, useMyChats } from '../data/chats'
 import { nameOf } from '../data/profiles'
-import { t } from '../i18n'
+import { fraction } from '../data/logic'
+import { locale, t, tn } from '../i18n'
 import { Avatar, Icon, agoLabel, showToast } from './ui'
 
 /** Older than a day: the date instead of "x h ago". */
 const when = (ms: number) => (Date.now() - ms < 86400_000 ? agoLabel(ms) : new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))
 
-const APP_LABEL: Record<Task['app'], string> = { designs: 'Design', hub: 'Task', prices: 'Product' }
+const APP_LABEL: Record<Task['app'], string> = { designs: 'Design', hub: 'Task', prices: 'Product', hr: 'Penalty' }
+
+/** What a penalty takes off, in words: "1 day", "200 EGP", or that it is only a warning. */
+export function penAmount(p: TaskPen): string {
+  if (p.warn) return t('Warning only, nothing taken off')
+  const many = p.amount > 1
+  const a = p.unit === 'EGP' ? `${p.amount.toLocaleString(locale())} ${t('EGP')}` : `${fraction(p.amount)} ${t(p.unit === 'days' ? (many ? 'days' : 'day') : many ? 'hours' : 'hour')}`
+  return tn('%a taken off', { a })
+}
+const dayText = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) : '')
 
 /** Whether this person gets the bell. */
-export const seesBell = () => allowed('notify') || seesHub() || mayChat()
+export const seesBell = () => allowed('notify') || seesHub() || mayChat() || allowed('hr.mypen')
 
 /**
  * The bell next to Static OS: how many notifications are unread, and a drop-down list of what was sent to this
@@ -23,7 +33,9 @@ export const seesBell = () => allowed('notify') || seesHub() || mayChat()
 export function Bell({ onOpen, onAll, onChat }: { onOpen: (x: Task) => void; onAll?: () => void; onChat?: (uid: string) => void }) {
   // In the demo nobody is signed in: the samples are sent to 'demo-you'.
   const me = myId() || 'demo-you'
-  const { list } = useMyTasks(seesBell() ? me : undefined)
+  const { list: all } = useMyTasks(seesBell() ? me : undefined)
+  // Penalties and warnings show only with 'Penalty and warning notifications'.
+  const list = allowed('hr.mypen') ? all : all.filter((x) => x.app !== 'hr')
   const [open, setOpen] = useState(false)
   const [done, setDone] = useState<Task[] | null>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -54,12 +66,12 @@ export function Bell({ onOpen, onAll, onChat }: { onOpen: (x: Task) => void; onA
   }, [open])
 
   if (!seesBell()) return null
-  const showDone = () => tasks.loadDone(me).then(setDone).catch(() => showToast(t('Could not load. Try again.')))
+  const showDone = () => tasks.loadDone(me).then((l) => setDone(allowed('hr.mypen') ? l : l.filter((x) => x.app !== 'hr'))).catch(() => showToast(t('Could not load. Try again.')))
   const go = (x: Task) => { void tasks.markRead(x).catch(() => {}); setOpen(false); onOpen(x) }
   const finish = (x: Task, d: boolean) => tasks.setDone(x, d).then(() => { if (done) void showDone() }).catch(() => showToast(t('Could not save. Try again.')))
   const allRead = () => Promise.all(list.filter((x) => !x.read).map((x) => tasks.markRead(x))).catch(() => {})
 
-  const row = (x: Task) => (
+  const row = (x: Task) => x.app === 'hr' && x.pen ? penRow(x, x.pen) : (
     <li key={x.id} className={`bell-item${x.read || x.done ? '' : ' bell-unread'}`}>
       <button className="bell-open" onClick={() => go(x)}>
         <Avatar uid={x.from} name={x.fromName} size={32} />
@@ -68,6 +80,24 @@ export function Bell({ onOpen, onAll, onChat }: { onOpen: (x: Task) => void; onA
           <span className="bell-title" dir="auto">{x.title}</span>
           {x.note && <span className="bell-note" dir="auto">{x.note}</span>}
           <small className="muted">{when(x.at)}{x.done && x.doneAt ? ` · ${t('Done')} ${when(x.doneAt)}` : ''}</small>
+        </span>
+      </button>
+      <button className={`btn bell-done${x.done ? ' btn-ghost' : ''}`} onClick={() => finish(x, !x.done)} title={t(x.done ? 'Put it back on the list' : 'Mark as done')}>
+        {x.done ? t('Not done') : <><Icon name="check" size={16} />{t('Done')}</>}
+      </button>
+    </li>
+  )
+
+  // A penalty or warning: what was given, the reason, the day, and who gave it (or that it was automatic).
+  const penRow = (x: Task, p: TaskPen) => (
+    <li key={x.id} className={`bell-item bell-pen${p.warn ? ' warn' : ''}${x.read || x.done ? '' : ' bell-unread'}`}>
+      <button className="bell-open" onClick={() => go(x)}>
+        {p.auto ? <span className="bell-sys" aria-hidden="true"><Icon name="clock" size={17} /></span> : <Avatar uid={x.from} name={x.fromName} size={32} />}
+        <span className="bell-text">
+          <span className="bell-line"><b>{t(p.warn ? 'Warning' : 'Penalty')}</b> <span className="muted">{p.auto ? t('given automatically') : `${t('from')} ${x.fromName || t('Someone')}`}</span></span>
+          <span className="bell-title">{penAmount(p)}</span>
+          {x.note && <span className="bell-note" dir="auto">{x.note}</span>}
+          <small className="muted">{[p.date ? `${t('For')} ${dayText(p.date)}` : '', when(x.at), x.done && x.doneAt ? `${t('Done')} ${when(x.doneAt)}` : ''].filter(Boolean).join(' · ')}</small>
         </span>
       </button>
       <button className={`btn bell-done${x.done ? ' btn-ghost' : ''}`} onClick={() => finish(x, !x.done)} title={t(x.done ? 'Put it back on the list' : 'Mark as done')}>

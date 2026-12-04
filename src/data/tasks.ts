@@ -10,14 +10,16 @@ import { myNameFor } from './profiles'
 //
 // `app` says where it came from and `ref` is the thing to open there: 'designs' and a post id, 'hub' (a task
 // typed by hand in the Hub, nothing to open, `ref` empty), or 'prices' (products ticked in Prices: `ref` is the first
-// one as "category/product", `items` all of them, `ask` what to do with them). `due` is an optional day (YYYY-MM-DD).
+// one as "category/product", `items` all of them, `ask` what to do with them), or 'hr' (a penalty or a warning given to
+// the person, by hand or by the automatic penalties: `ref` is their attendance month "uid_YYYY-MM", `pen` what was given,
+// `note` the reason; it is only news, not a task). `due` is an optional day (YYYY-MM-DD).
 // Only the person it was sent to reads it and ticks it read, working on it or done; nobody else changes it.
 // The sender may read what they sent, to follow it in the Hub's Sent tasks.
 //
 // Reads: the bell listens only to the person's own open notifications (to == me, done == false), and stops
 // listening while the app is in the background, like the rest of the app. Done and sent ones are read once, on request.
 
-export const TASK_APPS = ['designs', 'hub', 'prices'] as const
+export const TASK_APPS = ['designs', 'hub', 'prices', 'hr'] as const
 
 /** What a member is asked to do with products sent from Prices. */
 export const ASKS = ['design', 'ad', 'post', 'website', 'price', 'other'] as const
@@ -28,6 +30,11 @@ export const MAX_ITEMS = 30
 /** One product in a task from Prices: category id, product id, name as it was sent. */
 export type TaskItem = { c: string; p: string; n: string }
 export type TaskApp = (typeof TASK_APPS)[number]
+/** A penalty or warning as the person is told about it: what was given, for which day, by hand or automatic. */
+export type TaskPen = { amount: number; unit: 'EGP' | 'hours' | 'days'; warn: boolean; date: string; auto: boolean }
+const PEN_UNITS = ['EGP', 'hours', 'days'] as const
+/** Notifications that are only news (a penalty or warning), not tasks to do: the Hub's task lists leave them out. */
+export const isNews = (x: Task) => x.app === 'hr'
 
 export type Task = {
   id: string
@@ -42,6 +49,8 @@ export type Task = {
   /** 'prices': what to do with the products, and the products. */
   ask: Ask | ''
   items: TaskItem[]
+  /** 'hr': the penalty or warning. */
+  pen: TaskPen | null
   to: string
   toName: string
   from: string
@@ -56,7 +65,7 @@ export type Task = {
   doingAt: number
 }
 
-export type NewTask = Pick<Task, 'app' | 'ref' | 'title' | 'note' | 'to' | 'toName'> & { due?: string; ask?: Ask; items?: TaskItem[] }
+export type NewTask = Pick<Task, 'app' | 'ref' | 'title' | 'note' | 'to' | 'toName'> & { due?: string; ask?: Ask; items?: TaskItem[]; pen?: TaskPen }
 
 /** Where a task stands, as the Hub shows it. */
 export type TaskStatus = 'new' | 'seen' | 'doing' | 'done'
@@ -74,11 +83,18 @@ const millis = (v: unknown) => (typeof v === 'number' ? v : (v as { toMillis?: (
 const str = (v: unknown, n = 2000) => (typeof v === 'string' ? v.slice(0, n) : '')
 const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '')
 
+const toPen = (p: Record<string, unknown>): TaskPen => ({
+  amount: typeof p.amount === 'number' && Number.isFinite(p.amount) ? p.amount : 0,
+  unit: (PEN_UNITS as readonly string[]).includes(str(p.unit)) ? (p.unit as TaskPen['unit']) : 'EGP',
+  warn: p.warn === true, date: day(p.date), auto: p.auto === true,
+})
+
 export function toTask(id: string, d: DocumentData): Task {
   return {
     id, app: (TASK_APPS as readonly string[]).includes(str(d.app)) ? (d.app as TaskApp) : 'designs', ref: str(d.ref, 200), title: str(d.title, 300), note: str(d.note), due: day(d.due),
     ask: (ASKS as readonly string[]).includes(str(d.ask)) ? (d.ask as Ask) : '',
     items: Array.isArray(d.items) ? d.items.filter((x: unknown) => x && typeof x === 'object').map((x: Record<string, unknown>) => ({ c: str(x.c, 40), p: str(x.p, 40), n: str(x.n, 300) })).slice(0, MAX_ITEMS) : [],
+    pen: d.pen && typeof d.pen === 'object' ? toPen(d.pen) : null,
     to: str(d.to, 128), toName: str(d.toName, 200), from: str(d.from, 128), fromName: str(d.fromName, 200), at: millis(d.at),
     read: d.read === true, done: d.done === true, doing: d.doing === true,
     readAt: d.readAt ? millis(d.readAt) : 0, doneAt: d.doneAt ? millis(d.doneAt) : 0, doingAt: d.doingAt ? millis(d.doingAt) : 0,
@@ -94,7 +110,18 @@ export const cleanTask = (x: NewTask): NewTask & { due: string } => ({
   app: x.app, ref: x.ref.slice(0, 200), title: x.title.trim().slice(0, 300), note: x.note.trim().slice(0, 1000), due: day(x.due), to: x.to.slice(0, 128), toName: x.toName.trim().slice(0, 200),
   // Only a task from Prices carries what to do and its products.
   ...(x.app === 'prices' ? { ask: x.ask ?? 'other', items: (x.items ?? []).slice(0, MAX_ITEMS).map((i) => ({ c: i.c.slice(0, 40), p: i.p.slice(0, 40), n: i.n.slice(0, 300) })) } : {}),
+  // Only a penalty or warning carries what was given.
+  ...(x.app === 'hr' && x.pen ? { pen: { ...toPen(x.pen) } } : {}),
 })
+
+/**
+ * What the person is told when they are given a penalty or warning (see hr.addPenalty and the automatic penalties in
+ * n8n). Nothing for someone giving themselves one. `month` is the attendance month it was added to.
+ */
+export function penNews(p: { amount: number; unit: TaskPen['unit']; warn?: boolean; date: string; reason: string; auto?: boolean }, uid: string, month: string, toName: string): NewTask {
+  const pen = toPen({ amount: p.amount, unit: p.unit, warn: Boolean(p.warn), date: p.date, auto: Boolean(p.auto) })
+  return { app: 'hr', ref: `${uid}_${month}`, title: pen.warn ? 'Warning' : 'Penalty', note: p.reason, to: uid, toName, due: '', pen }
+}
 
 /** The title of a task from Prices: the product, or the first one and how many more. */
 export const itemsTitle = (items: TaskItem[]) => (items.length <= 1 ? items[0]?.n ?? '' : `${items[0].n} +${items.length - 1}`)
@@ -159,7 +186,7 @@ const demoListeners = new Set<() => void>()
 function demoList(): Task[] {
   if (demo) return demo
   const now = Date.now()
-  const base = { app: 'designs' as TaskApp, to: 'demo-you', toName: 'You', from: 'demo-boss', fromName: 'Ahmed', due: '', ask: '' as const, items: [], doing: false, readAt: 0, doneAt: 0, doingAt: 0 }
+  const base = { app: 'designs' as TaskApp, to: 'demo-you', toName: 'You', from: 'demo-boss', fromName: 'Ahmed', due: '', ask: '' as const, items: [], pen: null, doing: false, readAt: 0, doneAt: 0, doingAt: 0 }
   const inDays = (n: number) => new Date(now + n * 86400_000).toISOString().slice(0, 10)
   demo = [
     { ...base, id: 'T1', ref: '', title: 'Gigabyte RTX 4060 Eagle OC', note: 'The price on the poster is the old one, please check it.', at: now - 25 * 60_000, read: false, done: false },
@@ -167,6 +194,8 @@ function demoList(): Task[] {
     { ...base, id: 'T3', ref: '', title: 'Samsung Odyssey G5 27"', note: 'Wrong warranty.', at: now - 3 * 86400_000, read: true, done: true, readAt: now - 3 * 86400_000, doneAt: now - 2 * 86400_000 },
     { ...base, id: 'T4', app: 'hub', ref: '', title: 'Film a short unboxing of the new cases', note: 'Two angles, in daylight.', due: inDays(1), at: now - 3 * 3600_000, read: true, done: false, doing: true, readAt: now - 2 * 3600_000, doingAt: now - 3600_000 },
     { ...base, id: 'T6', app: 'prices', ref: 'vga/d15', title: 'ASUS Dual RTX 5060 OC Edition 8GB +1', note: 'New arrivals, make one post with both.', ask: 'design', items: [{ c: 'vga', p: 'd15', n: 'ASUS Dual RTX 5060 OC Edition 8GB' }, { c: 'vga', p: 'd16', n: 'Gigabyte GeForce RTX 5070 GAMING OC 12G' }], at: now - 50 * 60_000, read: false, done: false },
+    { ...base, id: 'T7', app: 'hr', ref: 'demo-you_' + inDays(-1).slice(0, 7), title: 'Penalty', note: 'Came 50 minutes late without telling anyone.', pen: { amount: 0.5, unit: 'days', warn: false, date: inDays(-1), auto: false }, at: now - 2 * 3600_000, read: false, done: false },
+    { ...base, id: 'T8', app: 'hr', ref: 'demo-you_' + inDays(-2).slice(0, 7), title: 'Warning', note: 'Late more than 15 minutes (1st time)', from: 'system', fromName: 'Automatic penalties', pen: { amount: 0, unit: 'days', warn: true, date: inDays(-2), auto: true }, at: now - 34 * 3600_000, read: true, done: false, readAt: now - 30 * 3600_000 },
     { ...base, id: 'T5', app: 'hub', ref: '', title: 'Count the RAM in the back room', note: '', due: inDays(-1), from: 'demo-you', fromName: 'You', to: 'demo-boss', toName: 'Ahmed', at: now - 30 * 3600_000, read: true, done: false, readAt: now - 29 * 3600_000 },
   ]
   return demo
@@ -187,7 +216,7 @@ function localTasks(): TaskBackend {
     async loadDone(uid) { return newestFirst(demoList().filter((x) => x.to === uid && x.done)).slice(0, DONE_LIMIT) },
     async loadSent(uid) { return newestFirst(demoList().filter((x) => x.from === uid)) },
     async send(x) {
-      demo = [...demoList(), { ask: '', items: [], ...cleanTask(x), id: `T${Date.now()}`, from: 'demo-you', fromName: 'You', at: Date.now(), read: false, done: false, doing: false, readAt: 0, doneAt: 0, doingAt: 0 }]
+      demo = [...demoList(), { ask: '', items: [], pen: null, ...cleanTask(x), id: `T${Date.now()}`, from: 'demo-you', fromName: 'You', at: Date.now(), read: false, done: false, doing: false, readAt: 0, doneAt: 0, doingAt: 0 }]
       demoListeners.forEach((l) => l())
     },
     async markRead(t) { if (!t.read) demoChange(t.id, { read: true, readAt: Date.now() }) },

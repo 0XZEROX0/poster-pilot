@@ -1,7 +1,8 @@
 // "Plan penalties": judges each day (the app's own code), then builds the writes:
 //  - each attendance month gets its new penalties appended (appendMissingElements: penalties HR changed meanwhile stay),
 //  - hr/autopen remembers the last day judged, so a day is never judged twice,
-//  - one line in the Activity page.
+//  - one line in the Activity page,
+//  - each person with an account hears about their penalty or warning under the bell (tasks, app 'hr').
 const cfg = $('Settings').first().json;
 const w = $('Which days').first().json;
 const base = `projects/${cfg.projectId}/databases/(default)/documents`;
@@ -64,6 +65,17 @@ if (plan.dates.length) {
   if (plan.adds.length) {
     const rid = () => Array.from({ length: 20 }, () => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[Math.floor(Math.random() * 62)]).join('');
     const days = plan.dates.length === 1 ? plan.dates[0] : `${plan.dates[0]} to ${plan.dates[plan.dates.length - 1]}`;
+    // The bell: one notification per penalty or warning, to its person (not to people without an account).
+    for (const a of plan.adds) {
+      if (shifts[a.uid] && shifts[a.uid].noAccount) continue;
+      const p = a.pen;
+      writes.push({ update: { name: `${base}/tasks/${rid()}`, fields: {
+        app: enc('hr'), ref: enc(`${a.uid}_${a.month}`), title: enc(p.warn ? 'Warning' : 'Penalty'), note: enc(String(p.reason || '').slice(0, 1000)), due: enc(''),
+        pen: enc({ amount: p.amount, unit: p.unit, warn: Boolean(p.warn), date: p.date, auto: true }),
+        to: enc(a.uid), toName: enc(nameOf(a.uid).slice(0, 200)), from: enc('system'), fromName: enc('Automatic penalties'),
+        at: { timestampValue: new Date(now).toISOString() }, read: enc(false), done: enc(false),
+      } }, currentDocument: { exists: false } });
+    }
     writes.push({ update: { name: `${base}/activity/${rid()}`, fields: {
       app: enc('hr'), act: enc('hr.auto_penalties'), what: enc(`${plan.adds.length} for ${days}`.slice(0, 300)), note: enc(lines.join('; ').slice(0, 1000)),
       by: enc('system'), byName: enc('Automatic penalties'), at: { timestampValue: new Date(now).toISOString() },

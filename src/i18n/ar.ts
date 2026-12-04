@@ -2459,4 +2459,11 @@ export const ar: Record<string, string> = {
   "You can only receive tasks in the Hub.": "يمكنك استقبال المهام فقط في المركز.",
   "Manage who is in the Hub": "إدارة أعضاء المركز",
   "In the Hub, open Hub members to add or take out people and choose who can send tasks and messages and who only receives. The owner always can.": "في المركز، افتح أعضاء المركز لإضافة أشخاص أو إخراجهم واختيار من يرسل المهام والرسائل ومن يستقبل فقط. المالك يمكنه ذلك دائمًا.",
+  'Penalty and warning notifications': 'إشعارات الجزاءات والإنذارات',
+  'Get a notification under the bell when they are given a penalty or a warning, by hand or automatic: what is taken off (or that it is only a warning), the reason and the day. Opening it shows My attendance.': 'وصول إشعار تحت الجرس عند إعطائهم جزاء أو إنذار، يدويًا أو تلقائيًا: ما سيُخصم (أو أنه إنذار فقط)، والسبب واليوم. فتحه يعرض حضوري.',
+  'Warning only, nothing taken off': 'إنذار فقط، بدون خصم',
+  '%a taken off': 'خصم %a',
+  'given automatically': 'تلقائي',
+  'from': 'من',
+  'For': 'عن يوم',
 }

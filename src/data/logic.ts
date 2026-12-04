@@ -621,3 +621,11 @@ export function brandsOf(post: Pick<Post, 'items'>, idx: BrandIndex): string[] {
   }
   return [...out]
 }
+
+/** "½", "1¼", "3": quarters of a day or hour as people write them. */
+export const fraction = (n: number) => {
+  const whole = Math.floor(n)
+  const part = n - whole
+  const f = part === 0.25 ? '¼' : part === 0.5 ? '½' : part === 0.75 ? '¾' : ''
+  return f ? `${whole || ''}${f}` : String(n)
+}
