@@ -211,6 +211,21 @@ export const ownOffer = (p: { createdBy?: string }) => p.createdBy === myId() &&
 /** Whether the person's role shows this page. The owner, the demo and the old access list see every page. */
 export const seesPage = (page: string) => state.mode === 'demo' || state.access === 'legacy' || state.role === 'owner' || state.pages.includes(page as Page)
 
+/**
+ * What the Designer tab shows this person, in one place so the menu, the tab, its count and Home agree. Designer is the
+ * Offers and Designs pages in one (a role has both, or one if saved that way); each part also needs its permission.
+ */
+export const designer = () => {
+  const page = seesPage('offers') || seesPage('review')
+  return {
+    offers: seesPage('offers') && (allowed('offers.view') || allowed('offers.approve') || allowed('offers.create') || allowed('offers.manage')),
+    designs: seesPage('review') && allowed('designs.approve'),
+    building: page && allowed('designs.building'),
+  }
+}
+/** Whether the Designer tab is in this person's menu at all. */
+export const seesDesigner = () => Object.values(designer()).some(Boolean)
+
 /** Whether the person's role works with posts at all (a role with only Prices and Builder does not). */
 export const postWork = () => POST_PAGES.some((p) => seesPage(p))
 /** Whether the person may see and change the caption templates (its own permission; the owner always may). */

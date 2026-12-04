@@ -3,7 +3,7 @@ import { nameOf, useProfiles } from '../data/profiles'
 import { CardSize } from './CardSize'
 import { useMemo, useState } from 'react'
 import { brandIndex, brandsOf, categoryOf, formatPrice, hasOffer, isBusy, isRedo, marketOf, matchesOffer, offerOf, priceIssues, priceOf, priceQuery, stageOf, titleOf, toNumber } from '../data/logic'
-import { allowed, backend, isOwner, myId, myName, ownOffer, seesPage } from '../data/store'
+import { allowed, backend, designer, isOwner, myId, myName, ownOffer } from '../data/store'
 import { approvedText, ReviewCard, saveMode, savedMode, SkippedCard, SwipeDeck } from './Designs'
 import type { Data, MarketHit, Post } from '../data/types'
 import { t } from '../i18n'
@@ -203,15 +203,16 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
   const [mode, setModeState] = useState(savedMode)
   const setMode = (m: 'cards' | 'swipe') => { setModeState(m); saveMode(m) }
   // What a role sees here is what it saw on the two pages before: Offers, and Review (designs).
-  const seesOffers = seesPage('offers') && (allowed('offers.view') || allowed('offers.approve') || allowed('offers.create') || allowed('offers.manage'))
-  const seesDesigns = seesPage('review') && allowed('designs.approve')
+  const sees = designer()
+  const seesOffers = sees.offers
+  const seesDesigns = sees.designs
   const pending = seesOffers ? data.posts.filter((p) => stageOf(p) === 'offer') : []
   const designsAll = seesDesigns ? data.posts.filter((p) => stageOf(p) === 'review') : []
   // Skipped posters that do have a poster: the ones worth a second look.
   const skippedAll = seesDesigns ? data.posts.filter((p) => stageOf(p) === 'skipped' && (p.posterUrl || p.kind)) : []
   // Posters still being made (an offer sent to Designer and approved at once, or a design being made again): shown with
   // their 'being built' tile so they do not vanish from Designer until the poster is ready (perm 'designs.building').
-  const buildingAll = allowed('designs.building') ? data.posts.filter((p) => !p.kind && stageOf(p) === 'building') : []
+  const buildingAll = sees.building ? data.posts.filter((p) => !p.kind && stageOf(p) === 'building') : []
   const all = [...pending, ...designsAll, ...buildingAll, ...skippedAll]
   // Search by item name (also category, brand and style), like the other pages, or by price (500 EGP either way).
   const [order, setOrderState] = useState<Order>(savedOrder)

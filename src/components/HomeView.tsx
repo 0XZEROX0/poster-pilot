@@ -1,5 +1,5 @@
 import { addDays, cairoNow, stageOf, titleOf, whenOf } from '../data/logic'
-import { seesPage } from '../data/store'
+import { designer, seesPage } from '../data/store'
 import type { Data, Post } from '../data/types'
 import { t } from '../i18n'
 import { problemText } from './FixView'
@@ -36,7 +36,7 @@ export function HomeView({ data, go, onOpen, desktop = false }: Props) {
     { tab: 'calendar', label: t('Scheduled'), count: scheduled.length, tone: 'info', icon: 'calendar' },
     { tab: 'posted', label: t('Posted today'), count: postedToday, tone: 'good', icon: 'posted' },
   ]
-  const tiles = allTiles.filter((x) => seesPage(x.tab === 'offers' ? 'review' : x.tab))
+  const tiles = allTiles.filter((x) => (x.tab === 'offers' ? designer().designs : seesPage(x.tab)))
   const tileRow = (
     <div className="tiles">
       {tiles.map((x) => (
@@ -103,7 +103,7 @@ export function HomeView({ data, go, onOpen, desktop = false }: Props) {
         </div>
       </section>}
       <div className="dash">
-        {seesPage('review') && <section>
+        {designer().designs && <section>
           <h2>
             {t('To review')}
             {review.length > 3 && <button className="link" onClick={() => go('offers')}>{t('All')} ({review.length})</button>}
