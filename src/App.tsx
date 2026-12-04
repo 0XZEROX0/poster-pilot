@@ -75,16 +75,16 @@ const NEEDS: Partial<Record<Tab, Perm>> = { fix: 'fix', calendar: 'schedule', ac
 const ALL_TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
   { id: 'dashboard', label: 'Dashboard', icon: 'home' },
+  { id: 'fix', label: 'Fix', icon: 'fix' },
+  { id: 'database', label: 'Database', icon: 'database' },
   { id: 'prices', label: 'Prices', icon: 'prices' },
   { id: 'builder', label: 'Builder', icon: 'builder' },
-  { id: 'maintenance', label: 'Maintenance', icon: 'wrench' },
   { id: 'orders', label: 'Orders', icon: 'cart' },
-  { id: 'offers', label: OFFERS_APP, icon: 'designer' },
-  { id: 'fix', label: 'Fix', icon: 'fix' },
   { id: 'calendar', label: 'Planner', icon: 'calendar' },
   { id: 'brainstorm', label: 'Brainstorm', icon: 'idea' },
   { id: 'posted', label: 'Posted', icon: 'posted' },
-  { id: 'database', label: 'Database', icon: 'database' },
+  { id: 'offers', label: OFFERS_APP, icon: 'designer' },
+  { id: 'maintenance', label: 'Maintenance', icon: 'wrench' },
   { id: 'hr', label: 'HR', icon: 'badge' },
   { id: 'activity', label: 'Activity', icon: 'clock' },
   { id: 'health', label: 'System health', icon: 'pulse' },
@@ -96,8 +96,11 @@ type Overlay = { kind: 'post'; id: string } | { kind: 'new' } | { kind: 'setting
 // Review is part of the offers app now: an old #/review link opens it.
 const tabFromHash = (): Tab => (location.hash.startsWith('#/review') ? 'offers' : ALL_TABS.find((x) => location.hash === `#/${x.id}` || location.hash.startsWith(`#/${x.id}/`))?.id ?? 'home')
 
-/** Sidebar headings: the shop tools, then everything about posters. */
-const groupOf = (id: string) => (id === 'home' ? '' : id === 'prices' || id === 'builder' || id === 'maintenance' || id === 'orders' ? 'Shop' : id === 'activity' || id === 'hr' || id === 'health' ? 'Team' : 'Posters')
+/** Sidebar headings, from the app groups. Fix and Database sit right under Dashboard with no heading. */
+const groupOf = (id: string) => {
+  const g = APP_GROUPS.find((x) => x.ids.includes(id))
+  return !g || g === APP_GROUPS[0] ? '' : g.title
+}
 
 /** The engine is "quiet" when it has not written its sign of life for this long. */
 // The engine's timed run (which writes the heartbeat) is now hourly; the app's signals start everything else.
@@ -300,7 +303,7 @@ export default function App() {
     )
     const home = tab === 'home'
     const name = myNameFor(session.user) || t('Demo mode')
-    const addHere = canAdd && postWork() && (tab === 'offers' || tab === 'dashboard')
+    const addHere = canAdd && postWork() && tab === 'offers'
     const bar = (
       <header className="appbar">
         {home ? (
@@ -313,7 +316,7 @@ export default function App() {
           </>
         )}
         <span className="appbar-end">
-          {desktop && addHere && <button className="btn btn-primary" onClick={() => setOverlay({ kind: 'new' })}><Icon name="plus" size={20} />{t('New offer')}</button>}
+          {desktop && addHere && <button className="btn btn-primary" onClick={() => setOverlay({ kind: 'new' })}><Icon name="plus" size={20} />{t('New design')}</button>}
           {session.mode === 'cloud' && (postWork() || seesHealth) && (seesHealth ? <button className={`health health-btn${dotBad ? ' health-bad' : ''}`} title={dotTitle} aria-label={t('System health')} onClick={() => go('health')} /> : <span className={`health${dotBad ? ' health-bad' : ''}`} title={dotTitle} />)}
           <button className="icon-btn" onClick={() => setOverlay({ kind: 'settings' })} aria-label={t('Settings')} title={t('Settings')}><Icon name="settings" /></button>
           {desktop && <button className="avatar-btn" onClick={() => setOverlay({ kind: 'settings' })} aria-label={t('Settings')}><Avatar uid={session.user?.uid} name={name} photo={session.user?.photoURL ?? ''} title={name} /></button>}
@@ -338,7 +341,7 @@ export default function App() {
         {!home && subnav}
         {banners}
         <main>{page}</main>
-        {addHere && <button className="fab" onClick={() => setOverlay({ kind: 'new' })} aria-label={t('New offer')}><Icon name="plus" size={26} /></button>}
+        {addHere && <button className="fab" onClick={() => setOverlay({ kind: 'new' })} aria-label={t('New design')}><Icon name="plus" size={26} /></button>}
         {overlays}
       </div>
     )
@@ -351,7 +354,6 @@ export default function App() {
       <div className="desk">
         <aside className="sidebar">
           <div className="brand"><Logo size={34} /><span>Static <b>OS</b></span></div>
-          {canAdd && postWork() && <button className="btn btn-primary side-add" onClick={() => setOverlay({ kind: 'new' })}><Icon name="plus" size={20} />{t('New offer')}</button>}
           <nav className="side-nav">
             {TABS.map((x, i) => (
               <Fragment key={x.id}>
@@ -379,6 +381,7 @@ export default function App() {
           <header className="desk-top">
             <h1>{title}</h1>
             <span className="muted">{new Date(`${cairoNow().date}T12:00:00Z`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}</span>
+            {canAdd && postWork() && tab === 'offers' && <button className="btn btn-primary desk-top-add" onClick={() => setOverlay({ kind: 'new' })}><Icon name="plus" size={20} />{t('New design')}</button>}
           </header>
           {banners}
           <div className={`desk-content page-${tab}`}>{page}</div>
@@ -406,7 +409,7 @@ export default function App() {
       </header>
       {banners}
       <main>{page}</main>
-      {canAdd && !appsOpen && (tab === 'home' || tab === 'offers') && <button className="fab" onClick={() => setOverlay({ kind: 'new' })} aria-label={t('New offer')}><Icon name="plus" size={26} /></button>}
+      {canAdd && !appsOpen && tab === 'offers' && <button className="fab" onClick={() => setOverlay({ kind: 'new' })} aria-label={t('New design')}><Icon name="plus" size={26} /></button>}
       <nav className="tabs">
         {bar.map((x) => (
           <button key={x.id} className={x.id === tab ? 'on' : ''} onClick={() => go(x.id)} aria-current={x.id === tab ? 'page' : undefined}>

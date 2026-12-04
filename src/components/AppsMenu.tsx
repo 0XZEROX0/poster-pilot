@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { t } from '../i18n'
 import { Icon } from './ui'
 import { backdropClose } from './backdrop'
+import { APP_GROUPS } from './Launcher'
 
 export type NavItem = { id: string; label: string; icon: string }
 
@@ -36,12 +37,6 @@ export function usePins(available: string[]) {
   return { pins: usable, toggle }
 }
 
-/** Sections of the apps menu. */
-const GROUPS: { title: string; ids: string[] }[] = [
-  { title: 'Shop', ids: ['prices', 'builder', 'orders', 'maintenance'] },
-  { title: 'Posters', ids: ['offers', 'fix', 'calendar', 'brainstorm', 'posted', 'database'] },
-  { title: 'Team', ids: ['hr', 'activity', 'health'] },
-]
 
 /** Every app as a tile, opened from the bar's Apps button. "Edit bar" picks which apps sit in the bar. */
 export function AppsMenu({ items, current, counts, pins, onToggle, onGo, onSettings, onClose }: {
@@ -79,7 +74,7 @@ export function AppsMenu({ items, current, counts, pins, onToggle, onGo, onSetti
       </button>
     )
   }
-  const groups = GROUPS.map((g) => ({ ...g, list: items.filter((x) => g.ids.includes(x.id)) })).filter((g) => g.list.length)
+  const groups = APP_GROUPS.map((g) => ({ ...g, list: items.filter((x) => g.ids.includes(x.id)) })).filter((g) => g.list.length)
 
   return (
     <div className="apps-back" {...backdropClose(onClose)}>

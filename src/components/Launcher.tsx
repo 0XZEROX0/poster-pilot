@@ -25,11 +25,17 @@ const COLORS: Record<string, string> = {
   settings: '#6b7280',
 }
 
-/** Apps that belong together: inside one of them, the others of its group show as a small menu. */
+/**
+ * Apps that belong together, in the order they show everywhere (home grid, sidebar, phone apps menu).
+ * Inside one app, the others of its group show as a small menu. The first group sits right under
+ * Dashboard in the sidebar, with no heading.
+ */
 export const APP_GROUPS: { title: string; ids: string[] }[] = [
-  { title: 'Shop', ids: ['prices', 'builder', 'orders', 'maintenance'] },
-  { title: 'Posters', ids: ['dashboard', 'offers', 'fix', 'calendar', 'brainstorm', 'posted', 'database'] },
-  { title: 'Team', ids: ['hr', 'activity', 'health'] },
+  { title: 'Overview', ids: ['dashboard', 'fix', 'database'] },
+  { title: 'Shop', ids: ['prices', 'builder'] },
+  { title: 'Online sales', ids: ['orders'] },
+  { title: 'Posters', ids: ['calendar', 'brainstorm', 'posted'] },
+  { title: 'Team', ids: ['offers', 'maintenance', 'hr', 'activity', 'health'] },
 ]
 
 /** An app's icon: a coloured rounded square with the app's line icon in white. */
