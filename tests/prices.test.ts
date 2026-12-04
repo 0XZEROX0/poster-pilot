@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bulkPatches, categoryOf, diff, movedItem, matches, money, parseMoney, roundTo, webPending, type PriceItem } from '../src/data/prices'
+import { bulkPatches, categoryOf, diff, movedItem, matches, money, parseMoney, roundTo, stampsFor, tagOf, webPending, type PriceItem } from '../src/data/prices'
 
 const item = (over: Partial<PriceItem> = {}): PriceItem => ({ id: 'a1', name: 'Asus Prime B850M-K', in: 5500, alone: 5700, warranty: 3, company: 'Asus Prime', specs: { socket: 'AM5', memory: 'DDR5' }, ...over })
 
@@ -62,5 +62,29 @@ describe('webPending', () => {
   it('keeps the first name of a category made in the app', () => {
     expect(categoryOf('c1', { name: 'Chairs 2', tab: 'Chairs', order: 3, items: {} }).tab).toBe('Chairs')
     expect(categoryOf('cpu', { name: 'CPU', order: 1, items: {} }).tab).toBeUndefined()
+  })
+})
+
+describe('New arrival and Back in stock tags', () => {
+  const now = Date.UTC(2026, 11, 4, 12)
+  const day = 86400_000
+  it('shows each for 3 days, and never on an out-of-stock product or a build', () => {
+    expect(tagOf({ newAt: now - 2 * day }, now)).toBe('new')
+    expect(tagOf({ newAt: now - 3 * day - 1 }, now)).toBe('')
+    expect(tagOf({ backAt: now - day, newAt: now - day }, now)).toBe('back')
+    expect(tagOf({ backAt: now - day, out: true }, now)).toBe('')
+    expect(tagOf({ newAt: now, kind: 'build' }, now)).toBe('')
+    expect(tagOf({}, now)).toBe('')
+  })
+  it('stamps a new product and one that comes back in stock', () => {
+    const item = { id: 'p', name: 'X', in: 1, alone: 1, warranty: 1, company: '' }
+    expect(stampsFor(null, { name: 'X' }, now)).toEqual({ newAt: now })
+    expect(stampsFor(null, { name: 'B', kind: 'bundle' }, now)).toEqual({})
+    expect(stampsFor({ ...item, out: true }, { out: undefined }, now)).toEqual({ backAt: now })
+    expect(stampsFor({ ...item, out: true }, { alone: 5 }, now)).toEqual({})
+    expect(stampsFor(item, { out: true }, now)).toEqual({})
+  })
+  it('keeps the marks out of the history lines', () => {
+    expect(diff({ id: 'p', name: 'X', in: 1, alone: 1, warranty: 1, company: '' }, { out: undefined, backAt: now } as never)).toEqual([])
   })
 })

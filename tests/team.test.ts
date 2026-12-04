@@ -22,7 +22,7 @@ describe('roles editor', () => {
     expect(designer.perms).toContain('designs.sendto')
   })
   it('puts Send products to a member with Prices', () => {
-    expect(PERM_GROUPS.find((g) => g.id === 'prices')?.perms).toContain('prices.sendto')
+    expect(PERM_GROUPS.find((g) => g.id === 'prices')?.perms).toEqual(expect.arrayContaining(['prices.sendto', 'prices.tags']))
   })
   it('puts the Hub permissions in their own group', () => {
     expect(PERM_GROUPS.find((g) => g.id === 'hub')?.perms).toEqual(['hub', 'hub.chat', 'hub.task'])

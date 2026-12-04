@@ -43,6 +43,10 @@ export type PriceItem = {
   out?: boolean
   /** The product on static-eg.com this one is linked to. Only a confirmed link (ok) is kept in step with the website. */
   web?: WebLink
+  /** When the product was first added to the price list (ms). Products from before this existed have none. */
+  newAt?: number
+  /** When it last came back in stock after being out of stock (ms), in the app or from the website. */
+  backAt?: number
   /** Last change: when, and by whom. */
   at?: number
   byName?: string
@@ -224,6 +228,7 @@ const show = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 
 export function diff(before: PriceItem | null, patch: ItemPatch): FieldChange[] {
   const out: FieldChange[] = []
   for (const [k, v] of Object.entries(patch)) {
+    if (k === 'newAt' || k === 'backAt') continue
     if (k === 'specs') {
       const was = before?.specs ?? {}
       for (const [sk, sv] of Object.entries((v as Record<string, string>) ?? {})) if ((was[sk] ?? '') !== sv) out.push({ f: `specs.${sk}`, from: was[sk] ?? '', to: sv })
@@ -253,6 +258,28 @@ export function diff(before: PriceItem | null, patch: ItemPatch): FieldChange[] 
     if (show(was) !== show(v)) out.push({ f: k, from: show(was), to: show(v) })
   }
   return out
+}
+
+/** How many days a product shows "New arrival" after it is added, or "Back in stock" after it comes back. */
+export const TAG_DAYS = 3
+export type PriceTag = 'new' | 'back'
+/** The tag a product shows now, if any. Back in stock wins when both are fresh (it is the newer news). */
+export function tagOf(item: Pick<PriceItem, 'newAt' | 'backAt' | 'out' | 'kind'>, now = Date.now()): PriceTag | '' {
+  const fresh = (ms?: number) => typeof ms === 'number' && ms > 0 && now - ms < TAG_DAYS * 86400_000
+  if (item.out) return ''
+  if (fresh(item.backAt)) return 'back'
+  if (fresh(item.newAt) && !item.kind) return 'new'
+  return ''
+}
+export const TAG_LABEL: Record<PriceTag, string> = { new: 'New arrival', back: 'Back in stock' }
+/**
+ * The marks a change adds: a new product gets `newAt`, and one that was out of stock and is now in stock gets
+ * `backAt`. Builds and bundles are not new arrivals. Kept out of the history lines.
+ */
+export function stampsFor(before: PriceItem | null, patch: ItemPatch, now = Date.now()): ItemPatch {
+  if (!before) return patch.kind ? {} : { newAt: now }
+  if (before.out && 'out' in patch && !patch.out) return { backAt: now }
+  return {}
 }
 
 /** Rounds to the nearest step (1, 10, 50, 100). */
@@ -306,7 +333,7 @@ export function categoryOf(id: string, d: DocumentData): PriceCategory {
   const raw = (d.items ?? {}) as Record<string, DocumentData>
   const items = Object.entries(raw)
     .filter(([, v]) => v && typeof v === 'object')
-    .map(([pid, v]) => ({ n: typeof v.n === 'number' ? v.n : Number.MAX_SAFE_INTEGER, at: millis(v.at), item: { id: pid, name: String(v.name ?? ''), in: num(v.in), alone: num(v.alone), online: num(v.online) ?? undefined, onlineSale: num(v.onlineSale) ?? undefined, web: webOf(v.web), warranty: num(v.warranty), company: String(v.company ?? ''), group: v.group ? String(v.group) : undefined, specs: v.specs ?? undefined, hidden: v.hidden === true || undefined, out: v.out === true || undefined, at: millis(v.at) || undefined, byName: v.byName || undefined, mkt: mktFrom(v.mkt), mktAsk: typeof v.mktAsk === 'number' ? v.mktAsk : undefined, mktIgnore: ignoreFrom(v.mktIgnore), kind: v.kind === 'build' || v.kind === 'bundle' ? v.kind : undefined, parts: partsOf(v.parts) } as PriceItem }))
+    .map(([pid, v]) => ({ n: typeof v.n === 'number' ? v.n : Number.MAX_SAFE_INTEGER, at: millis(v.at), item: { id: pid, name: String(v.name ?? ''), in: num(v.in), alone: num(v.alone), online: num(v.online) ?? undefined, onlineSale: num(v.onlineSale) ?? undefined, web: webOf(v.web), warranty: num(v.warranty), company: String(v.company ?? ''), group: v.group ? String(v.group) : undefined, specs: v.specs ?? undefined, hidden: v.hidden === true || undefined, out: v.out === true || undefined, at: millis(v.at) || undefined, byName: v.byName || undefined, newAt: millis(v.newAt) || undefined, backAt: millis(v.backAt) || undefined, mkt: mktFrom(v.mkt), mktAsk: typeof v.mktAsk === 'number' ? v.mktAsk : undefined, mktIgnore: ignoreFrom(v.mktIgnore), kind: v.kind === 'build' || v.kind === 'bundle' ? v.kind : undefined, parts: partsOf(v.parts) } as PriceItem }))
     .sort((a, b) => a.n - b.n || a.at - b.at || a.item.name.localeCompare(b.item.name))
     .map((x) => x.item)
   return { id, name: String(d.name ?? id), order: typeof d.order === 'number' ? d.order : 99, items, ...(d.tab ? { tab: String(d.tab) } : {}) }
@@ -425,9 +452,10 @@ function firestorePrices(db: Firestore): PriceBackend {
       if (!changes.length) return
       const { byName } = who()
       const act = build ? (before ? 'build.edit' : 'build.add') : before ? 'edit' : 'add'
+      const full = { ...patch, ...stampsFor(before, patch) }
       const fields = before
-        ? fieldsFor(id, patch, byName)
-        : { [`items.${id}`]: { ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)), at: serverTimestamp(), byName } }
+        ? fieldsFor(id, full, byName)
+        : { [`items.${id}`]: { ...Object.fromEntries(Object.entries(full).filter(([, v]) => v !== undefined)), at: serverTimestamp(), byName } }
       await commit(cat, [{ id, name: patch.name ?? before?.name ?? '', act, changes, fields }])
     },
     async remove(cat, item) {
@@ -435,7 +463,7 @@ function firestorePrices(db: Firestore): PriceBackend {
     },
     async bulk(cat, list) {
       const { byName } = who()
-      await commit(cat, list.map(({ item, patch }) => ({ id: item.id, name: item.name, act: 'bulk' as const, changes: diff(item, patch), fields: fieldsFor(item.id, patch, byName) })))
+      await commit(cat, list.map(({ item, patch }) => ({ id: item.id, name: item.name, act: 'bulk' as const, changes: diff(item, patch), fields: fieldsFor(item.id, { ...patch, ...stampsFor(item, patch) }, byName) })))
     },
     async many(list) {
       const { byName } = who()
@@ -448,11 +476,11 @@ function firestorePrices(db: Firestore): PriceBackend {
         if (x.remove) put(drops, x.cat, { id: x.item.id, name: x.item.name, act: 'bulk.remove', changes: [{ f: 'name', from: x.item.name, to: '' }], fields: { [`items.${x.item.id}`]: deleteField() } })
         else if (x.move) {
           const moved = { f: 'category', from: x.move.fromName, to: x.move.catName }
-          put(adds, x.move.cat, { id: x.move.id, name, act: 'bulk.edit', changes: [moved, ...diff(x.item, x.patch ?? {})], fields: { [`items.${x.move.id}`]: { ...movedItem(x.item, x.patch), at: serverTimestamp(), byName } } })
+          put(adds, x.move.cat, { id: x.move.id, name, act: 'bulk.edit', changes: [moved, ...diff(x.item, x.patch ?? {})], fields: { [`items.${x.move.id}`]: { ...movedItem(x.item, { ...x.patch, ...stampsFor(x.item, x.patch ?? {}) }), at: serverTimestamp(), byName } } })
           put(drops, x.cat, { id: x.item.id, name: x.item.name, act: 'bulk.remove', changes: [moved], fields: { [`items.${x.item.id}`]: deleteField() } })
         } else if (x.patch) {
           const changes = diff(x.item, x.patch)
-          if (changes.length) put(adds, x.cat, { id: x.item.id, name, act: 'bulk.edit', changes, fields: fieldsFor(x.item.id, x.patch, byName) })
+          if (changes.length) put(adds, x.cat, { id: x.item.id, name, act: 'bulk.edit', changes, fields: fieldsFor(x.item.id, { ...x.patch, ...stampsFor(x.item, x.patch) }, byName) })
         }
       }
       // Moved products are added to their new category before they leave the old one, so nothing is lost on a bad connection.
@@ -477,7 +505,7 @@ function firestorePrices(db: Firestore): PriceBackend {
   }
 }
 
-const DEMO_KEY = 'posterpilot.demo.prices.v2'
+const DEMO_KEY = 'posterpilot.demo.prices.v3'
 const DEMO_LOG_KEY = 'posterpilot.demo.priceLog.v1'
 
 /** A few products from each kind, so the demo shows how the page works. */
@@ -493,6 +521,12 @@ export function demoPrices(): PriceCategory[] {
   cpu[0] = withMkt(cpu[0], 8200, [hit('Elbadr', 7500, 'Intel Core i5-14400F Tray'), hit('Elnekhely', 7850, 'Intel Core i5-14400F Tray Processor'), hit('Quantum', 7950, 'Intel Core i5-14400F (Tray)'), hit('Puzzle', 7699, 'Intel i5-14400F Tray', false)])
   cpu[1] = withMkt(cpu[1], 7000, [hit('Compumarts', 7850, 'Intel Core i5-12400F Box'), hit('Elnekhely', 8000, 'Intel Core i5-12400F Boxed'), hit('Recovery', 6499, 'Intel Core i5-12400F', false)])
   cpu[2] = withMkt(cpu[2], 8500, [])
+  // Tags: two graphics cards just added, a power supply back in stock this morning.
+  const vga = cats.find((c) => c.id === 'vga')!.items
+  vga[1] = { ...vga[1], newAt: Date.now() - 20 * 3600_000 }
+  vga[2] = { ...vga[2], newAt: Date.now() - 44 * 3600_000 }
+  const psu = cats.find((c) => c.id === 'psu')!.items
+  psu[0] = { ...psu[0], backAt: Date.now() - 5 * 3600_000 }
   return cats
 }
 
@@ -571,8 +605,9 @@ function localPrices(): PriceBackend {
     async save(cat, id, patch, before, build) {
       const changes = diff(before, patch)
       if (!changes.length) return
-      if (before) edit(cat, (items) => items.map((i) => (i.id === id ? apply(i, patch) : i)))
-      else edit(cat, (items) => [...items, apply({ id, name: '', in: null, alone: null, warranty: null, company: '' }, patch)])
+      const full = { ...patch, ...stampsFor(before, patch) }
+      if (before) edit(cat, (items) => items.map((i) => (i.id === id ? apply(i, full) : i)))
+      else edit(cat, (items) => [...items, apply({ id, name: '', in: null, alone: null, warranty: null, company: '' }, full)])
       note(cat, { ...(before ?? ({ id } as PriceItem)), name: patch.name ?? before?.name ?? '' }, build ? (before ? 'build.edit' : 'build.add') : before ? 'edit' : 'add', changes)
       persist()
     },
