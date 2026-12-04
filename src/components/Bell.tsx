@@ -10,7 +10,7 @@ import { Avatar, Icon, agoLabel, showToast } from './ui'
 /** Older than a day: the date instead of "x h ago". */
 const when = (ms: number) => (Date.now() - ms < 86400_000 ? agoLabel(ms) : new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))
 
-const APP_LABEL: Record<Task['app'], string> = { designs: 'Design', hub: 'Task' }
+const APP_LABEL: Record<Task['app'], string> = { designs: 'Design', hub: 'Task', prices: 'Product' }
 
 /** Whether this person gets the bell. */
 export const seesBell = () => allowed('notify') || allowed('hub') || allowed('hub.chat')

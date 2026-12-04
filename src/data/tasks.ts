@@ -8,15 +8,25 @@ import { myNameFor } from './profiles'
 //
 //   tasks/{auto id}  { app, ref, title, note, due, to, toName, from, fromName, at, read, done, doing, readAt, doneAt, doingAt }
 //
-// `app` says where it came from and `ref` is the thing to open there: 'designs' and a post id, or 'hub' (a task
-// typed by hand in the Hub, nothing to open, `ref` empty). `due` is an optional day (YYYY-MM-DD).
+// `app` says where it came from and `ref` is the thing to open there: 'designs' and a post id, 'hub' (a task
+// typed by hand in the Hub, nothing to open, `ref` empty), or 'prices' (products ticked in Prices: `ref` is the first
+// one as "category/product", `items` all of them, `ask` what to do with them). `due` is an optional day (YYYY-MM-DD).
 // Only the person it was sent to reads it and ticks it read, working on it or done; nobody else changes it.
 // The sender may read what they sent, to follow it in the Hub's Sent tasks.
 //
 // Reads: the bell listens only to the person's own open notifications (to == me, done == false), and stops
 // listening while the app is in the background, like the rest of the app. Done and sent ones are read once, on request.
 
-export const TASK_APPS = ['designs', 'hub'] as const
+export const TASK_APPS = ['designs', 'hub', 'prices'] as const
+
+/** What a member is asked to do with products sent from Prices. */
+export const ASKS = ['design', 'ad', 'post', 'website', 'price', 'other'] as const
+export type Ask = (typeof ASKS)[number]
+export const ASK_LABEL: Record<Ask, string> = { design: 'Make a design', ad: 'Make an ad', post: 'Post it on Facebook and Instagram', website: 'Add it to the website', price: 'Check the price', other: 'Something else' }
+/** Products sent in one task, at most. */
+export const MAX_ITEMS = 30
+/** One product in a task from Prices: category id, product id, name as it was sent. */
+export type TaskItem = { c: string; p: string; n: string }
 export type TaskApp = (typeof TASK_APPS)[number]
 
 export type Task = {
@@ -29,6 +39,9 @@ export type Task = {
   note: string
   /** The day it should be done by (YYYY-MM-DD), or ''. */
   due: string
+  /** 'prices': what to do with the products, and the products. */
+  ask: Ask | ''
+  items: TaskItem[]
   to: string
   toName: string
   from: string
@@ -43,7 +56,7 @@ export type Task = {
   doingAt: number
 }
 
-export type NewTask = Pick<Task, 'app' | 'ref' | 'title' | 'note' | 'to' | 'toName'> & { due?: string }
+export type NewTask = Pick<Task, 'app' | 'ref' | 'title' | 'note' | 'to' | 'toName'> & { due?: string; ask?: Ask; items?: TaskItem[] }
 
 /** Where a task stands, as the Hub shows it. */
 export type TaskStatus = 'new' | 'seen' | 'doing' | 'done'
@@ -64,6 +77,8 @@ const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test
 export function toTask(id: string, d: DocumentData): Task {
   return {
     id, app: (TASK_APPS as readonly string[]).includes(str(d.app)) ? (d.app as TaskApp) : 'designs', ref: str(d.ref, 200), title: str(d.title, 300), note: str(d.note), due: day(d.due),
+    ask: (ASKS as readonly string[]).includes(str(d.ask)) ? (d.ask as Ask) : '',
+    items: Array.isArray(d.items) ? d.items.filter((x: unknown) => x && typeof x === 'object').map((x: Record<string, unknown>) => ({ c: str(x.c, 40), p: str(x.p, 40), n: str(x.n, 300) })).slice(0, MAX_ITEMS) : [],
     to: str(d.to, 128), toName: str(d.toName, 200), from: str(d.from, 128), fromName: str(d.fromName, 200), at: millis(d.at),
     read: d.read === true, done: d.done === true, doing: d.doing === true,
     readAt: d.readAt ? millis(d.readAt) : 0, doneAt: d.doneAt ? millis(d.doneAt) : 0, doingAt: d.doingAt ? millis(d.doingAt) : 0,
@@ -75,9 +90,14 @@ export const newestFirst = (list: Task[]) => [...list].sort((a, b) => b.at - a.a
 export const unreadCount = (list: Task[]) => list.filter((x) => !x.read && !x.done).length
 
 /** Trims what is sent to what the database accepts. */
-export const cleanTask = (x: NewTask): Required<NewTask> => ({
+export const cleanTask = (x: NewTask): NewTask & { due: string } => ({
   app: x.app, ref: x.ref.slice(0, 200), title: x.title.trim().slice(0, 300), note: x.note.trim().slice(0, 1000), due: day(x.due), to: x.to.slice(0, 128), toName: x.toName.trim().slice(0, 200),
+  // Only a task from Prices carries what to do and its products.
+  ...(x.app === 'prices' ? { ask: x.ask ?? 'other', items: (x.items ?? []).slice(0, MAX_ITEMS).map((i) => ({ c: i.c.slice(0, 40), p: i.p.slice(0, 40), n: i.n.slice(0, 300) })) } : {}),
 })
+
+/** The title of a task from Prices: the product, or the first one and how many more. */
+export const itemsTitle = (items: TaskItem[]) => (items.length <= 1 ? items[0]?.n ?? '' : `${items[0].n} +${items.length - 1}`)
 
 /** How many sent tasks the Hub reads at most. */
 export const SENT_LIMIT = 100
@@ -139,13 +159,14 @@ const demoListeners = new Set<() => void>()
 function demoList(): Task[] {
   if (demo) return demo
   const now = Date.now()
-  const base = { app: 'designs' as TaskApp, to: 'demo-you', toName: 'You', from: 'demo-boss', fromName: 'Ahmed', due: '', doing: false, readAt: 0, doneAt: 0, doingAt: 0 }
+  const base = { app: 'designs' as TaskApp, to: 'demo-you', toName: 'You', from: 'demo-boss', fromName: 'Ahmed', due: '', ask: '' as const, items: [], doing: false, readAt: 0, doneAt: 0, doingAt: 0 }
   const inDays = (n: number) => new Date(now + n * 86400_000).toISOString().slice(0, 10)
   demo = [
     { ...base, id: 'T1', ref: '', title: 'Gigabyte RTX 4060 Eagle OC', note: 'The price on the poster is the old one, please check it.', at: now - 25 * 60_000, read: false, done: false },
     { ...base, id: 'T2', ref: '', title: 'Redragon K552 Kumara', note: 'Use the white photo.', at: now - 26 * 3600_000, read: true, done: false, readAt: now - 20 * 3600_000 },
     { ...base, id: 'T3', ref: '', title: 'Samsung Odyssey G5 27"', note: 'Wrong warranty.', at: now - 3 * 86400_000, read: true, done: true, readAt: now - 3 * 86400_000, doneAt: now - 2 * 86400_000 },
     { ...base, id: 'T4', app: 'hub', ref: '', title: 'Film a short unboxing of the new cases', note: 'Two angles, in daylight.', due: inDays(1), at: now - 3 * 3600_000, read: true, done: false, doing: true, readAt: now - 2 * 3600_000, doingAt: now - 3600_000 },
+    { ...base, id: 'T6', app: 'prices', ref: 'vga/d15', title: 'ASUS Dual RTX 5060 OC Edition 8GB +1', note: 'New arrivals, make one post with both.', ask: 'design', items: [{ c: 'vga', p: 'd15', n: 'ASUS Dual RTX 5060 OC Edition 8GB' }, { c: 'vga', p: 'd16', n: 'Gigabyte GeForce RTX 5070 GAMING OC 12G' }], at: now - 50 * 60_000, read: false, done: false },
     { ...base, id: 'T5', app: 'hub', ref: '', title: 'Count the RAM in the back room', note: '', due: inDays(-1), from: 'demo-you', fromName: 'You', to: 'demo-boss', toName: 'Ahmed', at: now - 30 * 3600_000, read: true, done: false, readAt: now - 29 * 3600_000 },
   ]
   return demo
@@ -166,7 +187,7 @@ function localTasks(): TaskBackend {
     async loadDone(uid) { return newestFirst(demoList().filter((x) => x.to === uid && x.done)).slice(0, DONE_LIMIT) },
     async loadSent(uid) { return newestFirst(demoList().filter((x) => x.from === uid)) },
     async send(x) {
-      demo = [...demoList(), { ...cleanTask(x), id: `T${Date.now()}`, from: 'demo-you', fromName: 'You', at: Date.now(), read: false, done: false, doing: false, readAt: 0, doneAt: 0, doingAt: 0 }]
+      demo = [...demoList(), { ask: '', items: [], ...cleanTask(x), id: `T${Date.now()}`, from: 'demo-you', fromName: 'You', at: Date.now(), read: false, done: false, doing: false, readAt: 0, doneAt: 0, doingAt: 0 }]
       demoListeners.forEach((l) => l())
     },
     async markRead(t) { if (!t.read) demoChange(t.id, { read: true, readAt: Date.now() }) },

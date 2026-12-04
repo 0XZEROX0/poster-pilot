@@ -2443,3 +2443,9 @@ button.pr-row:hover { background: var(--surface-2); }
 .hub-write { display: flex; gap: 8px; align-items: flex-end; }
 .hub-write textarea { flex: 1; min-height: 44px; max-height: 140px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); resize: vertical; }
 .hub-write .btn { width: 48px; min-height: 44px; padding: 0; justify-content: center; }
+.prices-only { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.hub-ask { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8125rem; font-weight: 700; color: var(--orange); }
+.hub-items { margin: 0; padding-inline-start: 18px; font-size: 0.875rem; display: grid; gap: 2px; }
+.send-items { display: grid; gap: 6px; font-size: 0.875rem; }
+.send-items ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 220px; overflow-y: auto; }
+.send-items li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 10px; background: var(--surface-2); }

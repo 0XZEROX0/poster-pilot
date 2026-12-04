@@ -21,6 +21,9 @@ describe('roles editor', () => {
     expect(pageState(['fix'], 'offers')).toBe('none')
     expect(designer.perms).toContain('designs.sendto')
   })
+  it('puts Send products to a member with Prices', () => {
+    expect(PERM_GROUPS.find((g) => g.id === 'prices')?.perms).toContain('prices.sendto')
+  })
   it('puts the Hub permissions in their own group', () => {
     expect(PERM_GROUPS.find((g) => g.id === 'hub')?.perms).toEqual(['hub', 'hub.chat', 'hub.task'])
   })

@@ -15,7 +15,7 @@ import { Sheet } from './Sheet'
 import { Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
 import { useKept } from '../data/kept'
 import type { Data } from '../data/types'
-import { deleteTicked, ManyEditSheet, PriceBulkBar, TickBox, tickId } from './PriceBulk'
+import { deleteTicked, ManyEditSheet, PriceBulkBar, PriceSendSheet, TickBox, tickId } from './PriceBulk'
 import { NewPostSheet } from './NewPostSheet'
 import { useDesktop } from './useDesktop'
 import { CostEye } from './CostEye'
@@ -92,6 +92,13 @@ export function PricesView({ data }: { data: Data }) {
   const [hidden, setHidden] = useKept('prices.hidden', false)
   const [stock, setStock] = useKept<'' | 'in' | 'out'>('prices.stock', '')
   const [webF, setWebF] = useKept<WebFilter>('prices.web', '')
+  // Products sent in a task ("category/product"): only they show, whatever the other filters, until cleared.
+  const [only, setOnly] = useKept<string[]>('prices.only', [])
+  useEffect(() => {
+    const on = (e: Event) => { setOnly((e as CustomEvent<string[]>).detail); setCat(''); setSearch('') }
+    addEventListener('pp:prices-only', on)
+    return () => removeEventListener('pp:prices-only', on)
+  }, [setOnly, setCat, setSearch])
   const [mkt, setMkt] = useState<{ cat: string; id: string } | null>(null)
   const [view, setView] = useState<ViewMode>(savedView)
   // "Show all" counts for the list it was pressed on; another category or search starts short again.
@@ -122,16 +129,23 @@ export function PricesView({ data }: { data: Data }) {
   // Ticking products: to change or delete many at once ('prices.bulk'), or send them to Designer ('prices.designer').
   const canMany = canEdit && allowed('prices.bulk')
   const canSend = allowed('prices.designer')
-  const canTick = canMany || canSend
+  // 'Send products to a member': ticked products go to someone's tasks, with what to do and a note.
+  const canSendTo = allowed('prices.sendto')
+  const canTick = canMany || canSend || canSendTo
+  const [sendToOpen, setSendToOpen] = useState(false)
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   const [manyOpen, setManyOpen] = useState(false)
   const [sendOpen, setSendOpen] = useState(false)
   const current = cats.find((c) => c.id === cat)
   const rows = useMemo(() => {
     const out: { cat: PriceCategory; item: PriceItem }[] = []
+    if (only.length) {
+      for (const c of cats) for (const item of c.items) if (only.includes(`${c.id}/${item.id}`)) out.push({ cat: c, item })
+      return out
+    }
     for (const c of current ? [current] : cats) for (const item of c.items) if ((hidden || !item.hidden) && (!stock || (stock === 'out') === Boolean(item.out)) && webOk(item, webF) && matches(item, search)) out.push({ cat: c, item })
     return out
-  }, [cats, current, search, hidden, stock, webF])
+  }, [cats, current, search, hidden, stock, webF, only])
   // The numbers beside every filter choice count what the other filters leave: with In stock picked,
   // each category counts only its in-stock products, and so on for every filter.
   const counts = useMemo(() => {
@@ -221,6 +235,13 @@ export function PricesView({ data }: { data: Data }) {
                 ...(canMkt ? [{ value: 'cheaper', label: t('Cheaper at a competitor'), count: counts.web.cheaper }] : []),
               ]} />
           </FilterBar>
+          {only.length > 0 && (
+            <p className="banner banner-link prices-only">
+              {tn(only.length === 1 ? 'Showing the product sent to you.' : 'Showing the %n products sent to you.', { n: only.length })}
+              {rows.length < only.length && ` ${tn('%n of them are no longer in the price list.', { n: only.length - rows.length })}`}
+              <button onClick={() => setOnly([])}>{t('Show every product')}</button>
+            </p>
+          )}
           {(hiddenCount > 0 || (canTick && rows.length > 0)) && (
             <div className="prices-checks">
               {canTick && rows.length > 0 && <label className="check-line"><input type="checkbox" checked={allTicked} ref={(el) => { if (el) el.indeterminate = tickedRows.length > 0 && !allTicked }} onChange={() => (allTicked ? tickNone() : tickAll())} /> {t('Select all')} ({rows.length})</label>}
@@ -271,8 +292,9 @@ export function PricesView({ data }: { data: Data }) {
       {changes && <ChangesSheet cats={cats} withCost={canCost} onClose={() => setChanges(false)} />}
       {bulk && current && <BulkSheet cat={current} onClose={() => setBulk(false)} />}
       {shopsOpen && <CompetitorShopsSheet onClose={() => setShopsOpen(false)} />}
-      {canTick && !manyOpen && !sendOpen && (
+      {canTick && !manyOpen && !sendOpen && !sendToOpen && (
         <PriceBulkBar n={tickedRows.length} total={rows.length} onAll={tickAll} onNone={tickNone}
+          onSendTo={canSendTo ? () => setSendToOpen(true) : undefined}
           onSend={canSend ? () => {
             // A PC build has its own poster with all its parts, so it is sent on its own (its Send to Designer button).
             const builds = tickedRows.filter((r) => r.item.kind === 'build').length
@@ -282,6 +304,7 @@ export function PricesView({ data }: { data: Data }) {
           onEdit={canMany ? () => setManyOpen(true) : undefined}
           onDelete={canMany ? async () => { if (await deleteTicked(tickedRows, canCost ? costMap : null)) tickNone() } : undefined} />
       )}
+      {sendToOpen && tickedRows.length > 0 && <PriceSendSheet list={tickedRows} onClose={() => setSendToOpen(false)} onSent={() => { setSendToOpen(false); tickNone() }} />}
       {manyOpen && tickedRows.length > 0 && <ManyEditSheet list={tickedRows} cats={cats} costMap={canCost ? costMap : null} onClose={() => setManyOpen(false)} onDone={() => { setManyOpen(false); tickNone() }} />}
       {sendOpen && tickedRows.length > 0 && <NewPostSheet data={data} start={tickedRows.filter((r) => r.item.kind !== 'build').map((r) => productOf(r.cat, r.item, data.products))} onClose={() => { setSendOpen(false); tickNone() }} />}
     </div>

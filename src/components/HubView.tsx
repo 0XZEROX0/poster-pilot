@@ -3,7 +3,7 @@ import { chatIdOf, chats, isUnread, MAX_TEXT, otherOf, useMyChats, type Chat } f
 import { addDays, cairoNow } from '../data/logic'
 import { nameOf } from '../data/profiles'
 import { allowed, myId } from '../data/store'
-import { isLate, STATUS_LABEL, statusOf, tasks, TASK_STATUSES, useMyTasks, type Task, type TaskStatus } from '../data/tasks'
+import { ASK_LABEL, isLate, STATUS_LABEL, statusOf, tasks, TASK_STATUSES, useMyTasks, type Task, type TaskStatus } from '../data/tasks'
 import { useKept } from '../data/kept'
 import { locale, t, tn } from '../i18n'
 import { Sheet } from './Sheet'
@@ -32,7 +32,7 @@ export const maySendTask = () => allowed('hub.task')
 export const mayChat = () => allowed('hub.chat')
 
 const STATUS_TONE: Record<TaskStatus, string> = { new: 'chip-info', seen: '', doing: 'chip-warn', done: 'chip-good' }
-const APP_LABEL: Record<Task['app'], string> = { designs: 'Design', hub: 'Task' }
+const APP_LABEL: Record<Task['app'], string> = { designs: 'Design', hub: 'Task', prices: 'Product' }
 
 const dayLabel = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const when = (ms: number) => (Date.now() - ms < 86400_000 ? agoLabel(ms) : new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }))
@@ -175,7 +175,9 @@ function TaskCard({ x, today, mine, onOpenTask }: { x: Task; today: string; mine
         <span className="hub-who"><Avatar uid={who.uid} name={who.name} size={28} /><span dir="auto">{mine ? who.name : tn('To %name', { name: who.name })}</span></span>
         <StatusChip x={x} />
       </span>
-      <b dir="auto">{x.title || t(APP_LABEL[x.app])}</b>
+      {x.ask && <span className="hub-ask"><Icon name="prices" size={15} />{t(ASK_LABEL[x.ask])}</span>}
+      <b dir="auto">{x.items.length > 1 ? tn('%n products', { n: x.items.length }) : x.title || t(APP_LABEL[x.app])}</b>
+      {x.items.length > 1 && <ul className="hub-items">{x.items.slice(0, 6).map((i) => <li key={`${i.c}/${i.p}`} dir="auto">{i.n}</li>)}{x.items.length > 6 && <li className="muted">{tn('and %n more', { n: x.items.length - 6 })}</li>}</ul>}
       {x.note && <span className="t2 hub-note" dir="auto">{x.note}</span>}
       <span className="mt-row">
         <small className="muted">{x.app !== 'hub' ? `${t(APP_LABEL[x.app])} · ` : ''}{when(x.at)}{stamp ? ` · ${t(STATUS_LABEL[s])} ${when(stamp)}` : ''}</small>

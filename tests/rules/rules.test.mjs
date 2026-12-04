@@ -1404,6 +1404,27 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   await no('staff moves the day', updateDoc(doc(sf, 'tasks/h1'), { due: '2027-01-01' }))
   await no('lead marks its own sent task done', updateDoc(doc(ld, 'tasks/h2'), { done: true, doneAt: serverTimestamp() }))
 }
+// Prices: ticked products sent to a member ('Send products to a member'), with what to do
+{
+  const PT = (from, to, over = {}) => ({ app: 'prices', ref: 'pcat/p1', title: 'RTX 5060 +1', note: '', due: '', ask: 'design', items: [{ c: 'pcat', p: 'p1', n: 'RTX 5060' }, { c: 'pcat', p: 'p2', n: 'RTX 5070' }], to, toName: 'T', from, fromName: 'F', at: serverTimestamp(), read: false, done: false, ...over })
+  await ok('owner makes a Data entry role (saved now, sends products)', setDoc(doc(boss, 'roles/entry'), { name: 'Data entry', perms: ['prices.edit', 'prices.sendto'], v: 12 }))
+  await ok('owner makes an old Pricer role (saved before, edits prices)', setDoc(doc(boss, 'roles/pricer'), { name: 'Pricer', perms: ['prices.edit'], v: 11 }))
+  await ok('owner makes a new Pricer role without Send products', setDoc(doc(boss, 'roles/pricer2'), { name: 'Pricer 2', perms: ['prices.edit'], v: 12 }))
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), 'prices/pcat'), { name: 'VGA', order: 1, items: {} })
+    for (const [uid, role] of [['u-de', 'entry'], ['u-pr', 'pricer'], ['u-p2', 'pricer2']]) await setDoc(doc(c.firestore(), `members/${uid}`), { email: `${uid}@x.com`, name: uid, role, joinedAt: 1 })
+  })
+  const de = P('u-de'), pr = P('u-pr'), p2 = P('u-p2')
+  await ok('data entry sends new arrivals to the designer', setDoc(doc(de, 'tasks/pt1'), PT('u-de', 'u-sf')))
+  await ok('old pricer role sends one to the website person', setDoc(doc(pr, 'tasks/pt2'), PT('u-pr', 'u-sf', { ask: 'website' })))
+  await no('new role without Send products sends one', setDoc(doc(p2, 'tasks/pt3'), PT('u-p2', 'u-sf')))
+  await no('sends with a strange ask', setDoc(doc(de, 'tasks/pt3'), PT('u-de', 'u-sf', { ask: 'dance' })))
+  await no('sends with no products', setDoc(doc(de, 'tasks/pt3'), PT('u-de', 'u-sf', { items: [] })))
+  await no('sends 31 products', setDoc(doc(de, 'tasks/pt3'), PT('u-de', 'u-sf', { items: Array.from({ length: 31 }, (_, i) => ({ c: 'pcat', p: `p${i}`, n: 'x' })) })))
+  await no('sends from a category that does not exist', setDoc(doc(de, 'tasks/pt3'), PT('u-de', 'u-sf', { ref: 'nope/p1' })))
+  await no('a hub task with products', setDoc(doc(de, 'tasks/pt3'), { ...PT('u-de', 'u-sf'), app: 'hub', ref: '' }))
+  await ok('staff marks it done', updateDoc(doc(P('u-sf'), 'tasks/pt1'), { done: true, doneAt: serverTimestamp(), read: true, readAt: serverTimestamp() }))
+}
 // Hub messages: one chat per pair of members; a change adds one own message at the end or says when the person last looked
 {
   const ID = 'u-ld_u-sf'
