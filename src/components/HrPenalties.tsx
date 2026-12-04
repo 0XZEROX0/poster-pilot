@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { track } from '../data/activity'
-import { addDays, cairoNow } from '../data/logic'
+import { addDays, cairoNow, fraction } from '../data/logic'
 import { hr, type Penalty, type Unit } from '../data/hr'
 import {
   cleanPenaltyRules, monthsIn, newRuleId, penaltyRules, stepFor, timesBefore, DEFAULT_PENALTY_RULES, MAX_RULES, MAX_STEPS, TRIGGERS, WINDOWS,
@@ -19,12 +19,6 @@ const refused = (e: unknown) => {
 
 export const TRIGGER_LABEL: Record<Trigger, string> = { '': 'Given by hand', absent: 'From attendance: absent', late: 'From attendance: late', early: 'From attendance: left early', noOut: 'From attendance: no clock-out', lateTimes: 'From attendance: late several times in a month' }
 const TIMES = ['1st time', '2nd time', '3rd time', '4th time and after']
-const fraction = (n: number) => {
-  const whole = Math.floor(n)
-  const part = n - whole
-  const f = part === 0.25 ? '¼' : part === 0.5 ? '½' : part === 0.75 ? '¾' : ''
-  return f ? `${whole || ''}${f}` : String(n)
-}
 /** "Warning", "½ day", "3 days", "1 hour", "200 EGP". */
 export function stepText(s: Step): string {
   if (s.warn) return t('Warning')

@@ -63,6 +63,11 @@ export function HrView() {
   const [quickPen, setQuickPen] = useState<{ uid?: string } | null>(null)
   const sections: Section[] = [...(clocks ? ['me' as const] : []), ...(manager ? ['today', 'leave', 'shifts', 'report', 'files'] as const : [...(canFix ? ['today', 'report'] as const : canMonthEnd ? ['report' as const] : []), ...(canRules ? ['leave' as const] : [])]), ...(canKpis ? ['kpis' as const] : []), ...(canBonus ? ['bonus' as const] : []), ...(clocks || canPenRules || canAuto || canQuickPen ? ['rules' as const] : []), ...(manager ? ['setup' as const] : []), ...(canDevice ? ['device' as const] : [])]
   const [section, setSection] = useKept<Section>('hr.section', canFix ? 'today' : clocks ? 'me' : canMonthEnd ? 'report' : canRules ? 'leave' : canQuickPen && !canDevice ? 'rules' : 'device', (v) => sections.includes(v as Section))
+  useEffect(() => {
+    const on = (e: Event) => { const s = (e as CustomEvent<Section>).detail; if (sections.includes(s)) setSection(s) }
+    addEventListener('pp:hr-section', on)
+    return () => removeEventListener('pp:hr-section', on)
+  })
   const [settings, setSettings] = useState<HrSettings | null>(null)
   const [rules, setRules] = useState<LeaveRules | null>(null)
   const [penRules, setPenRules] = useState<PenaltyRules | null>(null)

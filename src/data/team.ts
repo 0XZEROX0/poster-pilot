@@ -12,7 +12,7 @@ import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, onSnapsh
 //   roles/{id}       { name, perms, pages }                    the roles the owner made, and what each may do
 
 /** What a role may do. The same list is in firestore.rules, which is what really enforces it. */
-export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags'] as const
+export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hr.mypen'] as const
 export type Perm = (typeof PERMS)[number]
 export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.view': ['See offers', 'See the offers in Designer and their price comparison, without approving or changing anything.'],
@@ -70,6 +70,7 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   'hr.rules': ['Penalty rules', "Open HR, Penalty rules and change the shop's penalty list: each violation, what it costs the 1st, 2nd, 3rd and 4th time, how long repeats count, and the most a month's penalties can take. Everyone who clocks in can read the list."],
   'hr.kpis': ['KPIs and targets', "Open HR, KPIs and targets: set the measures (like Sales), give each person their monthly targets, and at the end of the month type in what each one really did. Sees everyone's targets and scores."],
   'hr.bonus': ['Bonuses', 'Open HR, Bonuses: set the perfect-attendance bonus (how much, and how many absences or late days still count as perfect), give one-time bonuses with the reason, and take any back. Recorded for the month-end report; nothing is paid yet.'],
+  'hr.mypen': ['Penalty and warning notifications', 'Get a notification under the bell when they are given a penalty or a warning, by hand or automatic: what is taken off (or that it is only a warning), the reason and the day. Opening it shows My attendance.'],
   'hr.mykpi': ['See my KPIs', 'See their own monthly targets, the real numbers once HR types them, and their score, on My attendance.'],
   'hr.report': ['Month-end report', "Open HR, Report and print or download the month-end report for everyone: days worked, days off by kind, absences, late and early, overtime and penalties. Read only: it changes nothing and takes nothing off any salary."],
   'hr.pen': ['Add penalties quickly', 'An Add penalty button at the top of HR and on each person in Today: choose the person, the rule (or type one), the day, and save. They can see earlier penalties to count repeats, but cannot take a penalty back, change shifts or see employee files.'],
@@ -140,7 +141,7 @@ export const PERM_GROUPS: PermGroup[] = [
   group({ id: 'hr', title: 'HR', hint: 'Clocking in, shifts, days off, penalties, KPIs and bonuses.', icon: 'clock', pages: [], sections: [
     { title: 'For every employee', perms: ['hr.clock', 'hr.mykpi'] },
     { title: 'Attendance', perms: ['hr', 'hr.fix', 'hr.staff', 'hr.device'] },
-    { title: 'Days off and penalties', perms: ['hr.leave', 'hr.pen', 'hr.rules', 'hr.auto'] },
+    { title: 'Days off and penalties', perms: ['hr.leave', 'hr.pen', 'hr.rules', 'hr.auto', 'hr.mypen'] },
     { title: 'Pay and reports', perms: ['hr.kpis', 'hr.bonus', 'hr.report'] },
   ] }),
   group({ id: 'hub', title: 'Hub', hint: 'The team, and tasks members send each other.', icon: 'hub', pages: [], sections: [
@@ -189,11 +190,12 @@ export function newCode(): string {
 
 const out = (access: Access): Standing => ({ access, role: '', roleName: '', perms: [], pages: [] })
 /** Permissions that came after roles were first saved. A role saved before one existed (no `v`, or a lower one) keeps seeing it, so nothing disappears. */
-const ROLE_VERSION = 13
+const ROLE_VERSION = 15
 // HR is off unless the owner ticks it for a role (they test it with some people first), so 'hr.clock' is not given to older roles.
 // Quick view of builds and bundles only shows what the role already sees, so roles saved before it get it too.
-// Everyone already in gets the bell (notifications), the Hub (their own tasks), messages and the New arrival / Back in stock tags.
-const ADDED_IN: [number, Perm][] = [[2, 'prices.web'], [4, 'prices.quick'], [9, 'notify'], [10, 'hub'], [11, 'hub.chat'], [13, 'prices.tags']]
+// Everyone already in gets the bell (notifications), the Hub (their own tasks), messages, the New arrival / Back in stock tags
+// and hearing about their own penalties and warnings.
+const ADDED_IN: [number, Perm][] = [[2, 'prices.web'], [4, 'prices.quick'], [9, 'notify'], [10, 'hub'], [11, 'hub.chat'], [13, 'prices.tags'], [15, 'hr.mypen']]
 // Sending bundles (and later PC builds) to Designer goes to roles saved before it that approve designs or send products to Designer.
 const ADDED_IF: [number, Perm, Perm[]][] = [[5, 'prices.bundles.send', ['designs.approve', 'prices.designer']], [6, 'prices.builds.send', ['designs.approve', 'prices.designer']],
   // Choosing the photos of PC build parts goes to roles saved before it that could already change a poster's photos.

@@ -2454,3 +2454,7 @@ button.pr-row:hover { background: var(--surface-2); }
 .ptag-new { background: var(--orange); color: #fff; }
 .ptag-back { background: var(--good-soft); color: var(--good); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--good) 35%, transparent); }
 .send-tags { display: inline-flex; gap: 6px; flex: none; }
+/* A penalty or warning under the bell: a thin line on the side in the warning colour; automatic ones show a clock. */
+.bell-pen .bell-open { border-inline-start: 3px solid var(--bad); border-start-start-radius: 4px; border-end-start-radius: 4px; }
+.bell-pen.warn .bell-open { border-inline-start-color: var(--warn); }
+.bell-sys { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surface-2); color: var(--text-2); }

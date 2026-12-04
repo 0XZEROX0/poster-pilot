@@ -2441,4 +2441,11 @@ export const ar: Record<string, string> = {
   'New arrivals': 'وصل حديثًا',
   'See New arrival and Back in stock': 'رؤية وصل حديثًا وعاد للمخزون',
   'In Prices, a product added to the list shows "New arrival" and one that was out of stock and comes back (in the app or on the website) shows "Back in stock", for 3 days. The Stock drop-down can show only those.': 'في الأسعار، المنتج المضاف للقائمة يظهر عليه "وصل حديثًا"، والمنتج الذي نفد ثم عاد (في التطبيق أو على الموقع) يظهر عليه "عاد للمخزون"، لمدة 3 أيام. ويمكن لقائمة المخزون أن تعرضها فقط.',
+  'Penalty and warning notifications': 'إشعارات الجزاءات والإنذارات',
+  'Get a notification under the bell when they are given a penalty or a warning, by hand or automatic: what is taken off (or that it is only a warning), the reason and the day. Opening it shows My attendance.': 'وصول إشعار تحت الجرس عند إعطائهم جزاء أو إنذار، يدويًا أو تلقائيًا: ما سيُخصم (أو أنه إنذار فقط)، والسبب واليوم. فتحه يعرض حضوري.',
+  'Warning only, nothing taken off': 'إنذار فقط، بدون خصم',
+  '%a taken off': 'خصم %a',
+  'given automatically': 'تلقائي',
+  'from': 'من',
+  'For': 'عن يوم',
 }

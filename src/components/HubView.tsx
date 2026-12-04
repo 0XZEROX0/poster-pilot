@@ -3,7 +3,7 @@ import { chatIdOf, chats, isUnread, MAX_TEXT, otherOf, useMyChats, type Chat } f
 import { addDays, cairoNow } from '../data/logic'
 import { nameOf } from '../data/profiles'
 import { allowed, myId } from '../data/store'
-import { ASK_LABEL, isLate, STATUS_LABEL, statusOf, tasks, TASK_STATUSES, useMyTasks, type Task, type TaskStatus } from '../data/tasks'
+import { ASK_LABEL, isLate, isNews, STATUS_LABEL, statusOf, tasks, TASK_STATUSES, useMyTasks, type Task, type TaskStatus } from '../data/tasks'
 import { useKept } from '../data/kept'
 import { locale, t, tn } from '../i18n'
 import { Sheet } from './Sheet'
@@ -32,7 +32,7 @@ export const maySendTask = () => allowed('hub.task')
 export const mayChat = () => allowed('hub.chat')
 
 const STATUS_TONE: Record<TaskStatus, string> = { new: 'chip-info', seen: '', doing: 'chip-warn', done: 'chip-good' }
-const APP_LABEL: Record<Task['app'], string> = { designs: 'Design', hub: 'Task', prices: 'Product' }
+const APP_LABEL: Record<Task['app'], string> = { designs: 'Design', hub: 'Task', prices: 'Product', hr: 'Penalty' }
 
 const dayLabel = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const when = (ms: number) => (Date.now() - ms < 86400_000 ? agoLabel(ms) : new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }))
@@ -65,7 +65,9 @@ export function HubView({ onOpenTask }: { onOpenTask: (x: Task) => void }) {
   }, [])
   const pick = (v: View) => { location.hash = v === 'team' ? '#/hub' : `#/hub/${v}` }
   const me = myId() || 'demo-you'
-  const { list: open } = useMyTasks(me)
+  // Penalties and warnings are news under the bell, not tasks.
+  const { list: all } = useMyTasks(me)
+  const open = useMemo(() => all.filter((x) => !isNews(x)), [all])
   const { list: talks } = useMyChats(mayChat() ? me : undefined)
   const today = cairoNow().date
   const waiting = open.filter((x) => !x.read).length
@@ -202,7 +204,7 @@ function MyTasks({ me, open, today, onOpenTask }: { me: string; open: Task[]; to
   const [from, setFrom] = useKept('hub.mine.from', '')
   const [done, setDone] = useState<Task[] | null>(null)
   useEffect(() => {
-    if (show === 'done' && !done) tasks.loadDone(me).then(setDone, refused)
+    if (show === 'done' && !done) tasks.loadDone(me).then((l) => setDone(l.filter((x) => !isNews(x))), refused)
   }, [show, done, me])
   // A task marked done or put back moves between the two lists: read the done ones again next time.
   useEffect(() => { setDone(null) }, [open.length])

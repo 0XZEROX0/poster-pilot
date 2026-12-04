@@ -1,6 +1,7 @@
 import { getAuth } from 'firebase/auth'
 import { collection, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, deleteField, type DocumentData } from 'firebase/firestore'
-import { myNameFor } from './profiles'
+import { myNameFor, nameOf } from './profiles'
+import { penNews, tasks } from './tasks'
 import { firestore } from './firebase'
 import { addDays, cairoNow } from './logic'
 
@@ -511,6 +512,9 @@ function firestoreHr(fs: NonNullable<typeof firestore>): HrBackend {
       const pen: Penalty = { ...p, reason: p.reason.trim().slice(0, 500), at: Date.now(), by: m.uid, byName: m.name }
       if (snap.exists()) await updateDoc(ref, { pens: [...pens, pen] })
       else await setDoc(ref, { uid, month, days: {}, pens: [pen] })
+      // The person hears about it under their bell. The penalty is already saved, so a refused notification
+      // (someone without an account, or giving oneself one) is left out quietly.
+      if (uid !== m.uid) await tasks.send(penNews(pen, uid, month, nameOf(uid))).catch(() => {})
     },
     async removePenalty(m, index) {
       await updateDoc(doc(col, m.id), { pens: m.pens.filter((_, i) => i !== index) })

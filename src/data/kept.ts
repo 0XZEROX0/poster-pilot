@@ -44,6 +44,12 @@ export function showOnlyProducts(ids: string[]) {
   dispatchEvent(new CustomEvent('pp:prices-only', { detail: ids }))
 }
 
+/** HR opens on this section (a penalty notification opens My attendance). Works whether HR is open or not. */
+export function showHrSection(section: string) {
+  writeKept('hr.section', section)
+  dispatchEvent(new CustomEvent('pp:hr-section', { detail: section }))
+}
+
 /** Every kept filter is dropped, so the next person on this device starts with clean pages. */
 export function forgetKept() {
   memory.clear()

@@ -3,7 +3,7 @@ import { HomeView, type Tab } from './components/HomeView'
 import { JoinScreen } from './components/JoinScreen'
 import { Bell } from './components/Bell'
 import type { Task } from './data/tasks'
-import { showOnlyProducts } from './data/kept'
+import { showHrSection, showOnlyProducts } from './data/kept'
 import { agoLabel, Avatar, Icon, showToast, Toast } from './components/ui'
 import { myNameFor, useProfiles } from './data/profiles'
 import { AppsMenu, usePins } from './components/AppsMenu'
@@ -238,6 +238,12 @@ export default function App() {
   const seesHubTab = TABS.some((y) => y.id === 'hub')
   const openTask = (x: Task) => {
     if (x.app === 'hub') return seesHubTab ? void (location.hash = '#/hub/mine') : undefined
+    // A penalty or warning: their own month in HR, My attendance.
+    if (x.app === 'hr') {
+      if (!TABS.some((y) => y.id === 'hr')) return
+      showHrSection('me')
+      return go('hr')
+    }
     // Products sent from Prices: Prices shows only them, until "Show every product".
     if (x.app === 'prices') {
       if (!TABS.some((y) => y.id === 'prices')) return showToast(t('Your role does not show Prices.'))

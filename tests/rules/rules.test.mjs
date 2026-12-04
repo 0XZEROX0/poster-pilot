@@ -1334,13 +1334,29 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   await ok('staff takes its reply back', updateDoc(doc(st, att), { rk: '1', 'replies.1': deleteField() }))
   await ok('HR manager still gives a penalty after replies', updateDoc(doc(hrm, att), { pens: [{ at: 2, by: 'u-hrm', byName: 'H', date: `${month}-${dd}`, amount: 1, unit: 'days', reason: 'Late' }] }))
   await ok('HR leave line in the activity log', setDoc(doc(hrm, 'activity/hr3'), { at: serverTimestamp(), by: 'u-hrm', byName: 'H', app: 'hr', act: 'hr.leave_ok', what: 'St' }))
+  // Penalty and warning notifications: whoever gives the penalty tells the person under their bell.
+  const PN = (from, to, over = {}) => ({ app: 'hr', ref: `${to}_${month}`, title: 'Penalty', note: 'Late', due: '', to, toName: 'S', from, fromName: 'H', at: serverTimestamp(), read: false, done: false, pen: { amount: 1, unit: 'days', warn: false, date: `${month}-${dd}`, auto: false }, ...over })
+  const pnr = as('u-pn', 'pn@x.com')
+  await ok('HR manager tells staff about its penalty', setDoc(doc(hrm, 'tasks/hp1'), PN('u-hrm', 'u-st')))
+  await ok('quick-penalty role tells staff about a warning', setDoc(doc(pnr, 'tasks/hp2'), PN('u-pn', 'u-st', { title: 'Warning', pen: { amount: 0, unit: 'days', warn: true, date: `${month}-${dd}`, auto: false } })))
+  await no('fixer sends a penalty notification', setDoc(doc(fx, 'tasks/hp3'), PN('u-fx', 'u-st')))
+  await no('staff sends someone a penalty notification', setDoc(doc(st, 'tasks/hp3'), PN('u-st', 'u-hrm')))
+  await no('penalty notification for a month that does not exist', setDoc(doc(hrm, 'tasks/hp3'), PN('u-hrm', 'u-st', { ref: 'u-st_2020-01' })))
+  await no('penalty notification pointing at someone else\'s month', setDoc(doc(hrm, 'tasks/hp3'), PN('u-hrm', 'u-st', { ref: `u-hrm_${month}` })))
+  await no('penalty notification without what was given', setDoc(doc(hrm, 'tasks/hp3'), PN('u-hrm', 'u-st', { pen: null })))
+  await no('penalty notification passed off as automatic', setDoc(doc(hrm, 'tasks/hp3'), PN('u-hrm', 'u-st', { pen: { amount: 1, unit: 'days', warn: false, date: `${month}-${dd}`, auto: true } })))
+  await no('penalty notification in a strange unit', setDoc(doc(hrm, 'tasks/hp3'), PN('u-hrm', 'u-st', { pen: { amount: 1, unit: 'weeks', warn: false, date: `${month}-${dd}`, auto: false } })))
+  await no('a design notification carrying a penalty', setDoc(doc(hrm, 'tasks/hp3'), { ...PN('u-hrm', 'u-st'), app: 'hub' }))
+  await ok('staff (old role) reads its penalty notifications', getDocs(query(collection(st, 'tasks'), where('to', '==', 'u-st'), where('done', '==', false))))
+  await ok('staff marks it read and done', updateDoc(doc(st, 'tasks/hp1'), { read: true, readAt: serverTimestamp(), done: true, doneAt: serverTimestamp() }))
+  await no('staff changes what was taken off', updateDoc(doc(st, 'tasks/hp2'), { pen: { amount: 0, unit: 'days', warn: false, date: `${month}-${dd}`, auto: false } }))
 }
 // notifications: Send to puts a task under the chosen member's bell; only they read it and tick it read or done
 {
   const N = (from, to, over = {}) => ({ app: 'designs', ref: 'tp1', title: 'RTX 4060', note: 'Old price', to, toName: 'T', from, fromName: 'F', at: serverTimestamp(), read: false, done: false, ...over })
   await ok('owner makes an Approver role (saved now, with Send to)', setDoc(doc(boss, 'roles/approver'), { name: 'Approver', perms: ['offers.approve', 'designs.sendto', 'notify'], v: 9 }))
   await ok('owner makes an old Checker role (saved before Send to, approves offers)', setDoc(doc(boss, 'roles/checker'), { name: 'Checker', perms: ['offers.approve'], v: 8 }))
-  await ok('owner makes a new Viewer role without Send to or Notifications', setDoc(doc(boss, 'roles/viewer'), { name: 'Viewer', perms: ['offers.view', 'offers.approve'], v: 10 }))
+  await ok('owner makes a new Viewer role without Send to or Notifications', setDoc(doc(boss, 'roles/viewer'), { name: 'Viewer', perms: ['offers.view', 'offers.approve'], v: 15 }))
   await env.withSecurityRulesDisabled(async (c) => {
     await setDoc(doc(c.firestore(), 'posts/tp1'), { feedback: '', offer: 'Rejected', createdBy: 'u-ck' })
     for (const [uid, role] of [['u-ap', 'approver'], ['u-ck', 'checker'], ['u-vw', 'viewer']]) await setDoc(doc(c.firestore(), `members/${uid}`), { email: `${uid}@x.com`, name: uid, role, joinedAt: 1 })
