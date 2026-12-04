@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { allowed, myId } from '../data/store'
+import { mayChat, seesHub } from '../data/hub'
 import { tasks, unreadCount, useMyTasks, type Task } from '../data/tasks'
 import { isUnread, otherOf, useMyChats } from '../data/chats'
 import { nameOf } from '../data/profiles'
@@ -13,7 +14,7 @@ const when = (ms: number) => (Date.now() - ms < 86400_000 ? agoLabel(ms) : new D
 const APP_LABEL: Record<Task['app'], string> = { designs: 'Design', hub: 'Task', prices: 'Product' }
 
 /** Whether this person gets the bell. */
-export const seesBell = () => allowed('notify') || allowed('hub') || allowed('hub.chat')
+export const seesBell = () => allowed('notify') || seesHub() || mayChat()
 
 /**
  * The bell next to Static OS: how many notifications are unread, and a drop-down list of what was sent to this
@@ -28,7 +29,7 @@ export function Bell({ onOpen, onAll, onChat }: { onOpen: (x: Task) => void; onA
   const box = useRef<HTMLDivElement>(null)
   const pop = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<CSSProperties>({})
-  const { list: talks } = useMyChats(onChat && allowed('hub.chat') ? me : undefined)
+  const { list: talks } = useMyChats(onChat && mayChat() ? me : undefined)
   const newChats = talks.filter((c) => isUnread(c, me))
   const unread = unreadCount(list) + newChats.length
 
