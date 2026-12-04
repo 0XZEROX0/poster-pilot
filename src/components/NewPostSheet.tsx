@@ -117,7 +117,7 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild }: 
   const createLabel = eachOn ? tn('Send %n offers', { n: picked.length }) : fromPrices ? t(dup.same.length ? 'Send anyway' : 'Send to Designer') : t(dup.same.length ? 'Create anyway' : 'Create offer')
 
   return (
-    <Sheet title={t(fromPrices ? 'Send to Designer' : 'New offer')} onClose={onClose} footer={<button className="btn btn-primary" disabled={busy} onClick={create}><Icon name={fromPrices ? 'designer' : 'plus'} size={18} />{createLabel}</button>}>
+    <Sheet title={t(fromPrices ? 'Send to Designer' : 'New design')} onClose={onClose} footer={<button className="btn btn-primary" disabled={busy} onClick={create}><Icon name={fromPrices ? 'designer' : 'plus'} size={18} />{createLabel}</button>}>
       <div className="form narrow">
         {fromPrices && picked.length > 1 && (
           <div className="send-mode">

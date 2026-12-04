@@ -404,6 +404,7 @@ section h2 { font-size: 0.8125rem; font-weight: 600; color: var(--muted); text-t
 .desk-main { overflow-y: auto; min-width: 0; }
 .desk-top { position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline; gap: 14px; padding: 18px 32px 14px; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(14px); }
 .desk-top h1 { font-size: 1.5rem; letter-spacing: -0.01em; }
+.desk-top-add { margin-inline-start: auto; align-self: center; }
 .desk-main .banner { margin: 0 32px 12px; }
 .desk-content { padding: 4px 32px 48px; }
 .desk .view { gap: 24px; }
