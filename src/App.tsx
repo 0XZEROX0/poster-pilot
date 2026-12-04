@@ -1,6 +1,8 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { HomeView, type Tab } from './components/HomeView'
 import { JoinScreen } from './components/JoinScreen'
+import { Bell } from './components/Bell'
+import type { Task } from './data/tasks'
 import { agoLabel, Avatar, Icon, showToast, Toast } from './components/ui'
 import { myNameFor, useProfiles } from './data/profiles'
 import { AppsMenu, usePins } from './components/AppsMenu'
@@ -229,6 +231,14 @@ export default function App() {
   const dotTitle = serverDown ? t('The server does not answer. Open System health.') : signal && signal.state !== 'failed' ? `${t('Engine received the last change')}: ${agoLabel(signal.at)}` : unheard ? t('The engine did not answer the app') : (health ? agoLabel(health.lastSync) : '')
 
   const title = t(tab === 'home' ? (desktop ? 'Dashboard' : 'Static OS') : TABS.find((x) => x.id === tab)!.label)
+  // A notification opens what it is about: a design opens in Designer.
+  const openTask = (x: Task) => {
+    const p = x.app === 'designs' ? data.posts.find((q) => q.id === x.ref) : undefined
+    if (TABS.some((y) => y.id === 'offers')) go('offers')
+    if (p) open(p.id)
+    else showToast(t('This design is no longer where you can open it.'))
+  }
+  const bell = <Bell onOpen={openTask} />
   const banners = (
     <>
       {session.mode === 'demo' && <p className="banner"><b>{t('Demo mode')}.</b> {t('Sample data in this browser. Nothing is posted.')}</p>}
@@ -312,7 +322,7 @@ export default function App() {
     const bar = (
       <header className="appbar">
         {home ? (
-          <span className="appbar-brand"><Logo size={desktop ? 34 : 30} /><span>Static <b>OS</b></span></span>
+          <span className="appbar-brand"><Logo size={desktop ? 34 : 30} /><span>Static <b>OS</b></span>{bell}</span>
         ) : (
           <>
             <button className="icon-btn appbar-home" onClick={() => go('home')} aria-label={t('All apps')} title={t('All apps')}><Icon name="apps" size={20} /></button>
@@ -321,6 +331,7 @@ export default function App() {
           </>
         )}
         <span className="appbar-end">
+          {!home && bell}
           {desktop && addHere && <button className="btn btn-primary" onClick={() => setOverlay({ kind: 'new' })}><Icon name="plus" size={20} />{t('New design')}</button>}
           {session.mode === 'cloud' && (postWork() || seesHealth) && (seesHealth ? <button className={`health health-btn${dotBad ? ' health-bad' : ''}`} title={dotTitle} aria-label={t('System health')} onClick={() => go('health')} /> : <span className={`health${dotBad ? ' health-bad' : ''}`} title={dotTitle} />)}
           <button className="icon-btn" onClick={() => setOverlay({ kind: 'settings' })} aria-label={t('Settings')} title={t('Settings')}><Icon name="settings" /></button>
@@ -358,7 +369,7 @@ export default function App() {
     return (
       <div className="desk">
         <aside className="sidebar">
-          <div className="brand"><Logo size={34} /><span>Static <b>OS</b></span></div>
+          <div className="brand"><Logo size={34} /><span>Static <b>OS</b></span>{bell}</div>
           <nav className="side-nav">
             {TABS.map((x, i) => (
               <Fragment key={x.id}>
@@ -409,6 +420,7 @@ export default function App() {
       <header className="top">
         <Logo size={30} />
         <h1>{title}</h1>
+        {bell}
         {session.mode === 'cloud' && (postWork() || seesHealth) && (seesHealth ? <button className={`health health-btn${dotBad ? ' health-bad' : ''}`} title={dotTitle} aria-label={t('System health')} onClick={() => go('health')} /> : <span className={`health${dotBad ? ' health-bad' : ''}`} title={dotTitle} />)}
         <button className="icon-btn" onClick={() => setOverlay({ kind: 'settings' })} aria-label={t('Settings')}><Icon name="settings" /></button>
       </header>

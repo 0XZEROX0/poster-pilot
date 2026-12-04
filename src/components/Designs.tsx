@@ -6,7 +6,7 @@ import { t } from '../i18n'
 import { Poster } from './Poster'
 import { PriceText } from './PostRow'
 import { Icon, showToast } from './ui'
-import { useSendBack } from './SendBack'
+import { useSendTo } from './SendTo'
 
 /** An approved post goes out only once it has a date and a time, so say when one is still needed. */
 export const approvedText = (p: Post) => (p.postDate && p.postTime ? 'Approved' : 'Approved. Give it a time in the Planner.')
@@ -14,7 +14,7 @@ export const approvedText = (p: Post) => (p.postDate && p.postTime ? 'Approved' 
 /** One finished poster with its decision buttons. */
 export function ReviewCard({ post: p, onOpen }: { post: Post; onOpen: (id: string) => void }) {
   const decide = (feedback: 'Done' | 'Redo' | 'ignore', message: string) => backend.updatePost(p.id, { feedback }).then(() => showToast(t(feedback === 'Done' ? approvedText(p) : message)))
-  const back = useSendBack(p)
+  const back = useSendTo(p)
   return (
     <article className="card">
       <button className="card-poster" onClick={() => onOpen(p.id)} aria-label={t('Edit')}>
