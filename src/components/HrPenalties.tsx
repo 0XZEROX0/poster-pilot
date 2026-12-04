@@ -232,10 +232,11 @@ export type GivePen = Omit<Penalty, 'at' | 'by' | 'byName'>
  * 'Give a penalty' in a person's month: pick a rule and the app counts how many times they had it in the repeat
  * window (reading their months in it, a few documents) and fills in what this time costs. Or type one by hand.
  */
-export function GivePenalty({ uid, month, rules, onGive, busy }: { uid: string; month: string; rules: PenaltyRules; onGive: (p: GivePen) => Promise<boolean>; busy: boolean }) {
+export function GivePenalty({ uid, month, rules, onGive, busy, bare }: { uid: string; month?: string; rules: PenaltyRules; onGive: (p: GivePen) => Promise<boolean>; busy: boolean; bare?: boolean }) {
   const today = cairoNow().date
   const [ruleId, setRuleId] = useState('')
-  const [date, setDate] = useState(month === today.slice(0, 7) ? today : `${month}-01`)
+  // Without a month (the quick Add penalty pop-up): any day up to today, starting on today.
+  const [date, setDate] = useState(!month || month === today.slice(0, 7) ? today : `${month}-01`)
   const [times, setTimes] = useState<number | null>(null)
   const [hand, setHand] = useState<{ warn: boolean; amount: string; unit: Unit }>({ warn: false, amount: '', unit: 'days' })
   const [reason, setReason] = useState('')
@@ -263,8 +264,8 @@ export function GivePenalty({ uid, month, rules, onGive, busy }: { uid: string; 
     if (ok) { setReason(''); setHand({ ...hand, amount: '' }) }
   }
   return (
-    <section className="form pr-give">
-      <h3>{t('Give a penalty')}</h3>
+    <section className={`form pr-give${bare ? ' pr-give-bare' : ''}`}>
+      {!bare && <h3>{t('Give a penalty')}</h3>}
       <div className="hr-one">
         <label><span>{t('Rule')}</span>
           <select value={ruleId} onChange={(e) => setRuleId(e.target.value)}>
@@ -272,7 +273,7 @@ export function GivePenalty({ uid, month, rules, onGive, busy }: { uid: string; 
             {rules.list.filter((r) => r.on).map((r) => <option key={r.id} value={r.id}>{ruleName(r)}</option>)}
           </select>
         </label>
-        <label><span>{t('Day')}</span><input type="date" value={date} min={`${month}-01`} max={`${month}-31`} onChange={(e) => setDate(e.target.value)} /></label>
+        <label><span>{t('Day')}</span><input type="date" value={date} min={month ? `${month}-01` : undefined} max={month ? `${month}-31` : today} onChange={(e) => e.target.value && setDate(e.target.value)} /></label>
       </div>
       {rule ? (
         <p className="pr-give-result">

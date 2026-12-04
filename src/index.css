@@ -2171,6 +2171,8 @@ button.pr-row:hover { background: var(--surface-2); }
 .pr-give-result { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--bad-soft); color: var(--bad); }
 .pr-give-result span { color: var(--text-2); font-size: 0.875rem; }
 .pr-give-result b { font-size: 1.1rem; }
+.pr-give-bare { background: none; box-shadow: none; padding: 0; margin-top: 12px; }
+.hr-quick { display: flex; justify-content: flex-end; }
 .hr-pen.warn { border-inline-start-color: var(--warn); }
 .hr-pen.warn b { color: var(--warn); }
 
