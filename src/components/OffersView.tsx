@@ -116,8 +116,7 @@ function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: str
   const again = () => backend.updatePost(p.id, { offer: '' }).then(() => showToast(t('Sent for approval again')))
   return (
     <article className={`card offer${rejected ? ' card-problem' : ''}`}>
-      {/* The design, made automatically when the offer was added. A sent-back offer only shows one it already has, and an
-          approved one (management's "Approved, not posted yet") shows its finished design. */}
+      {/* The design, made automatically when the offer was added. A sent-back offer only shows one it already has. */}
       {(approved ? Boolean(p.posterUrl) : (!rejected || Boolean(p.posterUrl))) && <div className="card-poster"><Poster post={p} zoom /></div>}
       <div className="card-body">
         <h3 dir="auto">{titleOf(p)}</h3>
@@ -192,16 +191,15 @@ function sortOffers(list: Post[], order: Order) {
   return cmp ? list.slice().sort(cmp) : list
 }
 
-type Show = '' | 'offers' | 'designs' | 'building' | 'back' | 'later' | 'skipped'
+type Show = '' | 'offers' | 'designs' | 'building' | 'back' | 'skipped'
 const SHOWS: { id: Exclude<Show, ''>; label: string }[] = [
   { id: 'offers', label: 'Offers' }, { id: 'designs', label: 'Designs' }, { id: 'building', label: 'Being built' }, { id: 'back', label: 'Sent back' },
-  { id: 'later', label: 'Approved, not posted yet' }, { id: 'skipped', label: 'Skipped' },
+  { id: 'skipped', label: 'Skipped' },
 ]
 
 /**
  * Offers and their designs in one place (Offers and Review were two apps before the design was made on the offer):
- * offers waiting for approval, finished designs waiting for theirs, sent-back offers, skipped posters, and for
- * management the approved ones not posted yet.
+ * offers waiting for approval, finished designs waiting for theirs, sent-back offers and skipped posters. Once approved, a post leaves Designer for the Planner (where it gets its date and time).
  */
 export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) => void }) {
   const [query, setQuery] = useKept('offers.search', '')
@@ -217,13 +215,10 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
   const designsAll = seesDesigns ? data.posts.filter((p) => stageOf(p) === 'review') : []
   // Skipped posters that do have a poster: the ones worth a second look.
   const skippedAll = seesDesigns ? data.posts.filter((p) => stageOf(p) === 'skipped' && (p.posterUrl || p.kind)) : []
-  // Management also sees the offers that were approved but are not posted yet, to edit or delete them.
-  const manage = seesOffers && allowed('offers.manage')
   // Posters still being made (an offer sent to Designer and approved at once, or a design being made again): shown with
   // their 'being built' tile so they do not vanish from Designer until the poster is ready (perm 'designs.building').
   const buildingAll = allowed('designs.building') ? data.posts.filter((p) => !p.kind && stageOf(p) === 'building') : []
-  const laterAll = manage ? data.posts.filter((p) => !p.kind && !buildingAll.includes(p) && ['building', 'fix', 'scheduled', ...(seesDesigns ? [] : ['review'])].includes(stageOf(p))) : []
-  const all = [...pending, ...designsAll, ...buildingAll, ...laterAll, ...skippedAll]
+  const all = [...pending, ...designsAll, ...buildingAll, ...skippedAll]
   // Search by item name (also category, brand and style), like the other pages, or by price (500 EGP either way).
   const [order, setOrderState] = useState<Order>(savedOrder)
   const setOrder = (o: Order) => {
@@ -252,13 +247,12 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
     designs: (p) => designsAll.includes(p),
     building: (p) => buildingAll.includes(p),
     back: (p) => stageOf(p) === 'offer' && offerOf(p) === 'rejected',
-    later: (p) => laterAll.includes(p),
     skipped: (p) => skippedAll.includes(p),
   }
   const lists = Object.fromEntries(Object.entries(inGroup).map(([k, f]) => [k, sorted.filter(f)])) as Record<Exclude<Show, ''>, Post[]>
   const totals: Record<Exclude<Show, ''>, number> = {
     offers: pending.filter((p) => offerOf(p) === 'waiting').length, designs: designsAll.length, building: buildingAll.length,
-    back: pending.filter((p) => offerOf(p) === 'rejected').length, later: laterAll.length, skipped: skippedAll.length,
+    back: pending.filter((p) => offerOf(p) === 'rejected').length, skipped: skippedAll.length,
   }
   // A group that just emptied falls back to everything. Skipped posters show only under their own chip.
   const active: Show = show && totals[show] ? show : ''
@@ -344,7 +338,6 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
           {group('designs', 'Designs to approve')}
           {group('building', 'Being built')}
           {group('back', 'Sent back')}
-          {group('later', 'Approved, not posted yet')}
           {listed.length === 0 && <Empty icon="search" text={t('Nothing matches.')} />}
         </>
       )}

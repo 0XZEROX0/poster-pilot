@@ -18,7 +18,7 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.view': ['See offers', 'See the Offers page and the price comparison, without approving or changing anything.'],
   'offers.create': ['Create offers', 'Make a new post and edit its items, prices and caption.'],
   'offers.approve': ['Approve offers', 'Approve or send back offers made by other people.'],
-  'offers.manage': ['Manage all offers', 'For management: edit any offer (products, prices, caption), also after it was approved, and delete it, as long as it is not on the Facebook schedule or posted. Approved offers show in Offers too.'],
+  'offers.manage': ['Manage all offers', 'For management: edit any offer (products, prices, caption), also after it was approved, and delete it, as long as it is not on the Facebook schedule or posted. Approved offers wait in the Planner.'],
   'designs.approve': ['Approve designs', 'Approve, redo or skip finished posters (Designs).'],
   fix: ['Fix problems', 'Retry, change photos and ignore errors in Fix.'],
   schedule: ['Schedule', 'Set, move and cancel times in the Planner.'],

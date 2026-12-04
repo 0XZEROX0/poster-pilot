@@ -356,7 +356,7 @@ export const ar: Record<string, string> = {
   'Make a new post and edit its items, prices and caption.': 'إنشاء بوست جديد وتعديل منتجاته وأسعاره ونصه.',
   'Approve offers': 'الموافقة على العروض',
   'Manage all offers': 'إدارة كل العروض',
-  'For management: edit any offer (products, prices, caption), also after it was approved, and delete it, as long as it is not on the Facebook schedule or posted. Approved offers show in Offers too.': 'للإدارة: تعديل أي عرض (المنتجات والأسعار والكابشن) حتى بعد الموافقة عليه، وحذفه طالما لم يُجدول على فيسبوك أو يُنشر. العروض الموافق عليها تظهر في العروض أيضًا.',
+  'For management: edit any offer (products, prices, caption), also after it was approved, and delete it, as long as it is not on the Facebook schedule or posted. Approved offers wait in the Planner.': 'للإدارة: تعديل أي عرض (المنتجات والأسعار والكابشن) حتى بعد الموافقة عليه، وحذفه طالما لم يُجدول على فيسبوك أو يُنشر. العروض الموافق عليها تنتظر في المخطط.',
   'Approved, not posted yet': 'تمت الموافقة، لم يُنشر بعد',
   'Delete this offer?': 'حذف هذا العرض؟',
   'On the Facebook schedule: cancel its schedule first, then it can be deleted.': 'مجدول على فيسبوك: ألغِ الجدولة أولًا، ثم يمكن حذفه.',
