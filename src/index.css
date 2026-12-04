@@ -2454,6 +2454,14 @@ button.pr-row:hover { background: var(--surface-2); }
 .ptag-new { background: var(--orange); color: #fff; }
 .ptag-back { background: var(--good-soft); color: var(--good); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--good) 35%, transparent); }
 .send-tags { display: inline-flex; gap: 6px; flex: none; }
+
+/* Hub members: each person and what they may do in the Hub. */
+.hub-members-hint { margin: 0 0 10px; }
+.hub-member { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.hub-member .hub-who { min-width: 0; flex: 1 1 180px; }
+.hub-level { display: grid; gap: 2px; flex: 0 1 260px; min-width: 0; }
+.hub-level select { width: 100%; }
+.hub-member-out { opacity: .65; }
 /* A penalty or warning under the bell: a thin line on the side in the warning colour; automatic ones show a clock. */
 .bell-pen .bell-open { border-inline-start: 3px solid var(--bad); border-start-start-radius: 4px; border-end-start-radius: 4px; }
 .bell-pen.warn .bell-open { border-inline-start-color: var(--warn); }

@@ -1,5 +1,5 @@
 import { type User } from 'firebase/auth'
-import { collection, doc, getDoc, getDocs, setDoc } from 'firebase/firestore'
+import { collection, deleteDoc, doc, getDoc, getDocs, setDoc } from 'firebase/firestore'
 import { useSyncExternalStore } from 'react'
 import { firestore } from './firebase'
 
@@ -81,6 +81,31 @@ export async function loadProfiles() {
   } catch {
     loaded = false
   }
+}
+
+/** Takes a person off the list on this device (they left the system), so the Hub and Send to stop showing them. */
+export function dropProfile(uid: string) {
+  if (!profiles.has(uid)) return
+  const next = new Map(profiles)
+  next.delete(uid)
+  profiles = next
+  listeners.forEach((l) => l())
+}
+
+/**
+ * Someone who manages people (they may list everyone inside) clears the pictures of people who were removed, so
+ * nobody sees them in the Hub any more. Runs once a visit; any failure is left for next time.
+ */
+export async function pruneGone() {
+  if (!firestore) return
+  try {
+    await loadProfiles()
+    const inside = new Set((await getDocs(collection(firestore, 'members'))).docs.map((d) => d.id))
+    for (const uid of [...profiles.keys()].filter((x) => !inside.has(x))) {
+      await deleteDoc(doc(firestore, 'profiles', uid)).catch(() => {})
+      dropProfile(uid)
+    }
+  } catch { /* the role may not list people */ }
 }
 
 const googleName = (user: User) => user.displayName || user.email || ''

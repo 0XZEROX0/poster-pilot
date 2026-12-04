@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { chatIdOf, chats, isUnread, MAX_TEXT, otherOf, useMyChats, type Chat } from '../data/chats'
 import { addDays, cairoNow } from '../data/logic'
 import { nameOf } from '../data/profiles'
-import { allowed, myId } from '../data/store'
+import { myId } from '../data/store'
+import { HUB_LEVEL_HINT, HUB_LEVEL_LABEL, HUB_LEVELS, inHub, loadHub, mayChat, mayManageHub, maySendTask, mayStartChat, setLevel, setLevelOf, useHubAccess, type HubLevel } from '../data/hub'
 import { ASK_LABEL, isLate, isNews, STATUS_LABEL, statusOf, tasks, TASK_STATUSES, useMyTasks, type Task, type TaskStatus } from '../data/tasks'
 import { useKept } from '../data/kept'
 import { locale, t, tn } from '../i18n'
@@ -16,9 +17,9 @@ import { Avatar, Empty, FilterBar, FilterPick, Icon, agoLabel, showToast } from 
 //
 // Reads: My tasks uses the bell's own listener (open tasks only); done and sent tasks are read once, when asked.
 
-type View = 'team' | 'chats' | 'mine' | 'sent'
-const VIEWS: View[] = ['team', 'chats', 'mine', 'sent']
-const VIEW_LABEL: Record<View, string> = { team: 'Team', chats: 'Messages', mine: 'My tasks', sent: 'Sent tasks' }
+type View = 'team' | 'chats' | 'mine' | 'sent' | 'members'
+const VIEWS: View[] = ['team', 'chats', 'mine', 'sent', 'members']
+const VIEW_LABEL: Record<View, string> = { team: 'Team', chats: 'Messages', mine: 'My tasks', sent: 'Sent tasks', members: 'Hub members' }
 
 /** The view in the address: #/hub, #/hub/chats, #/hub/mine, #/hub/sent, and #/hub/chat/<member> opens a conversation. */
 const viewFromHash = (): View => {
@@ -27,9 +28,6 @@ const viewFromHash = (): View => {
 }
 const chatFromHash = () => location.hash.match(/^#\/hub\/chat\/([^/]+)/)?.[1] ?? null
 
-export const seesHub = () => allowed('hub')
-export const maySendTask = () => allowed('hub.task')
-export const mayChat = () => allowed('hub.chat')
 
 const STATUS_TONE: Record<TaskStatus, string> = { new: 'chip-info', seen: '', doing: 'chip-warn', done: 'chip-good' }
 const APP_LABEL: Record<Task['app'], string> = { designs: 'Design', hub: 'Task', prices: 'Product', hr: 'Penalty' }
@@ -72,7 +70,10 @@ export function HubView({ onOpenTask }: { onOpenTask: (x: Task) => void }) {
   const today = cairoNow().date
   const waiting = open.filter((x) => !x.read).length
   const unread = talks.filter((c) => isUnread(c, me)).length
-  const views = VIEWS.filter((v) => v !== 'chats' || mayChat())
+  useHubAccess()
+  // Opening the Hub reads who is in it again, so a change made by another admin shows.
+  useEffect(() => { void loadHub(true) }, [])
+  const views = VIEWS.filter((v) => (v === 'chats' ? mayChat() : v === 'members' ? mayManageHub() : v === 'sent' ? maySendTask() || view === 'sent' : true))
   // Closing a conversation opened from the bell leaves the address on the Hub.
   const close = () => { setTo(null); if (chatFromHash()) history.replaceState(null, '', '#/hub') }
 
@@ -106,6 +107,7 @@ export function HubView({ onOpenTask }: { onOpenTask: (x: Task) => void }) {
       {view === 'chats' && <ChatList talks={talks} me={me} onPick={setTo} />}
       {view === 'mine' && <MyTasks me={me} open={open} today={today} onOpenTask={onOpenTask} />}
       {view === 'sent' && <SentTasks me={me} today={today} />}
+      {view === 'members' && mayManageHub() && <HubMembers me={me} />}
       {to && <SendSheet uid={to} me={me} open={open} talk={talks.find((c) => c.id === chatIdOf(me, to))} today={today} onClose={close} onOpenTask={onOpenTask} />}
     </div>
   )
@@ -116,14 +118,11 @@ export function HubView({ onOpenTask }: { onOpenTask: (x: Task) => void }) {
  * Each bubble shows how many open tasks that person sent this one.
  */
 function Orbit({ open, talks, me, onPick }: { open: Task[]; talks: Chat[]; me: string; onPick: (uid: string) => void }) {
-  const members = useMembers()
-  const rings = useMemo(() => {
-    const out: { uid: string; name: string }[][] = []
-    let rest = members
-    let size = 8
-    while (rest.length) { out.push(rest.slice(0, size)); rest = rest.slice(size); size += 6 }
-    return out
-  }, [members])
+  useHubAccess()
+  // Only people in the system now (removed ones drop off) and not taken out of the Hub.
+  const members = useMembers().filter((m) => inHub(m.uid))
+  const rings: { uid: string; name: string }[][] = []
+  for (let rest = members, size = 8; rest.length; size += 6) { rings.push(rest.slice(0, size)); rest = rest.slice(size) }
   const fromCount = (uid: string) => open.filter((x) => x.from === uid).length
   const unreadFrom = new Set(talks.filter((c) => isUnread(c, me)).map((c) => otherOf(c, me)))
   // Ring radius as a share of the circle; more rings sit closer together.
@@ -320,7 +319,7 @@ function ChatBox({ me, uid, name, talk }: { me: string; uid: string; name: strin
   return (
     <div className="hub-chat">
       <div className="hub-msgs" role="log" aria-label={tn('Messages with %name', { name })}>
-        {msgs.length === 0 && <p className="muted hub-chat-empty">{tn('Write the first message to %name.', { name })}</p>}
+        {msgs.length === 0 && <p className="muted hub-chat-empty">{mayStartChat() ? tn('Write the first message to %name.', { name }) : t('You can answer messages here, but you cannot start one.')}</p>}
         {msgs.map((m, i) => {
           const day = new Date(m.at).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
           const head = day !== lastDay
@@ -337,11 +336,11 @@ function ChatBox({ me, uid, name, talk }: { me: string; uid: string; name: strin
         })}
         <div ref={end} />
       </div>
-      <div className="hub-write">
+      {(msgs.length > 0 || mayStartChat()) && <div className="hub-write">
         <textarea dir="auto" rows={1} value={text} maxLength={MAX_TEXT} placeholder={t('Write a message')} aria-label={t('Write a message')}
           onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send() } }} />
         <button className="btn btn-primary" disabled={busy || !text.trim()} onClick={send} aria-label={t('Send')} title={t('Send')}><Icon name="send" size={18} /></button>
-      </div>
+      </div>}
     </div>
   )
 }
@@ -389,7 +388,7 @@ function SendSheet({ uid, me, open, talk, today, onClose, onOpenTask }: { uid: s
               <label><span>{t('Note (optional)')}</span><textarea dir="auto" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} /></label>
               <label><span>{t('Done by (optional)')}</span><input type="date" value={due} min={today} max={addDays(today, 365)} onChange={(e) => setDue(e.target.value)} /></label>
             </div>
-          ) : <p className="muted">{t('Your role cannot send tasks.')}</p>}
+          ) : <p className="muted">{t('You can only receive tasks in the Hub.')}</p>}
           {theirs.length > 0 && (
             <section className="hub-theirs">
               <h3>{tn('Open tasks from %name', { name })}</h3>
@@ -399,5 +398,59 @@ function SendSheet({ uid, me, open, talk, today, onClose, onOpenTask }: { uid: s
         </>
       )}
     </Sheet>
+  )
+}
+
+type MemberShow = 'all' | HubLevel | 'role'
+/**
+ * Hub members, like a group's members list: everyone in the system now, and what each may do in the Hub. "As their
+ * role allows" follows Settings > Roles, so a new employee shows up by themselves.
+ */
+function HubMembers({ me }: { me: string }) {
+  useHubAccess()
+  const all = useMembers()
+  const people = useMemo(() => [{ uid: me, name: nameOf(me) || t('You') }, ...all], [all, me])
+  const [show, setShow] = useKept<MemberShow>('hub.members.show', 'all')
+  const [busy, setBusy] = useState('')
+  const levelOf = (uid: string): HubLevel | 'role' => setLevelOf(uid) || 'role'
+  const shown = people.filter((p) => show === 'all' || levelOf(p.uid) === show)
+  const count = (v: MemberShow) => people.filter((p) => levelOf(p.uid) === v).length
+  async function change(uid: string, v: string) {
+    setBusy(uid)
+    try {
+      await setLevel(uid, v === 'role' ? '' : v as HubLevel)
+      showToast(t('Saved'))
+    } catch (e) { refused(e) }
+    setBusy('')
+  }
+  return (
+    <>
+      <p className="muted hub-members-hint">{t('Choose what each person can do in the Hub. "As their role allows" follows Settings > Roles, so new people join by themselves.')}</p>
+      <FilterBar>
+        <FilterPick label={t('Show')} value={show} onChange={(v) => setShow(v as MemberShow)}
+          options={[
+            { value: 'all', label: t('Everyone'), count: people.length },
+            ...HUB_LEVELS.map((l) => ({ value: l, label: t(HUB_LEVEL_LABEL[l]), count: count(l) })),
+            { value: 'role', label: t('As their role allows'), count: count('role') },
+          ]} />
+      </FilterBar>
+      <div className="mt-list hub-list">
+        {shown.length === 0 ? <Empty icon="users" text={t('Nobody here.')} /> : shown.map((p) => {
+          const lv = levelOf(p.uid)
+          return (
+            <div key={p.uid} className={`mt-card hub-member${lv === 'out' ? ' hub-member-out' : ''}`}>
+              <span className="hub-who"><Avatar uid={p.uid} name={p.name} size={36} /><span dir="auto">{p.name}{p.uid === me ? ` (${t('you')})` : ''}</span></span>
+              <label className="hub-level">
+                <select aria-label={tn('What %name can do in the Hub', { name: p.name })} value={lv} disabled={busy === p.uid} onChange={(e) => void change(p.uid, e.target.value)}>
+                  <option value="role">{t('As their role allows')}</option>
+                  {HUB_LEVELS.map((l) => <option key={l} value={l}>{t(HUB_LEVEL_LABEL[l])}</option>)}
+                </select>
+                <small className="muted">{lv === 'role' ? t('Follows Settings > Roles.') : t(HUB_LEVEL_HINT[lv])}</small>
+              </label>
+            </div>
+          )
+        })}
+      </div>
+    </>
   )
 }

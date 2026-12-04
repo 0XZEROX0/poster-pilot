@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hr.mypen'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -74,6 +74,29 @@ service cloud.firestore {
     }
     function isAdmin() {
       return can('people');
+    }
+    // Who is in the Hub, set in the Hub itself like a group (hub/access): levels.<member id> is 'admin' (adds people and
+    // says what they may do), 'send' (sends tasks and starts messages), 'receive' (gets tasks and answers messages) or
+    // 'out' (not in the Hub). A person not listed goes by their role, as before.
+    function hubPath() {
+      return /databases/$(database)/documents/hub/access;
+    }
+    function hubLvl(uid) {
+      return exists(hubPath()) ? get(hubPath()).data.levels.get(uid, '') : '';
+    }
+    function hubSees(perm, v) {
+      let l = hubLvl(request.auth.uid);
+      return l != '' ? l != 'out' : canNew(perm, v, allPerms());
+    }
+    function hubSends(perm, v, from) {
+      let l = hubLvl(request.auth.uid);
+      return l != '' ? l in ['admin', 'send'] : canNew(perm, v, from);
+    }
+    function hubOpen(uid) {
+      return hubLvl(uid) != 'out';
+    }
+    function hubManages() {
+      return isOwner() || canNew('hub.admin', 14, ['people']) || hubLvl(request.auth.uid) == 'admin';
     }
     // Who may set which Feedback. Taking a post off the schedule belongs to scheduling. Text, photo and video
     // posts (`custom`) are made and approved in the Planner, by the people who schedule.
@@ -257,7 +280,8 @@ service cloud.firestore {
           || request.resource.data.photo.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+'))
         && request.resource.data.custom is bool
         && (!('nameCustom' in request.resource.data) || request.resource.data.nameCustom is bool);
-      allow delete: if signedIn() && (request.auth.uid == uid || isOwner());
+      // Someone who manages people also clears the picture of a person no longer in the system.
+      allow delete: if signedIn() && (request.auth.uid == uid || isOwner() || (isAdmin() && !exists(memberPath(uid))));
     }
 
     match /requests/{uid} {
@@ -701,12 +725,12 @@ service cloud.firestore {
         && d.at == request.time && d.read == false && d.done == false;
     }
     match /tasks/{id} {
-      allow read: if isMember() && ((resource.data.to == request.auth.uid && (canNew('notify', 9, allPerms()) || canNew('hub', 10, allPerms()) || canNew('hr.mypen', 15, allPerms()))) || resource.data.from == request.auth.uid);
+      allow read: if isMember() && ((resource.data.to == request.auth.uid && (canNew('notify', 9, allPerms()) || hubSees('hub', 10) || canNew('hr.mypen', 15, allPerms()))) || resource.data.from == request.auth.uid);
       allow create: if isMember() && taskOk(request.resource.data)
         && exists(memberPath(request.resource.data.to))
         && ((request.resource.data.app == 'designs' && canNew('designs.sendto', 9, ['offers.approve'])
             && exists(/databases/$(database)/documents/posts/$(request.resource.data.ref)))
-          || (request.resource.data.app == 'hub' && canNew('hub.task', 10, ['people', 'designs.sendto']))
+          || (request.resource.data.app == 'hub' && hubSends('hub.task', 10, ['people', 'designs.sendto']) && hubOpen(request.resource.data.to))
           || (request.resource.data.app == 'prices' && canNew('prices.sendto', 12, ['prices.edit', 'prices.designer'])
             && exists(/databases/$(database)/documents/prices/$(request.resource.data.ref.split('/')[0])))
           || (request.resource.data.app == 'hr' && canAny(['hr', 'hr.pen'])
@@ -736,6 +760,7 @@ service cloud.firestore {
         && d.users is list && d.users.size() == 2 && d.users[0] < d.users[1] && id == d.users[0] + '_' + d.users[1]
         && request.auth.uid in d.users
         && exists(memberPath(d.users[0] == request.auth.uid ? d.users[1] : d.users[0]))
+        && hubOpen(d.users[0] == request.auth.uid ? d.users[1] : d.users[0])
         && d.msgs is list && d.msgs.size() == 1 && msgOk(d.msgs[0])
         && d.seen.keys().hasOnly([request.auth.uid]) && chatLastOk(d);
     }
@@ -752,11 +777,21 @@ service cloud.firestore {
     }
     match /chats/{id} {
       // A chat not written yet reads as empty for either of its two people (the first message is added in a transaction).
-      allow read: if isMember() && canNew('hub.chat', 11, allPerms())
+      allow read: if isMember() && hubSees('hub.chat', 11)
         && (resource == null ? request.auth.uid in id.split('_') : request.auth.uid in resource.data.users);
-      allow create: if isMember() && canNew('hub.chat', 11, allPerms()) && chatNewOk(id, request.resource.data);
-      allow update: if isMember() && request.auth.uid in resource.data.users && canNew('hub.chat', 11, allPerms())
+      // Starting a conversation needs 'send' in the Hub; someone who only receives can still answer.
+      allow create: if isMember() && hubSends('hub.chat', 11, allPerms()) && chatNewOk(id, request.resource.data);
+      allow update: if isMember() && request.auth.uid in resource.data.users && hubSees('hub.chat', 11)
         && (chatSendOk(request.resource.data, resource.data) || chatSeenOk(request.resource.data, resource.data));
+      allow delete: if isOwner();
+    }
+    match /hub/{id} {
+      allow read: if isMember() && id == 'access';
+      allow create, update: if isMember() && id == 'access' && hubManages()
+        && request.resource.data.keys().hasOnly(['levels', 'at', 'by'])
+        && request.resource.data.levels is map && request.resource.data.levels.size() <= 300
+        && request.resource.data.levels.values().hasOnly(['admin', 'send', 'receive', 'out'])
+        && request.resource.data.by == request.auth.uid && request.resource.data.at == request.time;
       allow delete: if isOwner();
     }
     // Website orders (orders/W<website order id>), one document each with its whole event log inside.

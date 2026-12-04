@@ -5,7 +5,7 @@ import type { Backend } from './backend'
 import { auth, firebaseConfigured, firestore } from './firebase'
 import { createFirestoreBackend } from './firestoreBackend'
 import { createLocalBackend } from './localBackend'
-import { loadProfiles, myNameFor, syncMyProfile } from './profiles'
+import { loadProfiles, myNameFor, pruneGone, syncMyProfile } from './profiles'
 import { askToJoin, cancelRequest, findAccess, POST_PAGES, watchMembership, zonesFor, type Access, type Page, type Perm, type Standing } from './team'
 import { emptyData, type Data } from './types'
 import { showToast } from '../components/ui'
@@ -136,7 +136,7 @@ async function enter() {
   if (known) {
     set(known)
     listen()
-    void syncMyProfile(user).then(loadProfiles)
+    void syncMyProfile(user).then(loadProfiles).then(() => { if (allowed('people')) void pruneGone() })
   }
   try {
     const found = await findAccess(firestore, user)
@@ -150,7 +150,7 @@ async function enter() {
     if (inside()) {
       // A changed role can read other kinds of posts: listen again with the new one.
       listen()
-      if (!known) void syncMyProfile(user).then(loadProfiles)
+      if (!known) void syncMyProfile(user).then(loadProfiles).then(() => { if (allowed('people')) void pruneGone() })
     } else {
       stop()
       stop = () => {}

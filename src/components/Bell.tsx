@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { allowed, myId } from '../data/store'
+import { mayChat, seesHub } from '../data/hub'
 import { tasks, unreadCount, useMyTasks, type Task, type TaskPen } from '../data/tasks'
 import { isUnread, otherOf, useMyChats } from '../data/chats'
 import { nameOf } from '../data/profiles'
@@ -23,7 +24,7 @@ export function penAmount(p: TaskPen): string {
 const dayText = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) : '')
 
 /** Whether this person gets the bell. */
-export const seesBell = () => allowed('notify') || allowed('hub') || allowed('hub.chat') || allowed('hr.mypen')
+export const seesBell = () => allowed('notify') || seesHub() || mayChat() || allowed('hr.mypen')
 
 /**
  * The bell next to Static OS: how many notifications are unread, and a drop-down list of what was sent to this
@@ -40,7 +41,7 @@ export function Bell({ onOpen, onAll, onChat }: { onOpen: (x: Task) => void; onA
   const box = useRef<HTMLDivElement>(null)
   const pop = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<CSSProperties>({})
-  const { list: talks } = useMyChats(onChat && allowed('hub.chat') ? me : undefined)
+  const { list: talks } = useMyChats(onChat && mayChat() ? me : undefined)
   const newChats = talks.filter((c) => isUnread(c, me))
   const unread = unreadCount(list) + newChats.length
 
