@@ -4,6 +4,10 @@ import { costKey, costs, type CostMap } from '../data/costs'
 import { t, tn } from '../i18n'
 import { Sheet } from './Sheet'
 import { Icon, showToast } from './ui'
+import { addDays, cairoNow } from '../data/logic'
+import { nameOf } from '../data/profiles'
+import { ASK_LABEL, ASKS, itemsTitle, MAX_ITEMS, tasks, type Ask } from '../data/tasks'
+import { useMembers } from './SendTo'
 
 // Prices: tick several products (or all that the filters show), then change them together, delete them
 // ('Change many products at once', perm 'prices.bulk' with 'prices.edit') or send them to Designer as offers
@@ -28,7 +32,7 @@ export function TickBox({ on, onToggle, name }: { on: boolean; onToggle: () => v
 }
 
 /** The bar over the page while products are ticked. */
-export function PriceBulkBar({ n, total, onAll, onNone, onEdit, onDelete, onSend }: { n: number; total: number; onAll: () => void; onNone: () => void; onEdit?: () => void; onDelete?: () => Promise<void>; onSend?: () => void }) {
+export function PriceBulkBar({ n, total, onAll, onNone, onEdit, onDelete, onSend, onSendTo }: { n: number; total: number; onAll: () => void; onNone: () => void; onEdit?: () => void; onDelete?: () => Promise<void>; onSend?: () => void; onSendTo?: () => void }) {
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   if (!n) return null
@@ -45,6 +49,7 @@ export function PriceBulkBar({ n, total, onAll, onNone, onEdit, onDelete, onSend
       <button className="link" onClick={n < total ? onAll : onNone}>{n < total ? `${t('Select all')} (${total})` : t('Select none')}</button>
       <span className="bulk-actions">
         {onSend && <button className="btn btn-small btn-primary" disabled={busy} onClick={onSend}><Icon name="designer" size={16} />{t('Send to Designer')}</button>}
+        {onSendTo && <button className="btn btn-small" disabled={busy} onClick={onSendTo}><Icon name="send" size={16} />{t('Send to a member')}</button>}
         {onEdit && <button className="btn btn-small" disabled={busy} onClick={onEdit}><Icon name="edit" size={16} />{t('Edit')}</button>}
         {onDelete && <button className="btn btn-small btn-danger" disabled={busy} onClick={del}><Icon name="trash" size={16} />{asking ? tn('Yes, delete %n', { n }) : t('Delete')}</button>}
       </span>
@@ -182,6 +187,64 @@ export function ManyEditSheet({ list, cats, costMap, onClose, onDone }: { list: 
           {list.slice(0, 6).map(({ cat, item }) => <li key={`${cat.id}/${item.id}`} dir="auto">{item.name} <span className="muted">· {cat.name}</span></li>)}
           {list.length > 6 && <li className="muted">{tn('and %n more', { n: list.length - 6 })}</li>}
         </ul>
+      </div>
+    </Sheet>
+  )
+}
+
+/**
+ * Send the ticked products to a member ('Send products to a member'): who, what to do (make a design, an ad, post it,
+ * add it to the website, check the price), a note and, if needed, the day. It lands in their tasks and under their bell;
+ * opening it shows only these products in Prices. Products never on the website suggest "Add it to the website".
+ */
+export function PriceSendSheet({ list, onClose, onSent }: { list: Ticked[]; onClose: () => void; onSent: () => void }) {
+  const members = useMembers()
+  const offWeb = list.filter((x) => !x.item.web).length
+  const [to, setTo] = useState('')
+  const [ask, setAsk] = useState<Ask>(offWeb === list.length ? 'website' : 'design')
+  const [note, setNote] = useState('')
+  const [due, setDue] = useState('')
+  const [busy, setBusy] = useState(false)
+  const today = cairoNow().date
+  const sending = list.slice(0, MAX_ITEMS)
+  async function send() {
+    if (!to) return showToast(t('Choose who gets it.'))
+    setBusy(true)
+    try {
+      const items = sending.map(({ cat, item }) => ({ c: cat.id, p: item.id, n: item.name }))
+      await tasks.send({ app: 'prices', ref: `${items[0].c}/${items[0].p}`, title: itemsTitle(items), note, due, ask, items, to, toName: nameOf(to) })
+      showToast(tn('Sent to %name', { name: nameOf(to) || t('Someone') }))
+      onSent()
+    } catch (e) {
+      showToast((e as { code?: string }).code === 'permission-denied' ? t('Your role does not allow this. Make sure the latest rules are published in Firebase.') : t('Could not save. Check the connection.'))
+    }
+    setBusy(false)
+  }
+  return (
+    <Sheet title={t('Send to a member')} onClose={onClose}
+      footer={<div className="actions"><button className="btn btn-primary" disabled={busy || !to} onClick={send}><Icon name="send" size={18} />{t('Send')}</button><button className="btn btn-ghost" onClick={onClose}>{t('Cancel')}</button></div>}>
+      <div className="form">
+        <label><span>{t('Send to')}</span>
+          <select value={to} onChange={(e) => setTo(e.target.value)} autoFocus>
+            <option value="">{t('Choose a member')}</option>
+            {members.map((m) => <option key={m.uid} value={m.uid}>{m.name}</option>)}
+          </select>
+        </label>
+        <label><span>{t('What should they do?')}</span>
+          <select value={ask} onChange={(e) => setAsk(e.target.value as Ask)}>
+            {ASKS.map((a) => <option key={a} value={a}>{t(ASK_LABEL[a])}</option>)}
+          </select>
+        </label>
+        <label><span>{t('Note (optional)')}</span><textarea dir="auto" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+        <label><span>{t('Done by (optional)')}</span><input type="date" value={due} min={today} max={addDays(today, 365)} onChange={(e) => setDue(e.target.value)} /></label>
+        <div className="send-items">
+          <span className="muted">{tn(sending.length === 1 ? '%n product' : '%n products', { n: sending.length })}{list.length > MAX_ITEMS ? ` · ${tn('only the first %n are sent', { n: MAX_ITEMS })}` : ''}</span>
+          <ul>
+            {sending.map(({ cat, item }) => (
+              <li key={`${cat.id}/${item.id}`}><span dir="auto">{item.name}</span>{!item.web && <span className="chip chip-warn">{t('Not on the website')}</span>}</li>
+            ))}
+          </ul>
+        </div>
       </div>
     </Sheet>
   )

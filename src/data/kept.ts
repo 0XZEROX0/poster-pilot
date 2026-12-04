@@ -36,6 +36,14 @@ export function writeKept(key: string, value: unknown) {
   }
 }
 
+/** Prices shows only these products ("category/product"), as sent in a task. Works whether Prices is open or not. */
+export function showOnlyProducts(ids: string[]) {
+  writeKept('prices.only', ids)
+  writeKept('prices.cat', '')
+  writeKept('prices.search', '')
+  dispatchEvent(new CustomEvent('pp:prices-only', { detail: ids }))
+}
+
 /** Every kept filter is dropped, so the next person on this device starts with clean pages. */
 export function forgetKept() {
   memory.clear()

@@ -12,7 +12,7 @@ import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, onSnapsh
 //   roles/{id}       { name, perms, pages }                    the roles the owner made, and what each may do
 
 /** What a role may do. The same list is in firestore.rules, which is what really enforces it. */
-export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat'] as const
+export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto'] as const
 export type Perm = (typeof PERMS)[number]
 export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.view': ['See offers', 'See the offers in Designer and their price comparison, without approving or changing anything.'],
@@ -36,6 +36,7 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   'prices.builds': ['Add builds and bundles', 'Make a PC build or a bundle from price-list products and save it in the price list with its own fixed price (Prices, Build / bundle). Needs Edit prices too.'],
   'prices.bulk': ['Change many products at once', 'Tick several products in Prices (or all of them) and delete them, or change their category, stock, company, warranty, group or prices together. Needs Edit prices too.'],
   'prices.designer': ['Send products to Designer', 'Tick products in Prices and send them to Designer as offers, choosing the design and caption there, one offer for each product or one offer with all of them. Works without Create offers. With Approve designs too, these offers skip offer approval and go straight to their design.'],
+  'prices.sendto': ['Send products to a member', 'Tick products in Prices and send them to a member as a task: what to do (make a design, an ad, post it on Facebook and Instagram, add it to the website, check the price), a note and, if needed, the day. It shows under their bell and in their Hub tasks, and opening it shows only those products in Prices.'],
   'prices.bundles.send': ['Send bundles to Designer', 'A Send to Designer button on bundles in Prices (and in their Quick view) that sends the bundle to Designer as an offer, like Send products to Designer. With Approve designs too, the offer skips offer approval and goes straight to its design.'],
   'designs.building': ['See posters being built', 'Designer shows the posters that are still being made (offers sent to Designer and posters being made again) under "Being built", with a filter to see only them.'],
   'builds.photos': ['Choose photos of PC build parts', 'In Designer, a PC build offer shows each part that goes on its poster (case, motherboard, graphics card...). A photo link can be pasted, or a website photo chosen, for each part, and the poster is made again with it.'],
@@ -112,6 +113,7 @@ export const PERM_GROUPS: PermGroup[] = [
     { title: 'Price list', perms: ['prices.edit', 'prices.categories', 'prices.bulk', 'prices.builds', 'prices.quick'] },
     { title: 'Hidden prices', perms: ['prices.web', 'cost'] },
     { title: 'Send to Designer', perms: ['prices.designer', 'prices.bundles.send', 'prices.builds.send'] },
+    { title: 'Send to a member', perms: ['prices.sendto'] },
     { title: 'Quotes', perms: ['quotes.all', 'quotes.discount', 'quotes.edit'] },
   ] }),
   group({ id: 'designer', title: OFFERS_APP, hint: 'Offers and their designs in one place, fixing problems, and the database.', icon: 'designer', pages: ['offers', 'fix', 'database'], sections: [
@@ -186,7 +188,7 @@ export function newCode(): string {
 
 const out = (access: Access): Standing => ({ access, role: '', roleName: '', perms: [], pages: [] })
 /** Permissions that came after roles were first saved. A role saved before one existed (no `v`, or a lower one) keeps seeing it, so nothing disappears. */
-const ROLE_VERSION = 11
+const ROLE_VERSION = 12
 // HR is off unless the owner ticks it for a role (they test it with some people first), so 'hr.clock' is not given to older roles.
 // Quick view of builds and bundles only shows what the role already sees, so roles saved before it get it too.
 // Everyone already in gets the bell (notifications), the Hub (their own tasks) and messages.
@@ -200,7 +202,9 @@ const ADDED_IF: [number, Perm, Perm[]][] = [[5, 'prices.bundles.send', ['designs
   // Choosing who gets a sent-back design goes to roles saved before it that could send back. The database rules hold the same.
   [9, 'designs.sendto', ['offers.approve']],
   // Sending tasks from the Hub goes to roles saved before it that manage people or could already send designs to a member.
-  [10, 'hub.task', ['people', 'designs.sendto']]]
+  [10, 'hub.task', ['people', 'designs.sendto']],
+  // Sending ticked products to a member goes to roles saved before it that edit prices or send products to Designer.
+  [12, 'prices.sendto', ['prices.edit', 'prices.designer']]]
 const asRole = (id: string, data: { name?: string; perms?: string[]; pages?: string[]; v?: number } | undefined): RoleDef | null => {
   if (!data) return null
   const v = typeof data.v === 'number' ? data.v : 1

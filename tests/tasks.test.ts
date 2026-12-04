@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanTask, isLate, newestFirst, statusOf, toTask, unreadCount } from '../src/data/tasks'
+import { cleanTask, isLate, itemsTitle, newestFirst, statusOf, toTask, unreadCount } from '../src/data/tasks'
 
 describe('notifications', () => {
   const T = (id: string, at: number, read: boolean, done = false) => toTask(id, { app: 'designs', ref: 'p1', title: 'X', note: '', to: 'a', from: 'b', at, read, done })
@@ -29,5 +29,12 @@ describe('notifications', () => {
     expect(cleanTask({ ...base, due: '2026-12-10' }).due).toBe('2026-12-10')
     expect(cleanTask({ ...base, due: 'tomorrow' }).due).toBe('')
     expect(cleanTask(base).due).toBe('')
+  })
+  it('carries what to do and the products only for a task from Prices', () => {
+    const items = [{ c: 'vga', p: 'd1', n: 'RTX 5060' }, { c: 'vga', p: 'd2', n: 'RTX 5070' }]
+    const c = cleanTask({ app: 'prices', ref: 'vga/d1', title: itemsTitle(items), note: '', to: 'u', toName: 'U', ask: 'design', items })
+    expect([c.ask, c.items?.length, c.title]).toEqual(['design', 2, 'RTX 5060 +1'])
+    expect('ask' in cleanTask({ app: 'hub', ref: '', title: 'x', note: '', to: 'u', toName: 'U', ask: 'design', items })).toBe(false)
+    expect(toTask('t', { app: 'prices', ask: 'dance', items: [{ c: 'a', p: 'b', n: 'c' }, null] })).toMatchObject({ ask: '', items: [{ c: 'a', p: 'b', n: 'c' }] })
   })
 })
