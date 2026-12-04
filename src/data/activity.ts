@@ -22,6 +22,7 @@ export const ACTIVITY_ACTS = {
   people: ['join.accepted', 'join.declined', 'member.removed', 'member.role', 'role.saved', 'role.deleted', 'code.reset'],
   settings: ['templates.saved', 'engine.run', 'comment.templates'],
   tickets: ['ticket.opened', 'ticket.step', 'ticket.edited', 'ticket.deleted', 'ticket.step_removed'],
+  leads: ['lead.added', 'lead.edited', 'lead.step', 'lead.deleted'],
   orders: ['order.added', 'order.edited', 'order.step', 'order.step_removed', 'order.deleted'],
   hr: ['hr.settings', 'hr.shifts', 'hr.fixed', 'hr.penalty', 'hr.penalty_removed', 'hr.file', 'hr.note', 'hr.leave_ok', 'hr.leave_no', 'hr.review', 'hr.device', 'hr.staff', 'hr.leave_rules', 'hr.penalty_rules', 'hr.auto_penalties', 'hr.kpi', 'hr.kpi_setup', 'hr.bonus', 'hr.bonus_rules'],
 } as const
@@ -29,10 +30,10 @@ type AppWrites = typeof ACTIVITY_ACTS
 export type WriteApp = keyof AppWrites
 
 /** The apps the Activity page filters by. Engine and website lines carry their own app. */
-export const APPS = ['posters', 'prices', 'builder', 'orders', 'tickets', 'hr', 'people', 'settings', 'website', 'engine'] as const
+export const APPS = ['posters', 'prices', 'builder', 'orders', 'leads', 'tickets', 'hr', 'people', 'settings', 'website', 'engine'] as const
 export type ActivityApp = (typeof APPS)[number]
 export const APP_LABEL: Record<ActivityApp, string> = {
-  posters: 'Offers and posters', prices: 'Prices', builder: 'Builder', orders: 'Orders', tickets: 'Maintenance', hr: 'HR', people: 'People', settings: 'Settings', website: 'Website', engine: 'Engine',
+  posters: 'Offers and posters', prices: 'Prices', builder: 'Builder', orders: 'Orders', leads: 'Leads', tickets: 'Maintenance', hr: 'HR', people: 'People', settings: 'Settings', website: 'Website', engine: 'Engine',
 }
 
 /** English text for each kind of line that is not a post's history line (those are in history.ts). */
@@ -58,6 +59,10 @@ export const ACTIVITY_TEXT: Record<string, string> = {
   'ticket.edited': 'Maintenance ticket changed',
   'ticket.deleted': 'Maintenance ticket deleted',
   'ticket.step_removed': 'Maintenance step taken out',
+  'lead.added': 'Lead added',
+  'lead.edited': 'Lead details changed',
+  'lead.step': 'Lead follow-up added',
+  'lead.deleted': 'Lead deleted',
   'order.added': 'Order added by hand',
   'order.edited': 'Order details changed',
   'order.step': 'Order step added',

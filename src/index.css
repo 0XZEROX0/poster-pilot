@@ -1250,7 +1250,15 @@ button.stock:hover { filter: brightness(1.15); }
 .mt { display: flex; flex-direction: column; gap: 14px; padding: 4px 16px 110px; min-width: 0; }
 /* On the phone the page already has its 16px side margin: no second one. */
 main > .mt, main > .hr { padding-inline: 0; }
-.page-maintenance .mt { padding: 0; }
+.page-maintenance .mt, .page-leads .mt { padding: 0; }
+/* Leads (Online sales) reuse the Maintenance list and detail. */
+.leads-due { text-align: start; width: 100%; background: var(--warn-soft); color: var(--warn); font-weight: 600; }
+.leads-due b { margin-inline-start: 6px; text-decoration: underline; }
+.lead-status { display: grid; gap: 6px; }
+.lead-seg { display: flex; flex-wrap: wrap; }
+.lead-seg button { flex: 1 1 auto; padding: 0 12px; }
+.lead-next { display: grid; gap: 8px; }
+.bad-text { color: var(--bad); font-weight: 600; }
 .mt-top { display: flex; align-items: center; gap: 12px; }
 .mt-top .search { flex: 1; min-width: 0; max-width: none; }
 .mt-top > .btn { flex: none; }

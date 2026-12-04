@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -383,6 +383,7 @@ service cloud.firestore {
           || (d.app == 'settings' && ((d.act == 'templates.saved' && can('templates.edit')) || (d.act == 'comment.templates' && can('comment.templates')) || d.act == 'engine.run'))
           || (d.app == 'tickets' && ((d.act == 'ticket.opened' && can('tickets')) || (d.act in ['ticket.step', 'ticket.edited'] && can('tickets.edit'))
               || (d.act in ['ticket.deleted', 'ticket.step_removed'] && isOwner())))
+          || (d.app == 'leads' && ((d.act in ['lead.added', 'lead.edited', 'lead.step'] && canAny(['leads', 'leads.edit'])) || (d.act == 'lead.deleted' && (isOwner() || can('leads.delete')))))
           || (d.app == 'orders' && ((d.act in ['order.step', 'order.added', 'order.edited'] && can('orders.edit')) || (d.act == 'order.edited' && can('orders.change'))
               || (d.act == 'order.deleted' && (isOwner() || can('orders.delete'))) || (d.act == 'order.step_removed' && isOwner())))
           || (d.app == 'hr' && d.act == 'hr.fixed' && can('hr.fix'))
@@ -619,6 +620,46 @@ service cloud.firestore {
         && request.resource.data.createdByName == resource.data.createdByName
         && (request.resource.data.steps.size() > resource.data.steps.size() || request.resource.data.steps == resource.data.steps || isOwner());
       allow delete: if isOwner();
+    }
+    // Leads: customers who asked about a product online, one document each with its whole follow-up log inside
+    // (leads/{auto id}). 'See and add leads' reads them, adds new ones and logs follow-ups and status changes on any
+    // lead, and changes the details only of the leads they added; 'Edit any lead' changes any lead's details.
+    // The log can only grow. 'Delete leads' (and the owner) delete a lead.
+    function leadOk(d) {
+      return d.keys().hasOnly(['name', 'phone', 'username', 'chatUrl', 'platform', 'seller', 'sellerId', 'category', 'product', 'productId', 'date', 'status', 'nextOn', 'notes', 'closed', 'createdAt', 'createdBy', 'createdByName', 'updatedAt', 'steps'])
+        && d.name is string && d.name.size() <= 120
+        && d.phone is string && d.phone.size() <= 40
+        && d.username is string && d.username.size() <= 120
+        && d.chatUrl is string && d.chatUrl.size() <= 500
+        && d.platform in ['whatsapp', 'facebook', 'instagram', 'tiktok', 'phone', 'website', 'store', 'other']
+        && d.seller is string && d.seller.size() <= 120
+        && d.sellerId is string && d.sellerId.size() <= 128
+        && d.category is string && d.category.size() <= 80
+        && d.product is string && d.product.size() <= 300
+        && d.productId is string && d.productId.size() <= 40
+        && d.date is string && d.date.size() <= 10
+        && d.status in ['new', 'talking', 'followup', 'won', 'lost']
+        && d.closed == (d.status in ['won', 'lost'])
+        && d.nextOn is string && d.nextOn.size() <= 10
+        && d.notes is string && d.notes.size() <= 2000
+        && d.createdByName is string && d.createdByName.size() <= 200
+        && d.steps is list && d.steps.size() <= 300
+        && d.updatedAt == request.time;
+    }
+    match /leads/{id} {
+      allow read: if canAny(['leads', 'leads.edit', 'leads.delete']);
+      allow create: if canAny(['leads', 'leads.edit']) && leadOk(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.steps.size() <= 2;
+      allow update: if canAny(['leads', 'leads.edit']) && leadOk(request.resource.data)
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdByName == resource.data.createdByName
+        && (request.resource.data.steps.size() > resource.data.steps.size() || request.resource.data.steps == resource.data.steps)
+        && (can('leads.edit') || resource.data.createdBy == request.auth.uid
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closed', 'nextOn', 'steps', 'updatedAt']));
+      allow delete: if isOwner() || can('leads.delete');
     }
     // Website orders (orders/W<website order id>), one document each with its whole event log inside.
     // Only the engine makes them and writes the website part (customer, items, totals, website status), with its
