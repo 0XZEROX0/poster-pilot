@@ -12,7 +12,7 @@ import { Poster } from './Poster'
 import { StageChip } from './PostRow'
 import { CategoryPick, categoryOn, Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
 import { useKept } from '../data/kept'
-import { maySendBack, onFacebook, sendBack, useSendBack } from './SendBack'
+import { maySendBack, mayChoose, onFacebook, sendToMaker, useSendTo } from './SendTo'
 
 const egp = (n: number) => `${n.toLocaleString('en-US')} EGP`
 const stockOf = (h: MarketHit) => (h.inStock === false ? t('out of stock') : h.inStock === null ? t('stock unknown') : '')
@@ -86,7 +86,7 @@ function MarketBox({ post: p }: { post: Post }) {
 /** A poster that is still being made: its 'being built' tile, what it is, and who sent it. Tap to open it. */
 function BuildingCard({ post: p, onOpen }: { post: Post; onOpen: (id: string) => void }) {
   useProfiles()
-  const back = useSendBack(p)
+  const back = useSendTo(p)
   return (
     <article className="card">
       <button className="card-poster" onClick={() => onOpen(p.id)} aria-label={t('Edit')}><Poster post={p} zoom /></button>
@@ -104,7 +104,7 @@ function BuildingCard({ post: p, onOpen }: { post: Post; onOpen: (id: string) =>
 /** One offer waiting for a decision: its design (made automatically), what is in it, who made it, and the decision buttons. */
 function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: string) => void; noBefore: boolean }) {
   useProfiles()
-  const back = useSendBack(p)
+  const back = useSendTo(p)
   const [deleting, setDeleting] = useState(false)
   const mine = ownOffer(p)
   // An offer that was already approved (shown to management only): it has a poster or is getting one.
@@ -270,7 +270,7 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
       { label: 'Approve', icon: 'check', tone: 'primary' as const, run: (id: string) => { const p = open(id); if (p && allowed('offers.approve')) return approveOffer(p); return design(id) ? backend.updatePost(id, { feedback: 'Done' }) : false } },
     ] : []),
     ...(allowed('offers.approve') ? [
-      { label: 'Send back', run: (id: string) => { const p = post(id); return p && maySendBack(p) ? sendBack(p, '') : false } },
+      { label: mayChoose() ? 'Send to maker' : 'Send back', run: (id: string) => { const p = post(id); return p && maySendBack(p) ? sendToMaker(p) : false } },
     ] : []),
     // Makes the design again: a waiting offer's (one that is being made already is skipped), or a finished one.
     ...(mayEditOffer() ? [{ label: 'Redo design', icon: 'redo', run: (id: string) => { const p = post(id); if (p && mayRedo(p)) return askRedo(id); const d = design(id); return d && !d.kind ? askRedo(id) : false } }] : []),
