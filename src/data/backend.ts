@@ -1,5 +1,5 @@
 import type { EngineJob } from './nudge'
-import type { CaptionTemplate, CommentTemplate, Data, LogEntry, NewPost, Post, VersionPhotos } from './types'
+import type { CaptionTemplate, CommentTemplate, Data, LogEntry, NewPost, Post, TogetherExtra, VersionPhotos } from './types'
 
 /** Where the app's data lives. The screens only use this, so the store behind it can change. */
 export interface Backend {
@@ -8,6 +8,11 @@ export interface Backend {
   /** Resolves to the new post's id. */
   addPost(post: NewPost): Promise<string>
   updatePost(id: string, patch: Partial<Post>): Promise<void>
+  /**
+   * "Post together": makes the album post (already approved, with its time or Post now and its first comments) and puts
+   * the designs into it, all in one step: everything is saved, or nothing. Resolves to the album's id.
+   */
+  postTogether(album: NewPost & TogetherExtra, designs: { id: string; patch: Partial<Post> }[]): Promise<string>
   removePost(id: string): Promise<void>
   saveTemplates(templates: CaptionTemplate[]): Promise<void>
   /** First comment templates (catalog/commentTemplates). */

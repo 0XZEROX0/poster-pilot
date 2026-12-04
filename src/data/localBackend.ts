@@ -129,7 +129,7 @@ export function createLocalBackend(): Backend {
     }, 2500))
   }
 
-  return {
+  const api: Backend = {
     subscribe(onData) {
       listeners.add(onData)
       onData(data)
@@ -142,6 +142,13 @@ export function createLocalBackend(): Backend {
       // A text, photo or video post keeps its caption and has no offer to approve.
       commit({ ...data, posts: [{ ...post, id, order, posterUrl: '', photoStatus: '', feedback: '', scheduledFor: '', caption: post.kind ? post.caption ?? '' : '', fbStatus: '', igStatus: '', fbPostId: '', createdAt: Date.now(), ...(post.kind ? {} : { offer: '' as const }), createdBy: 'demo-maker', createdByName: 'Demo maker' }, ...data.posts] })
       engine(id)
+      return id
+    },
+    async postTogether(album, designs) {
+      const { feedback, postDate, postTime, postNow, ...rest } = album
+      const id = await api.addPost({ ...rest, postDate: '', postTime: '' })
+      for (const d of designs) await api.updatePost(d.id, { ...d.patch, album: id })
+      await api.updatePost(id, { feedback, postDate, postTime, ...(postNow ? { postNow } : {}) })
       return id
     },
     async updatePost(id, given) {
@@ -188,6 +195,7 @@ export function createLocalBackend(): Backend {
       return log.filter((e) => e.act === 'deleted')
     },
   }
+  return api
 }
 
 export function resetDemo() {

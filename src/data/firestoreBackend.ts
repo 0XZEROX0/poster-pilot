@@ -106,6 +106,46 @@ export function createFirestoreBackend(db: Firestore, zones: () => string[] | nu
       nudgeEngine(getAuth(db.app), post.kind ? ['app'] : ['app', 'market'])
       return ref.id
     },
+    async postTogether(album, designs) {
+      // One batch: the album (approved, with its time and first comments) and every design put into it. If anything
+      // is refused, nothing is saved, so a failed try never leaves an empty album behind or designs hidden in it.
+      const ref = doc(collection(db, 'posts'))
+      const me = getAuth(db.app).currentUser
+      const entry = (postId: string, e: Record<string, unknown> | null) => e && { ...e, postId, by: me?.uid ?? '', byName: myNameFor(me), at: serverTimestamp() }
+      const write = (b: WriteBatch, withLog: boolean) => {
+        b.set(ref, { ...blankPost, ...album, order: -Date.now(), createdAt: Date.now(), zone: 'offer', createdBy: me?.uid ?? '', createdByName: myNameFor(me), appNew: true, appDirty: true, appEditedAt: serverTimestamp() })
+        if (withLog) {
+          b.set(doc(collection(db, 'log')), entry(ref.id, describeNew(album))!)
+          const when = describe(undefined, { feedback: album.feedback, postDate: album.postDate, postTime: album.postTime, ...(album.postNow ? { postNow: album.postNow } : {}) })
+          if (when) b.set(doc(collection(db, 'log')), entry(ref.id, when)!)
+        }
+        for (const { id, patch: given } of designs) {
+          const patch: Partial<Post> = { ...given, album: ref.id }
+          const edits: Record<string, unknown> = {}
+          for (const [key, value] of Object.entries(patch)) {
+            edits[key] = value
+            if (!APP_ONLY.has(key)) edits[`appEdits.${key}`] = value
+          }
+          if (Object.keys(edits).some((k) => k.startsWith('appEdits.'))) Object.assign(edits, { appDirty: true, appEditedAt: serverTimestamp() })
+          b.update(doc(db, 'posts', id), edits)
+          const e = withLog ? entry(id, describe(known.get(id), patch)) : null
+          if (e) b.set(doc(collection(db, 'log')), e)
+        }
+      }
+      const first = writeBatch(db)
+      write(first, true)
+      try {
+        await first.commit()
+      } catch (e) {
+        if ((e as { code?: string }).code !== 'permission-denied') throw e
+        // Database rules from before the history existed refuse the history lines: save the rest on its own.
+        const alone = writeBatch(db)
+        write(alone, false)
+        await alone.commit()
+      }
+      nudgeEngine(getAuth(db.app), ['app'])
+      return ref.id
+    },
     async updatePost(id, given) {
       // With "Also add to the website" on, a new price, product, approval or time brings the website product up to date.
       const webAsk = webAskFor(known.get(id), given)
