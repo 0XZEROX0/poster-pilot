@@ -11,6 +11,7 @@ const COLORS: Record<string, string> = {
   prices: '#f05828',
   builder: '#2f6bd8',
   maintenance: '#0f9488',
+  leads: '#5b8c1a',
   orders: '#c2410c',
   offers: '#e04a7a',
   review: '#7a5af0',
@@ -33,7 +34,7 @@ const COLORS: Record<string, string> = {
 export const APP_GROUPS: { title: string; ids: string[] }[] = [
   { title: 'Overview', ids: ['dashboard', 'fix', 'database'] },
   { title: 'Shop', ids: ['prices', 'builder'] },
-  { title: 'Online sales', ids: ['orders'] },
+  { title: 'Online sales', ids: ['orders', 'leads'] },
   { title: 'Posters', ids: ['calendar', 'brainstorm', 'posted'] },
   { title: 'Team', ids: ['offers', 'maintenance', 'hr', 'activity', 'health'] },
 ]
