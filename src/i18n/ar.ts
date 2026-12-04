@@ -2436,4 +2436,9 @@ export const ar: Record<string, string> = {
   'only the first %n are sent': 'تُرسل أول %n فقط',
   'Send products to a member': 'إرسال المنتجات إلى عضو',
   'Tick products in Prices and send them to a member as a task: what to do (make a design, an ad, post it on Facebook and Instagram, add it to the website, check the price), a note and, if needed, the day. It shows under their bell and in their Hub tasks, and opening it shows only those products in Prices.': 'حدد منتجات في الأسعار وأرسلها إلى عضو كمهمة: المطلوب (تصميم، إعلان، نشر على فيسبوك وإنستجرام، إضافة إلى الموقع، مراجعة السعر)، وملاحظة، وإن لزم اليوم. تظهر تحت الجرس عنده وفي مهامه في المركز، وفتحها يعرض هذه المنتجات فقط في الأسعار.',
+  'New arrival': 'وصل حديثًا',
+  'Back in stock': 'عاد للمخزون',
+  'New arrivals': 'وصل حديثًا',
+  'See New arrival and Back in stock': 'رؤية وصل حديثًا وعاد للمخزون',
+  'In Prices, a product added to the list shows "New arrival" and one that was out of stock and comes back (in the app or on the website) shows "Back in stock", for 3 days. The Stock drop-down can show only those.': 'في الأسعار، المنتج المضاف للقائمة يظهر عليه "وصل حديثًا"، والمنتج الذي نفد ثم عاد (في التطبيق أو على الموقع) يظهر عليه "عاد للمخزون"، لمدة 3 أيام. ويمكن لقائمة المخزون أن تعرضها فقط.',
 }

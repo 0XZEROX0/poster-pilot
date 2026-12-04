@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { nameOf } from '../data/profiles'
-import { bulkPatches, casePsu, productOf, fieldLabel, loadWebProducts, matches, money, newProductId, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, usePrices, webNameDiff, webNeedsOption, webPending, type ItemPatch, type PriceCategory, type PriceChange, type PriceItem, type WebOption, type WebProduct } from '../data/prices'
+import { bulkPatches, casePsu, productOf, fieldLabel, loadWebProducts, matches, money, newProductId, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, TAG_LABEL, tagOf, usePrices, webNameDiff, webNeedsOption, webPending, type ItemPatch, type PriceCategory, type PriceChange, type PriceItem, type WebOption, type WebProduct } from '../data/prices'
 import { costKey, costs, lowestPrice, profitOf, profitText, setCostShown, useCosts, useCostShown, type CostMap } from '../data/costs'
 import { allowed } from '../data/store'
 import { locale, t, tn } from '../i18n'
@@ -90,7 +90,8 @@ export function PricesView({ data }: { data: Data }) {
   const [cat, setCat] = useKept('prices.cat', '')
   const [search, setSearch] = useKept('prices.search', '')
   const [hidden, setHidden] = useKept('prices.hidden', false)
-  const [stock, setStock] = useKept<'' | 'in' | 'out'>('prices.stock', '')
+  const [stock, setStock] = useKept<StockFilter>('prices.stock', '')
+  const canTags = allowed('prices.tags')
   const [webF, setWebF] = useKept<WebFilter>('prices.web', '')
   // Products sent in a task ("category/product"): only they show, whatever the other filters, until cleared.
   const [only, setOnly] = useKept<string[]>('prices.only', [])
@@ -143,7 +144,7 @@ export function PricesView({ data }: { data: Data }) {
       for (const c of cats) for (const item of c.items) if (only.includes(`${c.id}/${item.id}`)) out.push({ cat: c, item })
       return out
     }
-    for (const c of current ? [current] : cats) for (const item of c.items) if ((hidden || !item.hidden) && (!stock || (stock === 'out') === Boolean(item.out)) && webOk(item, webF) && matches(item, search)) out.push({ cat: c, item })
+    for (const c of current ? [current] : cats) for (const item of c.items) if ((hidden || !item.hidden) && stockOk(item, stock) && webOk(item, webF) && matches(item, search)) out.push({ cat: c, item })
     return out
   }, [cats, current, search, hidden, stock, webF, only])
   // The numbers beside every filter choice count what the other filters leave: with In stock picked,
@@ -151,14 +152,14 @@ export function PricesView({ data }: { data: Data }) {
   const counts = useMemo(() => {
     type Skip = 'cat' | 'stock' | 'web' | 'hidden'
     const keep = (c: PriceCategory, i: PriceItem, skip: Skip) => (skip === 'cat' || !current || c.id === current.id)
-      && (skip === 'hidden' || hidden || !i.hidden) && (skip === 'stock' || !stock || (stock === 'out') === Boolean(i.out))
+      && (skip === 'hidden' || hidden || !i.hidden) && (skip === 'stock' || stockOk(i, stock))
       && (skip === 'web' || webOk(i, webF)) && matches(i, search)
     const n = (skip: Skip, test: (i: PriceItem, c: PriceCategory) => boolean) => cats.reduce((sum, c) => sum + c.items.filter((i) => keep(c, i, skip) && test(i, c)).length, 0)
     const byCat = new Map(cats.map((c) => [c.id, c.items.filter((i) => keep(c, i, 'cat')).length]))
     return {
       byCat,
       total: [...byCat.values()].reduce((a, b) => a + b, 0),
-      stock: { '': n('stock', () => true), in: n('stock', (i) => !i.out), out: n('stock', (i) => Boolean(i.out)) },
+      stock: { '': n('stock', () => true), in: n('stock', (i) => !i.out), out: n('stock', (i) => Boolean(i.out)), new: n('stock', (i) => tagOf(i) === 'new'), back: n('stock', (i) => tagOf(i) === 'back') },
       web: Object.fromEntries((['', 'check', 'names', 'linked', 'none', 'cheaper'] as WebFilter[]).map((f) => [f, n('web', (i) => webOk(i, f))])) as Record<WebFilter, number>,
       hidden: n('hidden', (i) => Boolean(i.hidden)),
     }
@@ -224,7 +225,8 @@ export function PricesView({ data }: { data: Data }) {
           <FilterBar>
             {!wide && <FilterPick label={t('Category')} value={cat} onChange={setCat} options={[{ value: '', label: t('All categories'), count: total }, ...cats.map((c) => ({ value: c.id, label: c.name, count: counts.byCat.get(c.id) ?? 0 }))]} />}
             <FilterPick label={t('Stock')} value={stock} onChange={(v) => setStock(v as typeof stock)}
-              options={[{ value: '', label: t('All stock'), count: counts.stock[''] }, { value: 'in', label: t('In stock'), count: counts.stock.in }, { value: 'out', label: t('Out of stock'), count: counts.stock.out }]} />
+              options={[{ value: '', label: t('All stock'), count: counts.stock[''] }, { value: 'in', label: t('In stock'), count: counts.stock.in }, { value: 'out', label: t('Out of stock'), count: counts.stock.out },
+                ...(canTags ? [{ value: 'new', label: t('New arrivals'), count: counts.stock.new }, { value: 'back', label: t('Back in stock'), count: counts.stock.back }] : [])]} />
             <FilterPick label={t('Website')} value={webF} onChange={(v) => setWebF(v as typeof webF)}
               options={[
                 { value: '', label: t('All'), count: counts.web[''] },
@@ -359,6 +361,17 @@ type WebFilter = '' | 'check' | 'names' | 'linked' | 'none' | 'cheaper'
 const webOk = (item: PriceItem, f: WebFilter) =>
   !f || (f === 'cheaper' ? isCheaperElsewhere(item) : f === 'check' ? Boolean(item.web && (!item.web.ok || webNeedsOption(item))) : f === 'names' ? Boolean(item.web?.ok && webNameDiff(item)) : f === 'linked' ? Boolean(item.web?.ok) : !item.web?.ok)
 
+type StockFilter = '' | 'in' | 'out' | 'new' | 'back'
+/** In stock, out of stock, or (with the tags) added or back in stock in the last few days. */
+const stockOk = (item: PriceItem, f: StockFilter) => !f || (f === 'new' || f === 'back' ? allowed('prices.tags') && tagOf(item) === f : (f === 'out') === Boolean(item.out))
+
+/** "New arrival" or "Back in stock" for a few days, for roles with 'See New arrival and Back in stock'. */
+function TagChip({ item }: { item: PriceItem }) {
+  const tag = allowed('prices.tags') ? tagOf(item) : ''
+  if (!tag) return null
+  return <span className={`ptag ptag-${tag}`}>{t(TAG_LABEL[tag])}</span>
+}
+
 /** Where the product stands with the website, as a small chip next to its name. */
 /** "PC build · 7 parts" on a build or bundle, with its parts on hover. */
 function KindChip({ item }: { item: PriceItem }) {
@@ -399,6 +412,7 @@ function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, o
             {item.warranty ? <span>{tn('%n y', { n: item.warranty })}</span> : null}
             {item.hidden && <Chip tone="warn">{t('Hidden')}</Chip>}
             <KindChip item={item} />
+            <TagChip item={item} />
             {out > 0 && <Chip tone="warn">{tn(out === 1 ? '%n part out of stock' : '%n parts out of stock', { n: out })}</Chip>}
             {onQuick && <QuickViewButton onOpen={onQuick} />}
             {onSendBundle && <SendBundleButton onSend={onSendBundle} />}
@@ -448,6 +462,7 @@ function PriceCard({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen,
             {item.warranty ? <Chip>{tn('%n y', { n: item.warranty })}</Chip> : null}
             {item.hidden && <Chip tone="warn">{t('Hidden')}</Chip>}
             <KindChip item={item} />
+            <TagChip item={item} />
             {out > 0 && <Chip tone="warn">{tn(out === 1 ? '%n part out of stock' : '%n parts out of stock', { n: out })}</Chip>}
             {onQuick && <QuickViewButton onOpen={onQuick} />}
             {onSendBundle && <SendBundleButton onSend={onSendBundle} />}

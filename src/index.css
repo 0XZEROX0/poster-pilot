@@ -2449,3 +2449,8 @@ button.pr-row:hover { background: var(--surface-2); }
 .send-items { display: grid; gap: 6px; font-size: 0.875rem; }
 .send-items ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 220px; overflow-y: auto; }
 .send-items li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 10px; background: var(--surface-2); }
+/* Prices: New arrival / Back in stock tags (a few days) */
+.ptag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
+.ptag-new { background: var(--orange); color: #fff; }
+.ptag-back { background: var(--good-soft); color: var(--good); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--good) 35%, transparent); }
+.send-tags { display: inline-flex; gap: 6px; flex: none; }

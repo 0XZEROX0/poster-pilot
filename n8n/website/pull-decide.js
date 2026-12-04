@@ -3,7 +3,8 @@
 // - website = app: only the record of what the website has (web.*) is brought up to date.
 // - the app has a change the website has not got yet (app value <> web.*): the app wins, the sync sends it.
 // - otherwise the website changed: the app takes the website's value (Online price, Online sale, stock), web.* too, so
-//   nothing is sent back, and a history line by "Website" is written. A website name change only updates web.name;
+//   nothing is sent back, and a history line by "Website" is written. Back in stock on the website also sets backAt
+//   (the app's "Back in stock" tag for 3 days). A website name change only updates web.name;
 //   the app then shows "Name differs on the website" to choose a name.
 // One commit per category, only if the category did not change since it was read (else it is tried next run).
 const S = $('Settings').first().json;
@@ -43,7 +44,7 @@ $input.all().forEach((it, i) => {
       else if (m !== s.sale) web.sale = s.sale; }
     // Stock.
     { const a = it2.out === true ? 'outofstock' : 'instock', m = w.stock ? (w.stock === 'outofstock' ? 'outofstock' : 'instock') : null;
-      if (s.stock !== a) { if (m === a) { if (s.stock === 'outofstock') set.out = true; else del.push('out'); web.stock = s.stock; changes.push({ f: 'out', from: stockLabel(a), to: stockLabel(s.stock) }); } }
+      if (s.stock !== a) { if (m === a) { if (s.stock === 'outofstock') set.out = true; else { del.push('out'); set.backAt = Date.now(); } web.stock = s.stock; changes.push({ f: 'out', from: stockLabel(a), to: stockLabel(s.stock) }); } }
       else if (m !== s.stock) web.stock = s.stock; }
     // Name on the website: recorded only (the app asks which name to keep).
     if (s.name && s.name !== String(w.name || '').replace(/\s+/g, ' ').trim()) web.name = s.name;
