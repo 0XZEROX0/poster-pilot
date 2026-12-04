@@ -1,4 +1,5 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { loadHub, seesHub, useHubAccess } from './data/hub'
 import { HomeView, type Tab } from './components/HomeView'
 import { JoinScreen } from './components/JoinScreen'
 import { Bell } from './components/Bell'
@@ -77,7 +78,7 @@ function fetchAllLater() {
 }
 
 /** What a tab needs. A tab the person's role cannot use is not shown. */
-const NEEDS: Partial<Record<Tab, Perm>> = { hub: 'hub', fix: 'fix', calendar: 'schedule', activity: 'activity.view', health: 'health.view', brainstorm: 'brainstorm', maintenance: 'tickets', orders: 'orders' }
+const NEEDS: Partial<Record<Tab, Perm>> = { fix: 'fix', calendar: 'schedule', activity: 'activity.view', health: 'health.view', brainstorm: 'brainstorm', maintenance: 'tickets', orders: 'orders' }
 
 const ALL_TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
@@ -122,11 +123,15 @@ export default function App() {
   useLang()
   const session = useSession()
   useProfiles()
+  useHubAccess()
   const signal = useEngineSignal()
+  // Who is in the Hub (set in the Hub itself): one read once inside.
+  const inside = session.mode === 'demo' || session.access === 'in'
+  useEffect(() => { if (inside) void loadHub() }, [inside])
   const [wanted, setTab] = useState<Tab>(tabFromHash)
   // The app grid (default) or the older sidebar layout, chosen in Settings.
   const solo = useLayout() === 'grid'
-  const TABS = ALL_TABS.filter((x) => (x.id === 'dashboard' ? solo : true)).filter((x) => x.id === 'home' || x.id === 'dashboard' || x.id === 'hub' || x.id === 'activity' || x.id === 'health' || x.id === 'brainstorm' || x.id === 'maintenance' || x.id === 'orders' || x.id === 'leads' || x.id === 'hr' || x.id === 'offers' || seesPage(x.id)).filter((x) => (x.id === 'hr' ? allowed('hr.clock') || allowed('hr.fix') || allowed('hr') || allowed('hr.device') || allowed('hr.staff') || allowed('hr.leave') || allowed('hr.pen') : x.id === 'maintenance' ? allowed('tickets') || allowed('tickets.edit') : x.id === 'leads' ? allowed('leads') || allowed('leads.edit') || allowed('leads.delete') : x.id === 'orders' ? allowed('orders') || allowed('orders.edit') || allowed('orders.change') || allowed('orders.delete') : x.id === 'offers' ? seesDesigner() : !NEEDS[x.id] || allowed(NEEDS[x.id]!)))
+  const TABS = ALL_TABS.filter((x) => (x.id === 'dashboard' ? solo : true)).filter((x) => x.id === 'home' || x.id === 'dashboard' || x.id === 'hub' || x.id === 'activity' || x.id === 'health' || x.id === 'brainstorm' || x.id === 'maintenance' || x.id === 'orders' || x.id === 'leads' || x.id === 'hr' || x.id === 'offers' || seesPage(x.id)).filter((x) => (x.id === 'hr' ? allowed('hr.clock') || allowed('hr.fix') || allowed('hr') || allowed('hr.device') || allowed('hr.staff') || allowed('hr.leave') || allowed('hr.pen') : x.id === 'maintenance' ? allowed('tickets') || allowed('tickets.edit') : x.id === 'leads' ? allowed('leads') || allowed('leads.edit') || allowed('leads.delete') : x.id === 'orders' ? allowed('orders') || allowed('orders.edit') || allowed('orders.change') || allowed('orders.delete') : x.id === 'offers' ? seesDesigner() : x.id === 'hub' ? seesHub() : !NEEDS[x.id] || allowed(NEEDS[x.id]!)))
   const tab = TABS.some((x) => x.id === wanted) ? wanted : 'home'
   const canAdd = allowed('offers.create')
   const [overlay, setOverlay] = useState<Overlay>(null)
