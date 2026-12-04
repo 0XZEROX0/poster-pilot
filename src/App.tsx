@@ -30,6 +30,7 @@ const LOADERS = {
   health: () => import('./components/HealthView').then((m) => ({ default: m.HealthView })),
   maintenance: () => import('./components/MaintenanceView').then((m) => ({ default: m.MaintenanceView })),
   leads: () => import('./components/LeadsView').then((m) => ({ default: m.LeadsView })),
+  hub: () => import('./components/HubView').then((m) => ({ default: m.HubView })),
   orders: () => import('./components/OrdersView').then((m) => ({ default: m.OrdersView })),
   prices: () => import('./components/PricesView').then((m) => ({ default: m.PricesView })),
   hr: () => import('./components/HrView').then((m) => ({ default: m.HrView })),
@@ -48,6 +49,7 @@ const ActivityView = lazy(LOADERS.activity)
 const HealthView = lazy(LOADERS.health)
 const MaintenanceView = lazy(LOADERS.maintenance)
 const LeadsView = lazy(LOADERS.leads)
+const HubView = lazy(LOADERS.hub)
 const OrdersView = lazy(LOADERS.orders)
 const PricesView = lazy(LOADERS.prices)
 const HrView = lazy(LOADERS.hr)
@@ -74,7 +76,7 @@ function fetchAllLater() {
 }
 
 /** What a tab needs. A tab the person's role cannot use is not shown. */
-const NEEDS: Partial<Record<Tab, Perm>> = { fix: 'fix', calendar: 'schedule', activity: 'activity.view', health: 'health.view', brainstorm: 'brainstorm', maintenance: 'tickets', orders: 'orders' }
+const NEEDS: Partial<Record<Tab, Perm>> = { hub: 'hub', fix: 'fix', calendar: 'schedule', activity: 'activity.view', health: 'health.view', brainstorm: 'brainstorm', maintenance: 'tickets', orders: 'orders' }
 
 const ALL_TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
@@ -88,6 +90,7 @@ const ALL_TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'calendar', label: 'Planner', icon: 'calendar' },
   { id: 'brainstorm', label: 'Brainstorm', icon: 'idea' },
   { id: 'posted', label: 'Posted', icon: 'posted' },
+  { id: 'hub', label: 'Hub', icon: 'hub' },
   { id: 'offers', label: OFFERS_APP, icon: 'designer' },
   { id: 'maintenance', label: 'Maintenance', icon: 'wrench' },
   { id: 'hr', label: 'HR', icon: 'badge' },
@@ -122,7 +125,7 @@ export default function App() {
   const [wanted, setTab] = useState<Tab>(tabFromHash)
   // The app grid (default) or the older sidebar layout, chosen in Settings.
   const solo = useLayout() === 'grid'
-  const TABS = ALL_TABS.filter((x) => (x.id === 'dashboard' ? solo : true)).filter((x) => x.id === 'home' || x.id === 'dashboard' || x.id === 'activity' || x.id === 'health' || x.id === 'brainstorm' || x.id === 'maintenance' || x.id === 'orders' || x.id === 'leads' || x.id === 'hr' || x.id === 'offers' || seesPage(x.id)).filter((x) => (x.id === 'hr' ? allowed('hr.clock') || allowed('hr.fix') || allowed('hr') || allowed('hr.device') || allowed('hr.staff') || allowed('hr.leave') || allowed('hr.pen') : x.id === 'maintenance' ? allowed('tickets') || allowed('tickets.edit') : x.id === 'leads' ? allowed('leads') || allowed('leads.edit') || allowed('leads.delete') : x.id === 'orders' ? allowed('orders') || allowed('orders.edit') || allowed('orders.change') || allowed('orders.delete') : x.id === 'offers' ? seesDesigner() : !NEEDS[x.id] || allowed(NEEDS[x.id]!)))
+  const TABS = ALL_TABS.filter((x) => (x.id === 'dashboard' ? solo : true)).filter((x) => x.id === 'home' || x.id === 'dashboard' || x.id === 'hub' || x.id === 'activity' || x.id === 'health' || x.id === 'brainstorm' || x.id === 'maintenance' || x.id === 'orders' || x.id === 'leads' || x.id === 'hr' || x.id === 'offers' || seesPage(x.id)).filter((x) => (x.id === 'hr' ? allowed('hr.clock') || allowed('hr.fix') || allowed('hr') || allowed('hr.device') || allowed('hr.staff') || allowed('hr.leave') || allowed('hr.pen') : x.id === 'maintenance' ? allowed('tickets') || allowed('tickets.edit') : x.id === 'leads' ? allowed('leads') || allowed('leads.edit') || allowed('leads.delete') : x.id === 'orders' ? allowed('orders') || allowed('orders.edit') || allowed('orders.change') || allowed('orders.delete') : x.id === 'offers' ? seesDesigner() : !NEEDS[x.id] || allowed(NEEDS[x.id]!)))
   const tab = TABS.some((x) => x.id === wanted) ? wanted : 'home'
   const canAdd = allowed('offers.create')
   const [overlay, setOverlay] = useState<Overlay>(null)
@@ -230,14 +233,16 @@ export default function App() {
   const dotTitle = serverDown ? t('The server does not answer. Open System health.') : signal && signal.state !== 'failed' ? `${t('Engine received the last change')}: ${agoLabel(signal.at)}` : unheard ? t('The engine did not answer the app') : (health ? agoLabel(health.lastSync) : '')
 
   const title = t(tab === 'home' ? (desktop ? 'Dashboard' : 'Static OS') : TABS.find((x) => x.id === tab)!.label)
-  // A notification opens what it is about: a design opens in Designer.
+  // A notification opens what it is about: a design opens in Designer, a task typed in the Hub opens My tasks.
+  const seesHubTab = TABS.some((y) => y.id === 'hub')
   const openTask = (x: Task) => {
+    if (x.app === 'hub') return seesHubTab ? void (location.hash = '#/hub/mine') : undefined
     const p = x.app === 'designs' ? data.posts.find((q) => q.id === x.ref) : undefined
     if (TABS.some((y) => y.id === 'offers')) go('offers')
     if (p) open(p.id)
     else showToast(t('This design is no longer where you can open it.'))
   }
-  const bell = <Bell onOpen={openTask} />
+  const bell = <Bell onOpen={openTask} onAll={seesHubTab ? () => { location.hash = '#/hub/mine' } : undefined} />
   const banners = (
     <>
       {session.mode === 'demo' && <p className="banner"><b>{t('Demo mode')}.</b> {t('Sample data in this browser. Nothing is posted.')}</p>}
@@ -272,6 +277,8 @@ export default function App() {
     <MaintenanceView />
   ) : tab === 'leads' ? (
     <LeadsView />
+  ) : tab === 'hub' ? (
+    <HubView onOpenTask={openTask} />
   ) : tab === 'orders' ? (
     <OrdersView />
   ) : tab === 'hr' ? (

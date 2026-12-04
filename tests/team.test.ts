@@ -21,6 +21,9 @@ describe('roles editor', () => {
     expect(pageState(['fix'], 'offers')).toBe('none')
     expect(designer.perms).toContain('designs.sendto')
   })
+  it('puts the Hub permissions in their own group', () => {
+    expect(PERM_GROUPS.find((g) => g.id === 'hub')?.perms).toEqual(['hub', 'hub.task'])
+  })
   it('lets the owner give Delete from Facebook and Instagram', () => {
     expect(PERM_GROUPS.find((g) => g.id === 'planner')?.perms).toContain('social.delete')
   })

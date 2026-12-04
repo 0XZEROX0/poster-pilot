@@ -8,16 +8,16 @@ import { Avatar, Icon, agoLabel, showToast } from './ui'
 /** Older than a day: the date instead of "x h ago". */
 const when = (ms: number) => (Date.now() - ms < 86400_000 ? agoLabel(ms) : new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))
 
-const APP_LABEL: Record<Task['app'], string> = { designs: 'Design' }
+const APP_LABEL: Record<Task['app'], string> = { designs: 'Design', hub: 'Task' }
 
 /** Whether this person gets the bell. */
-export const seesBell = () => allowed('notify')
+export const seesBell = () => allowed('notify') || allowed('hub')
 
 /**
  * The bell next to Static OS: how many notifications are unread, and a drop-down list of what was sent to this
  * person, newest first. Opening one marks it read and opens it; Done takes it off the list.
  */
-export function Bell({ onOpen }: { onOpen: (x: Task) => void }) {
+export function Bell({ onOpen, onAll }: { onOpen: (x: Task) => void; onAll?: () => void }) {
   // In the demo nobody is signed in: the samples are sent to 'demo-you'.
   const me = myId() || 'demo-you'
   const { list } = useMyTasks(seesBell() ? me : undefined)
@@ -84,6 +84,7 @@ export function Bell({ onOpen }: { onOpen: (x: Task) => void }) {
             {unread > 0 && <button className="link" onClick={allRead}>{t('Mark all as read')}</button>}
           </div>
           {list.length ? <ul className="bell-list">{list.map(row)}</ul> : <p className="bell-empty muted">{t('Nothing sent to you right now.')}</p>}
+          {onAll && <button className="link bell-more" onClick={() => { setOpen(false); onAll() }}>{t('See all my tasks in the Hub')}</button>}
           {done === null
             ? <button className="link bell-more" onClick={showDone}>{t('Show done')}</button>
             : (

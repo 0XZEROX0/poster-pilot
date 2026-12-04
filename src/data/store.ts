@@ -230,3 +230,6 @@ export const seesDesigner = () => Object.values(designer()).some(Boolean)
 export const postWork = () => POST_PAGES.some((p) => seesPage(p))
 /** Whether the person may see and change the caption templates (its own permission; the owner always may). */
 export const editsTemplates = () => allowed('templates.edit')
+
+// Demo mode: the sample team.
+if (!firebaseConfigured) void loadProfiles()

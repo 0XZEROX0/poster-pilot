@@ -2378,3 +2378,52 @@ button.pr-row:hover { background: var(--surface-2); }
 .bell-more { align-self: flex-start; margin: 4px 14px 6px; }
 .brand .bell { margin-inline-start: auto; }
 .send-to { display: grid; gap: 10px; margin-top: 8px; }
+
+/* Hub: the team around the Static logo, My tasks and Sent tasks */
+.hub-tabs { align-self: flex-start; flex-wrap: nowrap; max-width: 100%; overflow-x: auto; }
+.hub-count { margin-inline-start: 6px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--surface-2); color: var(--text-2); font: 700 0.6875rem/20px system-ui; font-style: normal; }
+.hub-count-new { background: var(--orange); color: #fff; }
+.hub-split { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); gap: 24px; align-items: start; }
+.hub-side { display: grid; gap: 12px; position: sticky; top: 80px; }
+.hub-side h3, .hub-theirs h3 { font-size: 1rem; margin: 0; }
+.hub-orbit { --navy-glow: rgba(40, 56, 144, 0.26); position: relative; width: min(100%, 640px); aspect-ratio: 1; margin: 6px auto 34px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, var(--navy-glow) 0, transparent 52%), radial-gradient(circle at 50% 50%, var(--surface) 0, var(--bg) 72%); }
+.hub-ring { position: absolute; left: 50%; top: 50%; width: var(--r); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; border: 1.5px dashed color-mix(in srgb, var(--navy) 28%, transparent); pointer-events: none; }
+.hub-ring:first-of-type { border-style: solid; border-color: color-mix(in srgb, var(--orange) 35%, transparent); }
+.hub-core { position: absolute; left: 50%; top: 50%; width: 26%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; display: grid; place-items: center;
+  background: var(--surface); box-shadow: 0 0 0 6px color-mix(in srgb, var(--navy) 10%, transparent), 0 14px 40px rgba(40, 56, 144, 0.28); }
+.hub-core::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; padding: 3px; background: conic-gradient(from 0deg, var(--navy), var(--orange), var(--navy) 60%, var(--orange) 85%, var(--navy));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: hub-spin 18s linear infinite; }
+.hub-core img { width: 72%; height: auto; object-fit: contain; }
+@keyframes hub-spin { to { transform: rotate(360deg); } }
+@keyframes hub-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
+.hub-bubble { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 5px; width: 88px; padding: 4px; border-radius: 16px; color: var(--text);
+  animation: hub-float 5s ease-in-out infinite; animation-delay: calc(var(--d) * -0.55s); }
+.hub-face { position: relative; display: inline-flex; border-radius: 50%; box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px color-mix(in srgb, var(--navy) 35%, transparent), 0 8px 20px rgba(14, 21, 36, 0.18); transition: transform 0.18s ease, box-shadow 0.18s ease; }
+.hub-face .badge { top: -4px; inset-inline-end: -6px; }
+.hub-bubble:hover .hub-face, .hub-bubble:focus-visible .hub-face { transform: scale(1.1); box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--orange), 0 10px 26px rgba(240, 88, 40, 0.3); }
+.hub-name { max-width: 100%; font-size: 0.8125rem; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--surface); padding: 1px 8px; border-radius: 999px; box-shadow: var(--shadow); }
+.hub-hint { position: absolute; left: 0; right: 0; bottom: -30px; text-align: center; font-size: 0.8125rem; margin: 0; }
+.hub-alone { position: absolute; left: 0; right: 0; top: 70%; text-align: center; margin: 0; }
+.rings-2 .hub-face .avatar, .rings-3 .hub-face .avatar { width: 46px !important; height: 46px !important; }
+@media (max-width: 560px) {
+  .hub-bubble { width: 66px; gap: 3px; }
+  .hub-face .avatar { width: 44px !important; height: 44px !important; font-size: 1.1rem !important; }
+  .rings-2 .hub-face .avatar, .rings-3 .hub-face .avatar { width: 36px !important; height: 36px !important; }
+  .hub-name { font-size: 0.6875rem; padding: 0 6px; }
+}
+@media (prefers-reduced-motion: reduce) { .hub-core::before, .hub-bubble { animation: none; } }
+.hub-task { gap: 7px; }
+.hub-unread { border-inline-start-color: var(--accent); }
+.hub-who { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; font-size: 0.875rem; }
+.hub-who > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+.hub-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.hub-actions .btn { min-height: 36px; padding: 0 12px; font-size: 0.8125rem; }
+.hub-list { max-width: 760px; }
+.hub-refresh { align-self: end; }
+.hub-person { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 14px; }
+.hub-person b { font-size: 1.125rem; }
+.hub-theirs { display: grid; gap: 10px; margin-top: 20px; }
+.hub-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.hub-lines line { stroke: color-mix(in srgb, var(--navy) 22%, transparent); stroke-width: 0.25; stroke-dasharray: 0.8 1.2; }

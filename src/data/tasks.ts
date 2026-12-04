@@ -6,26 +6,29 @@ import { myNameFor } from './profiles'
 
 // Notifications: something one member sends to another to look at, shown under the bell next to Static OS.
 //
-//   tasks/{auto id}  { app, ref, title, note, to, toName, from, fromName, at, read, done, readAt, doneAt }
+//   tasks/{auto id}  { app, ref, title, note, due, to, toName, from, fromName, at, read, done, doing, readAt, doneAt, doingAt }
 //
-// `app` says where it came from and `ref` is the thing to open there: 'designs' and a post id now. A later
-// "Send to" on price items only needs a new `app` ('prices', ref = product id) in TASK_APPS and the rules.
-// Only the person it was sent to reads it and ticks it read or done; nobody else changes it.
+// `app` says where it came from and `ref` is the thing to open there: 'designs' and a post id, or 'hub' (a task
+// typed by hand in the Hub, nothing to open, `ref` empty). `due` is an optional day (YYYY-MM-DD).
+// Only the person it was sent to reads it and ticks it read, working on it or done; nobody else changes it.
+// The sender may read what they sent, to follow it in the Hub's Sent tasks.
 //
 // Reads: the bell listens only to the person's own open notifications (to == me, done == false), and stops
-// listening while the app is in the background, like the rest of the app. Done ones are read once, on request.
+// listening while the app is in the background, like the rest of the app. Done and sent ones are read once, on request.
 
-export const TASK_APPS = ['designs'] as const
+export const TASK_APPS = ['designs', 'hub'] as const
 export type TaskApp = (typeof TASK_APPS)[number]
 
 export type Task = {
   id: string
   app: TaskApp
-  /** The thing to open: a post id for 'designs'. */
+  /** The thing to open: a post id for 'designs'; empty for 'hub'. */
   ref: string
-  /** What it is about, as it looked when it was sent (the post's title). */
+  /** What it is about, as it looked when it was sent (the post's title), or what to do ('hub'). */
   title: string
   note: string
+  /** The day it should be done by (YYYY-MM-DD), or ''. */
+  due: string
   to: string
   toName: string
   from: string
@@ -33,11 +36,22 @@ export type Task = {
   at: number
   read: boolean
   done: boolean
+  /** The person said they are working on it. */
+  doing: boolean
   readAt: number
   doneAt: number
+  doingAt: number
 }
 
-export type NewTask = Pick<Task, 'app' | 'ref' | 'title' | 'note' | 'to' | 'toName'>
+export type NewTask = Pick<Task, 'app' | 'ref' | 'title' | 'note' | 'to' | 'toName'> & { due?: string }
+
+/** Where a task stands, as the Hub shows it. */
+export type TaskStatus = 'new' | 'seen' | 'doing' | 'done'
+export const TASK_STATUSES: TaskStatus[] = ['new', 'seen', 'doing', 'done']
+export const STATUS_LABEL: Record<TaskStatus, string> = { new: 'New', seen: 'Seen', doing: 'Working on it', done: 'Done' }
+export const statusOf = (x: Task): TaskStatus => (x.done ? 'done' : x.doing ? 'doing' : x.read ? 'seen' : 'new')
+/** An open task whose day has passed. */
+export const isLate = (x: Task, today: string) => !x.done && x.due !== '' && x.due < today
 
 /** How many open notifications the bell keeps at most, and how many done ones "Show done" brings. */
 export const OPEN_LIMIT = 50
@@ -45,12 +59,14 @@ export const DONE_LIMIT = 20
 
 const millis = (v: unknown) => (typeof v === 'number' ? v : (v as { toMillis?: () => number } | null)?.toMillis?.() ?? Date.now())
 const str = (v: unknown, n = 2000) => (typeof v === 'string' ? v.slice(0, n) : '')
+const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '')
 
 export function toTask(id: string, d: DocumentData): Task {
   return {
-    id, app: (TASK_APPS as readonly string[]).includes(str(d.app)) ? (d.app as TaskApp) : 'designs', ref: str(d.ref, 200), title: str(d.title, 300), note: str(d.note),
+    id, app: (TASK_APPS as readonly string[]).includes(str(d.app)) ? (d.app as TaskApp) : 'designs', ref: str(d.ref, 200), title: str(d.title, 300), note: str(d.note), due: day(d.due),
     to: str(d.to, 128), toName: str(d.toName, 200), from: str(d.from, 128), fromName: str(d.fromName, 200), at: millis(d.at),
-    read: d.read === true, done: d.done === true, readAt: d.readAt ? millis(d.readAt) : 0, doneAt: d.doneAt ? millis(d.doneAt) : 0,
+    read: d.read === true, done: d.done === true, doing: d.doing === true,
+    readAt: d.readAt ? millis(d.readAt) : 0, doneAt: d.doneAt ? millis(d.doneAt) : 0, doingAt: d.doingAt ? millis(d.doingAt) : 0,
   }
 }
 
@@ -59,9 +75,12 @@ export const newestFirst = (list: Task[]) => [...list].sort((a, b) => b.at - a.a
 export const unreadCount = (list: Task[]) => list.filter((x) => !x.read && !x.done).length
 
 /** Trims what is sent to what the database accepts. */
-export const cleanTask = (x: NewTask): NewTask => ({
-  app: x.app, ref: x.ref.slice(0, 200), title: x.title.trim().slice(0, 300), note: x.note.trim().slice(0, 1000), to: x.to.slice(0, 128), toName: x.toName.trim().slice(0, 200),
+export const cleanTask = (x: NewTask): Required<NewTask> => ({
+  app: x.app, ref: x.ref.slice(0, 200), title: x.title.trim().slice(0, 300), note: x.note.trim().slice(0, 1000), due: day(x.due), to: x.to.slice(0, 128), toName: x.toName.trim().slice(0, 200),
 })
+
+/** How many sent tasks the Hub reads at most. */
+export const SENT_LIMIT = 100
 
 type Me = { uid: string; name: string }
 function me(): Me {
@@ -73,9 +92,13 @@ function me(): Me {
 export interface TaskBackend {
   watchOpen(uid: string, onData: (list: Task[]) => void, onError: (e: Error) => void): () => void
   loadDone(uid: string): Promise<Task[]>
+  /** What this person sent, newest first (read once, when the Hub asks). */
+  loadSent(uid: string): Promise<Task[]>
   send(x: NewTask): Promise<void>
   markRead(t: Task): Promise<void>
   setDone(t: Task, done: boolean): Promise<void>
+  /** "Working on it", or back to only seen. */
+  setDoing(t: Task, doing: boolean): Promise<void>
 }
 
 function firestoreTasks(fs: NonNullable<typeof firestore>): TaskBackend {
@@ -89,6 +112,10 @@ function firestoreTasks(fs: NonNullable<typeof firestore>): TaskBackend {
       const snap = await getDocs(query(col, where('to', '==', uid), where('done', '==', true), limit(100)))
       return newestFirst(snap.docs.map((x) => toTask(x.id, x.data()))).slice(0, DONE_LIMIT)
     },
+    async loadSent(uid) {
+      const snap = await getDocs(query(col, where('from', '==', uid), limit(SENT_LIMIT)))
+      return newestFirst(snap.docs.map((x) => toTask(x.id, x.data())))
+    },
     async send(x) {
       const m = me()
       await addDoc(col, { ...cleanTask(x), from: m.uid, fromName: m.name, at: serverTimestamp(), read: false, done: false })
@@ -98,6 +125,9 @@ function firestoreTasks(fs: NonNullable<typeof firestore>): TaskBackend {
     },
     async setDone(t, done) {
       await updateDoc(doc(col, t.id), done ? { done: true, doneAt: serverTimestamp(), read: true, ...(t.read ? {} : { readAt: serverTimestamp() }) } : { done: false })
+    },
+    async setDoing(t, doing) {
+      await updateDoc(doc(col, t.id), doing ? { doing: true, doingAt: serverTimestamp(), done: false, read: true, ...(t.read ? {} : { readAt: serverTimestamp() }) } : { doing: false })
     },
   }
 }
@@ -109,11 +139,14 @@ const demoListeners = new Set<() => void>()
 function demoList(): Task[] {
   if (demo) return demo
   const now = Date.now()
-  const base = { app: 'designs' as const, to: 'demo-you', toName: 'You', from: 'demo-boss', fromName: 'Ahmed', readAt: 0, doneAt: 0 }
+  const base = { app: 'designs' as TaskApp, to: 'demo-you', toName: 'You', from: 'demo-boss', fromName: 'Ahmed', due: '', doing: false, readAt: 0, doneAt: 0, doingAt: 0 }
+  const inDays = (n: number) => new Date(now + n * 86400_000).toISOString().slice(0, 10)
   demo = [
     { ...base, id: 'T1', ref: '', title: 'Gigabyte RTX 4060 Eagle OC', note: 'The price on the poster is the old one, please check it.', at: now - 25 * 60_000, read: false, done: false },
     { ...base, id: 'T2', ref: '', title: 'Redragon K552 Kumara', note: 'Use the white photo.', at: now - 26 * 3600_000, read: true, done: false, readAt: now - 20 * 3600_000 },
     { ...base, id: 'T3', ref: '', title: 'Samsung Odyssey G5 27"', note: 'Wrong warranty.', at: now - 3 * 86400_000, read: true, done: true, readAt: now - 3 * 86400_000, doneAt: now - 2 * 86400_000 },
+    { ...base, id: 'T4', app: 'hub', ref: '', title: 'Film a short unboxing of the new cases', note: 'Two angles, in daylight.', due: inDays(1), at: now - 3 * 3600_000, read: true, done: false, doing: true, readAt: now - 2 * 3600_000, doingAt: now - 3600_000 },
+    { ...base, id: 'T5', app: 'hub', ref: '', title: 'Count the RAM in the back room', note: '', due: inDays(-1), from: 'demo-you', fromName: 'You', to: 'demo-boss', toName: 'Ahmed', at: now - 30 * 3600_000, read: true, done: false, readAt: now - 29 * 3600_000 },
   ]
   return demo
 }
@@ -131,38 +164,69 @@ function localTasks(): TaskBackend {
       return () => demoListeners.delete(send)
     },
     async loadDone(uid) { return newestFirst(demoList().filter((x) => x.to === uid && x.done)).slice(0, DONE_LIMIT) },
+    async loadSent(uid) { return newestFirst(demoList().filter((x) => x.from === uid)) },
     async send(x) {
-      demo = [...demoList(), { ...cleanTask(x), id: `T${Date.now()}`, from: 'demo-you', fromName: 'You', at: Date.now(), read: false, done: false, readAt: 0, doneAt: 0 }]
+      demo = [...demoList(), { ...cleanTask(x), id: `T${Date.now()}`, from: 'demo-you', fromName: 'You', at: Date.now(), read: false, done: false, doing: false, readAt: 0, doneAt: 0, doingAt: 0 }]
       demoListeners.forEach((l) => l())
     },
     async markRead(t) { if (!t.read) demoChange(t.id, { read: true, readAt: Date.now() }) },
     async setDone(t, done) { demoChange(t.id, done ? { done: true, read: true, doneAt: Date.now(), readAt: t.readAt || Date.now() } : { done: false }) },
+    async setDoing(t, doing) { demoChange(t.id, doing ? { doing: true, done: false, read: true, doingAt: Date.now(), readAt: t.readAt || Date.now() } : { doing: false }) },
   }
 }
 
 export const tasks: TaskBackend = firestore ? firestoreTasks(firestore) : localTasks()
 
+// One listener for the whole app (the bell and the Hub share it), started by the first user and stopped with the last.
+let shared: { uid: string; list: Task[]; error: string; stop: (() => void) | null; users: number; timer?: ReturnType<typeof setTimeout> } | null = null
+const sharedSubs = new Set<() => void>()
+const tell = () => sharedSubs.forEach((f) => f())
+const startShared = () => {
+  if (!shared || shared.stop) return
+  const s = shared
+  s.stop = tasks.watchOpen(s.uid, (l) => { s.list = l; s.error = ''; tell() }, (e) => { s.error = e.message; tell() })
+}
+const pauseShared = () => { shared?.stop?.(); if (shared) shared.stop = null }
+const onVisible = () => {
+  if (!shared) return
+  clearTimeout(shared.timer)
+  if (document.hidden) shared.timer = setTimeout(pauseShared, 60_000)
+  else startShared()
+}
+function join(uid: string) {
+  if (shared && shared.uid !== uid) { pauseShared(); shared = null }
+  if (!shared) {
+    shared = { uid, list: [], error: '', stop: null, users: 0 }
+    document.addEventListener('visibilitychange', onVisible)
+  }
+  shared.users++
+  startShared()
+  return () => {
+    if (!shared || shared.uid !== uid) return
+    if (--shared.users > 0) return
+    clearTimeout(shared.timer)
+    pauseShared()
+    document.removeEventListener('visibilitychange', onVisible)
+    shared = null
+    tell()
+  }
+}
+const EMPTY: Task[] = []
+
 /**
- * The signed-in person's open notifications, kept live. Listening stops a minute after the app goes to the
+ * The signed-in person's open notifications and tasks, kept live. Listening stops a minute after the app goes to the
  * background (every change that reaches an open listener costs a database read) and starts again when it is shown.
  */
 export function useMyTasks(uid: string | undefined) {
-  const [list, setList] = useState<Task[]>([])
-  const [error, setError] = useState('')
+  const [, setN] = useState(0)
   useEffect(() => {
-    if (!uid) { setList([]); return }
-    let stop: (() => void) | null = null
-    const start = () => { if (!stop) stop = tasks.watchOpen(uid, (l) => { setList(l); setError('') }, (e) => setError(e.message)) }
-    const pause = () => { stop?.(); stop = null }
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const onVis = () => {
-      clearTimeout(timer)
-      if (document.hidden) timer = setTimeout(pause, 60_000)
-      else start()
-    }
-    start()
-    document.addEventListener('visibilitychange', onVis)
-    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', onVis); pause() }
+    if (!uid) return
+    const redraw = () => setN((n) => n + 1)
+    sharedSubs.add(redraw)
+    const leave = join(uid)
+    redraw()
+    return () => { sharedSubs.delete(redraw); leave() }
   }, [uid])
-  return { list, error }
+  const mine = uid && shared?.uid === uid ? shared : null
+  return { list: mine?.list ?? EMPTY, error: mine?.error ?? '' }
 }

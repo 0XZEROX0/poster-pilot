@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanTask, newestFirst, toTask, unreadCount } from '../src/data/tasks'
+import { cleanTask, isLate, newestFirst, statusOf, toTask, unreadCount } from '../src/data/tasks'
 
 describe('notifications', () => {
   const T = (id: string, at: number, read: boolean, done = false) => toTask(id, { app: 'designs', ref: 'p1', title: 'X', note: '', to: 'a', from: 'b', at, read, done })
@@ -13,5 +13,21 @@ describe('notifications', () => {
     expect(toTask('x', { app: 'weird' }).app).toBe('designs')
     const c = cleanTask({ app: 'designs', ref: 'p', title: '  t  ', note: 'n'.repeat(1200), to: 'u', toName: ' A ' })
     expect([c.title, c.note.length, c.toName]).toEqual(['t', 1000, 'A'])
+  })
+  it('says where a task stands', () => {
+    const x = (over: Record<string, unknown>) => toTask('t', { app: 'hub', ref: '', title: 'Count RAM', to: 'a', from: 'b', ...over })
+    expect([x({}), x({ read: true }), x({ read: true, doing: true }), x({ read: true, doing: true, done: true })].map(statusOf)).toEqual(['new', 'seen', 'doing', 'done'])
+    expect(x({}).app).toBe('hub')
+  })
+  it('is late only when open and its day has passed', () => {
+    const x = (due: string, done = false) => toTask('t', { app: 'hub', due, done })
+    expect([isLate(x('2026-12-03'), '2026-12-04'), isLate(x('2026-12-04'), '2026-12-04'), isLate(x('2026-12-03', true), '2026-12-04'), isLate(x(''), '2026-12-04')]).toEqual([true, false, false, false])
+    expect(toTask('t', { due: 'soon' }).due).toBe('')
+  })
+  it('keeps a due day only when it is a day', () => {
+    const base = { app: 'hub' as const, ref: '', title: 'x', note: '', to: 'u', toName: 'U' }
+    expect(cleanTask({ ...base, due: '2026-12-10' }).due).toBe('2026-12-10')
+    expect(cleanTask({ ...base, due: 'tomorrow' }).due).toBe('')
+    expect(cleanTask(base).due).toBe('')
   })
 })
