@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { nameOf, useProfiles } from '../data/profiles'
 import { firestore } from '../data/firebase'
 import type { Session } from '../data/store'
-import { accept, BUILT_IN, decline, deleteRole, loadTeam, newRoleId, PAGE_LABEL, PAGES, PERM_GROUPS, PERM_LABEL, PERMS, type PermGroup, removeMember, resetCode, saveRole, setRole, type Member, type Page, type Perm, type RoleDef, type Team } from '../data/team'
+import { accept, BUILT_IN, decline, deleteRole, loadTeam, MENU_PAGES, newRoleId, PAGE_LABEL, PAGES, pageState, partsOf, PERM_GROUPS, PERM_LABEL, PERMS, type PermGroup, removeMember, resetCode, saveRole, setRole, type Member, type Page, type Perm, type RoleDef, type Team } from '../data/team'
 import { t, tn } from '../i18n'
 import { Avatar, Chip, Icon, showToast } from './ui'
 
@@ -127,7 +127,8 @@ export function RolesPanel({ state }: { state: TeamState }) {
   const db = firestore!
   const editRole = (id: string, patch: Partial<RoleDef>) => setRoles(roles.map((r) => (r.id === id ? { ...r, ...patch } : r)))
   const tick = (r: RoleDef, p: Perm, on: boolean) => editRole(r.id, { perms: PERMS.filter((x) => (x === p ? on : r.perms.includes(x))) })
-  const page = (r: RoleDef, p: Page, on: boolean) => editRole(r.id, { pages: PAGES.filter((x) => (x === p ? on : r.pages.includes(x))) })
+  // One menu page can be several stored ids (Designer is Offers + Designs): ticking it gives or takes all of them.
+  const page = (r: RoleDef, p: Page, on: boolean) => editRole(r.id, { pages: PAGES.filter((x) => (partsOf(p).includes(x) ? on : r.pages.includes(x))) })
   const changed = (r: RoleDef) => JSON.stringify(r) !== JSON.stringify(team.roles.find((x) => x.id === r.id))
   const builtIn = (id: string) => BUILT_IN.some((r) => r.id === id)
   const add = () => {
@@ -149,7 +150,7 @@ export function RolesPanel({ state }: { state: TeamState }) {
               <Icon name="shield" size={20} />
               <span className="role-sum-main">
                 <b dir="auto">{r.name || t('New role')}</b>
-                <span className="muted small">{[tn(r.perms.length === 1 ? '1 permission' : '%n permissions', { n: r.perms.length }), tn(r.pages.length === 1 ? '1 page' : '%n pages', { n: r.pages.length }), tn(used === 1 ? '1 person' : '%n people', { n: used })].join(' · ')}</span>
+                <span className="muted small">{[tn(r.perms.length === 1 ? '1 permission' : '%n permissions', { n: r.perms.length }), tn(menuPages(r) === 1 ? '1 page' : '%n pages', { n: menuPages(r) }), tn(used === 1 ? '1 person' : '%n people', { n: used })].join(' · ')}</span>
               </span>
               {saved && changed(r) && <Chip tone="warn">{t('Not saved')}</Chip>}
               <Icon name={isOpen ? 'minus' : 'plus'} size={18} />
@@ -226,9 +227,12 @@ function RolePerms({ role, tick, tickMany, page }: { role: RoleDef; tick: (r: Ro
   )
 }
 
+/** How many menu pages a role sees (Designer counts once). */
+const menuPages = (r: RoleDef) => MENU_PAGES.filter((p) => pageState(r.pages, p) !== 'none').length
+
 function PermGroupCard({ g, sections, role, open, onToggle, tick, tickMany, page }: { g: PermGroup; sections: PermGroup['sections']; role: RoleDef; open: boolean; onToggle?: () => void; tick: (r: RoleDef, p: Perm, on: boolean) => void; tickMany: (list: Perm[], on: boolean) => void; page: (r: RoleDef, p: Page, on: boolean) => void }) {
   const on = g.perms.filter((p) => role.perms.includes(p)).length
-  const pagesOn = g.pages.filter((p) => role.pages.includes(p)).length
+  const pagesOn = g.pages.filter((p) => pageState(role.pages, p) !== 'none').length
   return (
     <div className={`perm-group${open ? ' open' : ''}`}>
       <button type="button" className="perm-group-head" onClick={onToggle} aria-expanded={open} disabled={!onToggle}>
@@ -242,12 +246,16 @@ function PermGroupCard({ g, sections, role, open, onToggle, tick, tickMany, page
           {g.pages.length > 0 && (
             <div className="page-pills" role="group" aria-label={t('Pages this role sees')}>
               <span className="muted small">{tn(pagesOn === 1 ? 'In the menu (1 page)' : 'In the menu (%n pages)', { n: pagesOn })}</span>
-              {g.pages.map((p) => (
-                <label key={p} className={`page-pill${role.pages.includes(p) ? ' on' : ''}`}>
-                  <input type="checkbox" checked={role.pages.includes(p)} onChange={(e) => page(role, p, e.target.checked)} />
-                  {role.pages.includes(p) && <Icon name="check" size={14} />}{t(PAGE_LABEL[p])}
-                </label>
-              ))}
+              {g.pages.map((p) => {
+                // 'some': a role saved with only part of it (for example only Designs). Ticking it then gives all.
+                const st = pageState(role.pages, p)
+                return (
+                  <label key={p} className={`page-pill${st !== 'none' ? ' on' : ''}`} title={st === 'some' ? t('Only part of this page. Tick to give all of it.') : undefined}>
+                    <input type="checkbox" checked={st === 'all'} onChange={(e) => page(role, p, e.target.checked)} />
+                    {st === 'all' && <Icon name="check" size={14} />}{t(PAGE_LABEL[p])}{st === 'some' && <span className="muted small"> ({t('part')})</span>}
+                  </label>
+                )
+              })}
             </div>
           )}
           {onToggle && (

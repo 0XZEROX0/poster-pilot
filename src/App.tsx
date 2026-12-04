@@ -12,7 +12,7 @@ import { applyEditToStored, builderOpen, edits } from './data/builder'
 import { HEALTH_URL, spanLabel, useHealth, watchHealth } from './data/health'
 import { firestore } from './data/firebase'
 import { ClockPrompt } from './components/ClockPrompt'
-import { allowed, isOwner, myId, ownOffer, postWork, seesPage, signIn, signOutNow, useSession } from './data/store'
+import { allowed, designer, isOwner, myId, ownOffer, postWork, seesDesigner, seesPage, signIn, signOutNow, useSession } from './data/store'
 import { OFFERS_APP, type Perm } from './data/team'
 import { locale, t, tn, useLang } from './i18n'
 import { useEngineSignal } from './data/nudge'
@@ -122,7 +122,7 @@ export default function App() {
   const [wanted, setTab] = useState<Tab>(tabFromHash)
   // The app grid (default) or the older sidebar layout, chosen in Settings.
   const solo = useLayout() === 'grid'
-  const TABS = ALL_TABS.filter((x) => (x.id === 'dashboard' ? solo : true)).filter((x) => x.id === 'home' || x.id === 'dashboard' || x.id === 'activity' || x.id === 'health' || x.id === 'brainstorm' || x.id === 'maintenance' || x.id === 'orders' || x.id === 'leads' || x.id === 'hr' || seesPage(x.id) || (x.id === 'offers' && seesPage('review'))).filter((x) => (x.id === 'hr' ? allowed('hr.clock') || allowed('hr.fix') || allowed('hr') || allowed('hr.device') || allowed('hr.staff') || allowed('hr.leave') || allowed('hr.pen') : x.id === 'maintenance' ? allowed('tickets') || allowed('tickets.edit') : x.id === 'leads' ? allowed('leads') || allowed('leads.edit') || allowed('leads.delete') : x.id === 'orders' ? allowed('orders') || allowed('orders.edit') || allowed('orders.change') || allowed('orders.delete') : x.id === 'offers' ? (seesPage('offers') && (allowed('offers.view') || allowed('offers.approve') || allowed('offers.create') || allowed('offers.manage'))) || (seesPage('review') && allowed('designs.approve')) : !NEEDS[x.id] || allowed(NEEDS[x.id]!)))
+  const TABS = ALL_TABS.filter((x) => (x.id === 'dashboard' ? solo : true)).filter((x) => x.id === 'home' || x.id === 'dashboard' || x.id === 'activity' || x.id === 'health' || x.id === 'brainstorm' || x.id === 'maintenance' || x.id === 'orders' || x.id === 'leads' || x.id === 'hr' || x.id === 'offers' || seesPage(x.id)).filter((x) => (x.id === 'hr' ? allowed('hr.clock') || allowed('hr.fix') || allowed('hr') || allowed('hr.device') || allowed('hr.staff') || allowed('hr.leave') || allowed('hr.pen') : x.id === 'maintenance' ? allowed('tickets') || allowed('tickets.edit') : x.id === 'leads' ? allowed('leads') || allowed('leads.edit') || allowed('leads.delete') : x.id === 'orders' ? allowed('orders') || allowed('orders.edit') || allowed('orders.change') || allowed('orders.delete') : x.id === 'offers' ? seesDesigner() : !NEEDS[x.id] || allowed(NEEDS[x.id]!)))
   const tab = TABS.some((x) => x.id === wanted) ? wanted : 'home'
   const canAdd = allowed('offers.create')
   const [overlay, setOverlay] = useState<Overlay>(null)
@@ -214,10 +214,9 @@ export default function App() {
 
   const { data } = session
   const counts: Partial<Record<Tab, number>> = {
-    // Offers waiting for this person: ones to approve, or their own that were sent back.
     // Offers waiting for this person (ones to approve, or their own that were sent back), and designs to approve.
-    offers: data.posts.filter((p) => stageOf(p) === 'offer' && (offerOf(p) === 'waiting' ? allowed('offers.approve') && !ownOffer(p) : p.createdBy === myId() || isOwner())).length
-      + (seesPage('review') && allowed('designs.approve') ? data.posts.filter((p) => stageOf(p) === 'review').length : 0),
+    offers: (designer().offers ? data.posts.filter((p) => stageOf(p) === 'offer' && (offerOf(p) === 'waiting' ? allowed('offers.approve') && !ownOffer(p) : p.createdBy === myId() || isOwner())).length : 0)
+      + (designer().designs ? data.posts.filter((p) => stageOf(p) === 'review').length : 0),
     fix: data.posts.filter((p) => stageOf(p) === 'fix').length,
   }
   const openPost = overlay?.kind === 'post' ? data.posts.find((p) => p.id === overlay.id) : undefined

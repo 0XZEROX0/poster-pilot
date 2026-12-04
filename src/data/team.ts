@@ -15,7 +15,7 @@ import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, onSnapsh
 export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify'] as const
 export type Perm = (typeof PERMS)[number]
 export const PERM_LABEL: Record<Perm, [string, string]> = {
-  'offers.view': ['See offers', 'See the Offers page and the price comparison, without approving or changing anything.'],
+  'offers.view': ['See offers', 'See the offers in Designer and their price comparison, without approving or changing anything.'],
   'offers.create': ['Create offers', 'Make a new post and edit its items, prices and caption.'],
   'offers.approve': ['Approve offers', 'Approve or send back offers made by other people.'],
   'offers.manage': ['Manage all offers', 'For management: edit any offer (products, prices, caption), also after it was approved, and delete it, as long as it is not on the Facebook schedule or posted. Approved offers wait in the Planner.'],
@@ -82,7 +82,21 @@ export type Page = (typeof PAGES)[number]
 export const POST_PAGES: Page[] = ['offers', 'review', 'fix', 'calendar', 'posted', 'database']
 /** The app where offers and their designs are approved (it was Offers and Review, then Offers & Approvals). */
 export const OFFERS_APP = 'Designer'
-export const PAGE_LABEL: Record<Page, string> = { prices: 'Prices', builder: 'Builder', offers: 'Offers', review: 'Designs', fix: 'Fix', calendar: 'Planner', posted: 'Posted', database: 'Database' }
+export const PAGE_LABEL: Record<Page, string> = { prices: 'Prices', builder: 'Builder', offers: OFFERS_APP, review: 'Designs', fix: 'Fix', calendar: 'Planner', posted: 'Posted', database: 'Database' }
+/**
+ * Stored page ids that are one app in the menu now. Offers and Review (designs) became the one Designer app, but roles
+ * keep both ids (they also decide which posts a role may read, in the rules too), so Settings > Roles shows one
+ * Designer page that gives or takes both together. A role saved with only one of them keeps what it had until changed.
+ */
+export const PAGE_PARTS: Partial<Record<Page, Page[]>> = { offers: ['offers', 'review'] }
+export const partsOf = (p: Page): Page[] => PAGE_PARTS[p] ?? [p]
+/** Whether a role has a menu page: 'all' of its stored ids, 'some' of them, or 'none'. */
+export const pageState = (pages: Page[], p: Page): 'all' | 'some' | 'none' => {
+  const n = partsOf(p).filter((x) => pages.includes(x)).length
+  return n === 0 ? 'none' : n === partsOf(p).length ? 'all' : 'some'
+}
+/** The pages as Settings > Roles shows them (Designs is part of Designer). */
+export const MENU_PAGES: Page[] = PAGES.filter((p) => !Object.entries(PAGE_PARTS).some(([k, parts]) => k !== p && parts!.includes(p)))
 /** One part of the app in Settings > Roles: the pages it adds to the menu and its permissions, in small sections. */
 export type PermGroup = { id: string; title: string; hint: string; icon: string; pages: Page[]; sections: { title: string; perms: Perm[] }[]; perms: Perm[] }
 const group = (g: Omit<PermGroup, 'perms'>): PermGroup => ({ ...g, perms: g.sections.flatMap((x) => x.perms) })
@@ -97,9 +111,10 @@ export const PERM_GROUPS: PermGroup[] = [
     { title: 'Send to Designer', perms: ['prices.designer', 'prices.bundles.send', 'prices.builds.send'] },
     { title: 'Quotes', perms: ['quotes.all', 'quotes.discount', 'quotes.edit'] },
   ] }),
-  group({ id: 'designer', title: 'Designer', hint: 'Offers, their posters, and fixing problems.', icon: 'designer', pages: ['offers', 'review', 'fix', 'database'], sections: [
+  group({ id: 'designer', title: OFFERS_APP, hint: 'Offers and their designs in one place, fixing problems, and the database.', icon: 'designer', pages: ['offers', 'fix', 'database'], sections: [
     { title: 'Offers', perms: ['offers.view', 'offers.create', 'offers.approve', 'offers.manage'] },
-    { title: 'Designs', perms: ['designs.approve', 'designs.building', 'designs.sendto', 'builds.photos', 'fix', 'templates.edit'] },
+    { title: 'Designs', perms: ['designs.approve', 'designs.building', 'designs.sendto'] },
+    { title: 'Photos, fixes and captions', perms: ['builds.photos', 'fix', 'templates.edit'] },
     { title: 'Deleting', perms: ['delete'] },
   ] }),
   group({ id: 'planner', title: 'Planner and posting', hint: 'When posts go out on Facebook and Instagram.', icon: 'calendar', pages: ['calendar', 'posted'], sections: [

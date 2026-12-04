@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PAGES, PERM_GROUPS, PERMS } from '../src/data/team'
+import { MENU_PAGES, PAGES, pageState, PERM_GROUPS, PERMS, partsOf } from '../src/data/team'
 
 describe('roles editor', () => {
   it('shows a tick box for every permission', () => {
@@ -9,7 +9,17 @@ describe('roles editor', () => {
     expect(shown.length).toBe(new Set(shown).size)
   })
   it('shows every page', () => {
-    expect(PAGES.filter((p) => !PERM_GROUPS.some((g) => g.pages.includes(p)))).toEqual([])
+    expect(PAGES.filter((p) => !PERM_GROUPS.some((g) => g.pages.some((x) => partsOf(x).includes(p))))).toEqual([])
+  })
+  it('shows Designer as one page that holds Offers and Designs', () => {
+    const designer = PERM_GROUPS.find((g) => g.id === 'designer')!
+    expect(designer.pages).toEqual(['offers', 'fix', 'database'])
+    expect(MENU_PAGES).not.toContain('review')
+    expect(partsOf('offers')).toEqual(['offers', 'review'])
+    expect(pageState(['offers', 'review'], 'offers')).toBe('all')
+    expect(pageState(['review'], 'offers')).toBe('some')
+    expect(pageState(['fix'], 'offers')).toBe('none')
+    expect(designer.perms).toContain('designs.sendto')
   })
   it('lets the owner give Delete from Facebook and Instagram', () => {
     expect(PERM_GROUPS.find((g) => g.id === 'planner')?.perms).toContain('social.delete')
