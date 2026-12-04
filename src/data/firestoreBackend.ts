@@ -22,7 +22,7 @@ import { emptyData, type CaptionTemplate, type CommentTemplate, type Data, type 
 // tell what the person changed and carry it out. `appDirty` is true while something is waiting, so
 // the engine can ask for just those posts. The engine removes each entry when it is done.
 
-const APP_ONLY = new Set(['album', 'ignoredProblem', 'priceIgnored', 'offerNote', 'offerBy', 'marketAsk', 'photoAsk', 'storyDesign', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd', 'partPhotos', 'firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'commentState', 'commentDue', 'photoComments'])
+const APP_ONLY = new Set(['album', 'ignoredProblem', 'priceIgnored', 'offerNote', 'offerBy', 'marketAsk', 'photoAsk', 'storyDesign', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd', 'partPhotos', 'firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'commentState', 'commentDue', 'photoComments', 'redoAsk'])
 
 const blankPost: Omit<Post, 'id'> = {
   order: 0, items: [], company: '', priceBefore: '', priceAfter: '', style: '', details: '', posterUrl: '', photoStatus: '', feedback: '',

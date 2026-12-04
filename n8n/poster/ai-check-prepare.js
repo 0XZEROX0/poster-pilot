@@ -23,6 +23,9 @@ for (let i = 0; i < items.length; i++) {
     continue;
   }
   const kinds = [...new Set(build.roles.filter(Boolean))];
+  // The person's own redo note (Redo with instructions): already applied as settings; the check must not undo it.
+  let wish = '';
+  try { const tw = $('Merge Photo Paths').first().json.tweaks; if (tw && tw.note) wish = String(tw.note).slice(0, 500); } catch (e) {}
   const hero = build.roles[build.hero] || build.kind;
   const buf = await this.helpers.getBinaryDataBuffer(i, 'data');
   const prompt = [
@@ -36,6 +39,7 @@ for (let i = 0; i < items.length; i++) {
     'The parts must be packed close together like one group: no big empty gaps between them or under them, but not squeezed so tight that a part is hard to read.',
     'Look for a part whose cut-out is broken (missing pieces, leftover background, white patches) and say so in problems.',
     'Small overlaps between parts are fine and look natural. Ignore the text content, fonts and colours.',
+    ...(wish ? ['The shop asked for this change, and it is already applied: ' + wish + '. Do not undo it (for example do not make a part smaller again that they asked to be bigger).'] : []),
     'If everything is fine, answer ok true with no fixes.',
     'If not, answer ok false and give fixes for the parts to move (never the middle part ' + hero + '):',
     'dx = move sideways as a fraction of the middle part width (positive = right, about -0.6 to 0.6),',

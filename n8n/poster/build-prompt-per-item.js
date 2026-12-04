@@ -8,7 +8,7 @@
 // graphics card, CPU, cooler, RAM, SSD, PSU; the first part of each kind), up to 8; Multi Item Layout puts them around the hero part.
 // The build itself (Item 1) gets no photo. 'Redo next image' moves every part to its next photo.
 // 'Part photos' (JSON { slot: link }, chosen by hand in the app): a part's link wins over every other photo for that part.
-const listing = $input.first().json;
+const listing = $('List Background Files').first().json;
 const files = Array.isArray(listing.files) ? listing.files : [];
 const posts = $('Read Posts Rows').all().map(i => i.json);
 const DEFAULT_BG = 'Static Dark';
@@ -40,6 +40,17 @@ const buildPhotos = p => {
 // and for an approved one; only a sent-back offer ('Rejected') gets none until it is sent again.
 // If the sheet has no such column, every row counts as approved, as before.
 const hasOfferGate = posts.some(p => Object.prototype.hasOwnProperty.call(p, 'Offer approval'));
+// Redo with instructions (2026-12-04): the settings Claude made from the person's note ('Redo note: Read answer' in this run,
+// else the saved 'Poster tweaks' column). Every job carries the post's tweaks, its own key (build part kind or item1..4),
+// its photo cut ('whole' keeps the whole photo, see 'RAM: Keep Whole Photo'), cut_at (a saved cut-out older than it is not
+// reused, see 'Match Items Folder Photo') and next photo (this run only).
+let freshAns = null;
+try { freshAns = $('Redo note: Read answer').first().json; } catch (e) {}
+const tweaksOf = p => {
+  if (freshAns && freshAns.tweaks && freshAns.tweaks[p.row_number]) return freshAns.tweaks[p.row_number];
+  try { const o = JSON.parse(String(p['Poster tweaks'] || '')); return o && typeof o === 'object' ? o : null; } catch (e) { return null; }
+};
+const freshOf = p => (freshAns && freshAns.fresh && freshAns.fresh[p.row_number]) || { next: {}, recut: {} };
 const out = [];
 for (const p of posts) {
   if (hasOfferGate && norm(p['Offer approval']).toLowerCase() === 'rejected') continue;
@@ -82,9 +93,13 @@ for (const p of posts) {
   const productLines = cellLines(p['Product image']);
   const cachedLines = cellLines(p['Cached from']);
 
+  const tw = tweaksOf(p);
+  const fr = freshOf(p);
+  const keys = slotNums.map((n, i) => bphotos ? bphotos[i].slot : 'item' + n);
   names.forEach((itemName, idx) => {
     const slot = slotNums[idx];
-    const nextImage = nextAll || (redo && ticked(p['Next photo ' + slot]));
+    const key = keys[idx];
+    const nextImage = nextAll || (redo && ticked(p['Next photo ' + slot])) || !!fr.next[key];
     const cur = idxList[idx] || idxList[0] || 1;
     const photoIndex = nextImage ? cur + 1 : cur;
     const website = siteFor(p.Company) && names.length === 1 ? siteFor(p.Company) : (siteFor(itemName) || (names.length === 1 ? siteFor(p.Company) : ''));
@@ -119,7 +134,12 @@ for (const p of posts) {
         manual_link_input: manualInputOk,
         cached_from_line: norm(cachedLines[idx] || ''),
         next_image: nextImage,
-        photo_index: photoIndex
+        photo_index: photoIndex,
+        tweak_key: key,
+        tweak_keys: keys,
+        tweaks: tw,
+        cut_mode: (tw && tw.parts && tw.parts[key] && tw.parts[key].cut) || '',
+        cut_at: (tw && tw.parts && tw.parts[key] && tw.parts[key].cutAt) || ''
       },
       pairedItem: { item: 0 }
     });

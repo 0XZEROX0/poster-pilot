@@ -13,6 +13,7 @@ import { StageChip } from './PostRow'
 import { CategoryPick, categoryOn, Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
 import { useKept } from '../data/kept'
 import { maySendBack, mayChoose, onFacebook, sendToMaker, useSendTo } from './SendTo'
+import { RedoNoteResult, useRedoNote } from './RedoNote'
 
 const egp = (n: number) => `${n.toLocaleString('en-US')} EGP`
 const stockOf = (h: MarketHit) => (h.inStock === false ? t('out of stock') : h.inStock === null ? t('stock unknown') : '')
@@ -95,6 +96,7 @@ function BuildingCard({ post: p, onOpen }: { post: Post; onOpen: (id: string) =>
         <p className="price offer-price"><span dir="ltr"><b>{formatPrice(priceOf(p))} EGP</b></span> <span className="muted">· {p.style}</span></p>
         <p className="post-state"><StageChip post={p} /></p>
         {p.createdByName && <p className="muted small">{t('Made by')} {nameOf(p.createdBy, p.createdByName)}</p>}
+        <RedoNoteResult post={p} />
         {back.form || (back.button && <div className="actions">{back.button}</div>)}
       </div>
     </article>
@@ -105,6 +107,7 @@ function BuildingCard({ post: p, onOpen }: { post: Post; onOpen: (id: string) =>
 function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: string) => void; noBefore: boolean }) {
   useProfiles()
   const back = useSendTo(p)
+  const redoNote = useRedoNote(p)
   const [deleting, setDeleting] = useState(false)
   const mine = ownOffer(p)
   // An offer that was already approved (shown to management only): it has a poster or is getting one.
@@ -131,6 +134,7 @@ function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: str
         {approved && <p className="post-state"><StageChip post={p} /></p>}
         {!rejected && !approved && <MarketBox post={p} />}
         <p className="muted small">{p.createdByName ? `${t('Made by')} ${nameOf(p.createdBy, p.createdByName)}` : t('Added in the sheet')}</p>
+        {!approved && <RedoNoteResult post={p} />}
         {rejected && <p className="alert"><b><Icon name="fix" size={18} />{t('Offer sent back')}{p.offerBy ? ` · ${p.offerBy}` : ''}</b>{p.offerNote && <span dir="auto">{p.offerNote}</span>}</p>}
         {deleting ? (
           <div className="actions" role="alertdialog" aria-label={t('Delete this offer?')}>
@@ -138,11 +142,12 @@ function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: str
             <button className="btn btn-danger" onClick={remove}><Icon name="trash" size={18} />{t('Delete')}</button>
             <button className="btn btn-ghost" onClick={() => setDeleting(false)}>{t('Cancel')}</button>
           </div>
-        ) : back.form ? back.form : (
+        ) : back.form ? back.form : redoNote.form ? redoNote.form : (
           <div className="actions">
             {!rejected && mayDecide && <button className="btn btn-primary" onClick={approve}><Icon name="check" size={18} />{t('Approve offer')}</button>}
             {back.button}
             {rejected && (p.createdBy === myId() || isOwner()) && <button className="btn btn-primary" onClick={again}><Icon name="redo" size={18} />{t('Send again')}</button>}
+            {redoNote.button}
             {mayEdit && mayRedo(p) && <button className="btn btn-ghost" onClick={redo}><Icon name="redo" size={18} />{t('Redo design')}</button>}
             <button className="btn btn-ghost" onClick={() => onOpen(p.id)}><Icon name={mayEdit ? 'edit' : 'expand'} size={18} />{t(mayEdit ? 'Edit' : 'View')}</button>
             {mayDelete() && !onSchedule(p) && <button className="btn btn-ghost link-danger" onClick={() => setDeleting(true)}><Icon name="trash" size={18} />{t('Delete')}</button>}

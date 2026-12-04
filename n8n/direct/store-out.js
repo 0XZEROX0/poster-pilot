@@ -10,6 +10,18 @@ const layers = {};
 // from Prices. The poster shows every part with a photo around the hero part, and all parts in the spec list.
 // 'Part photos' (JSON { slot: link }): photo links chosen by hand in the app for a build's parts (post.partPhotos).
 const builds = {};
+// Read-only columns 'Redo ask' (JSON { note, at, by, byName }: the note typed in "Redo with instructions") and 'Poster tweaks'
+// (JSON: the poster settings Claude made from it, written by the poster workflow). See n8n/poster/redo-note-*.js.
+const redo = {};
+const decv = v => {
+  if (!v || typeof v !== 'object') return null;
+  if ('stringValue' in v) return v.stringValue; if ('booleanValue' in v) return v.booleanValue;
+  if ('integerValue' in v) return Number(v.integerValue); if ('doubleValue' in v) return Number(v.doubleValue);
+  if ('timestampValue' in v) return v.timestampValue; if ('nullValue' in v) return null;
+  if ('mapValue' in v) { const o = {}; const f = (v.mapValue && v.mapValue.fields) || {}; for (const k of Object.keys(f)) o[k] = decv(f[k]); return o; }
+  if ('arrayValue' in v) return ((v.arrayValue && v.arrayValue.values) || []).map(decv);
+  return null;
+};
 for (const g of $('Ask database').all()) {
   const d = g.json && (g.json.document || g.json.found);
   if (!d || !d.name) continue;
@@ -24,6 +36,10 @@ for (const g of $('Ask database').all()) {
     for (const k of Object.keys(pp)) { const v = s(pp[k]).trim(); if (v) photos[k] = v; }
     if (parts.length) builds[d.name.split('/').pop()] = { parts: JSON.stringify(parts), hero: ['case', 'mb', 'gpu'].includes(s(b.hero)) ? s(b.hero) : '', photos: JSON.stringify(photos) };
   }
+  {
+    const ra = decv((d.fields || {}).redoAsk), tw = decv((d.fields || {}).tweaks);
+    if (ra || tw) redo[d.name.split('/').pop()] = { ask: ra && typeof ra === 'object' ? JSON.stringify(ra) : '', tw: tw && typeof tw === 'object' ? JSON.stringify(tw) : '' };
+  }
   const list = ((((d.fields || {}).items || {}).arrayValue || {}).values || []).map(v => (v && v.mapValue && v.mapValue.fields) || null).filter(Boolean);
   const val = (f, k) => { const x = f[k] || {}; return 'stringValue' in x ? x.stringValue : ('integerValue' in x ? Number(x.integerValue) : ('doubleValue' in x ? Number(x.doubleValue) : null)); };
   const out = [null, null, null, null];
@@ -33,7 +49,7 @@ for (const g of $('Ask database').all()) {
 }
 return a.map(i => {
   const id = i.json && i.json.row_number;
-  const ly = layers[id], bd = builds[id];
-  if (!ly && !bd) return { json: i.json };
-  return { json: { ...i.json, ...(ly ? { 'Layer 1': ly[0], 'Layer 2': ly[1], 'Layer 3': ly[2], 'Layer 4': ly[3] } : {}), ...(bd ? { 'Build parts': bd.parts, 'Build hero': bd.hero, 'Part photos': bd.photos } : {}) } };
+  const ly = layers[id], bd = builds[id], rd = redo[id];
+  if (!ly && !bd && !rd) return { json: i.json };
+  return { json: { ...i.json, ...(ly ? { 'Layer 1': ly[0], 'Layer 2': ly[1], 'Layer 3': ly[2], 'Layer 4': ly[3] } : {}), ...(bd ? { 'Build parts': bd.parts, 'Build hero': bd.hero, 'Part photos': bd.photos } : {}), ...(rd ? { 'Redo ask': rd.ask, 'Poster tweaks': rd.tw } : {}) } };
 });
