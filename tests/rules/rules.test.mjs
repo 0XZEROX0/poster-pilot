@@ -1,5 +1,5 @@
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing'
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, serverTimestamp, writeBatch, query, where, deleteField } from 'firebase/firestore'
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, serverTimestamp, writeBatch, query, where, deleteField, runTransaction } from 'firebase/firestore'
 import fs from 'fs'
 const env = await initializeTestEnvironment({ projectId: 'demo-pp', firestore: { rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: 8085 } })
 const as = (uid, email, verified = true) => env.authenticatedContext(uid, { email, email_verified: verified }).firestore()
@@ -1403,6 +1403,44 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   await ok('staff marks it done', updateDoc(doc(sf, 'tasks/h1'), { done: true, doneAt: serverTimestamp() }))
   await no('staff moves the day', updateDoc(doc(sf, 'tasks/h1'), { due: '2027-01-01' }))
   await no('lead marks its own sent task done', updateDoc(doc(ld, 'tasks/h2'), { done: true, doneAt: serverTimestamp() }))
+}
+// Hub messages: one chat per pair of members; a change adds one own message at the end or says when the person last looked
+{
+  const ID = 'u-ld_u-sf'
+  const first = (from, over = {}) => ({ users: ['u-ld', 'u-sf'], msgs: [{ f: from, t: 'Hi', at: 1 }], lastAt: serverTimestamp(), lastFrom: from, lastText: 'Hi', seen: { [from]: serverTimestamp() }, ...over })
+  const ld = P('u-ld'), sf = P('u-sf'), sl = P('u-sl')
+  await ok('a chat not written yet reads as empty for its people', getDoc(doc(ld, `chats/${ID}`)))
+  await no('someone else reads a chat that is not theirs', getDoc(doc(sl, `chats/${ID}`)))
+  await no('chat id not the two people A to Z', setDoc(doc(ld, 'chats/u-sf_u-ld'), first('u-ld', { users: ['u-sf', 'u-ld'] })))
+  await no('first message in someone else\'s name', setDoc(doc(ld, `chats/${ID}`), first('u-sf')))
+  await no('chat with someone who is not inside', setDoc(doc(ld, 'chats/u-ld_u-zz'), first('u-ld', { users: ['u-ld', 'u-zz'] })))
+  await no('outsider starts a chat between two others', setDoc(doc(sl, `chats/${ID}`), first('u-ld')))
+  await ok('lead writes the first message', setDoc(doc(ld, `chats/${ID}`), first('u-ld')))
+  await ok('staff reads its chats', getDocs(query(collection(sf, 'chats'), where('users', 'array-contains', 'u-sf'))))
+  await no('someone lists every chat', getDocs(collection(sl, 'chats')))
+  const add = (db, from, t, keep) => updateDoc(doc(db, `chats/${ID}`), { msgs: keep, lastAt: serverTimestamp(), lastFrom: from, lastText: t, [`seen.${from}`]: serverTimestamp() })
+  await ok('staff answers', add(sf, 'u-sf', 'Hello', [{ f: 'u-ld', t: 'Hi', at: 1 }, { f: 'u-sf', t: 'Hello', at: 2 }]))
+  await no('staff changes an old message', add(sf, 'u-sf', 'x', [{ f: 'u-ld', t: 'Bye', at: 1 }, { f: 'u-sf', t: 'Hello', at: 2 }, { f: 'u-sf', t: 'x', at: 3 }]))
+  await no('staff removes an old message', add(sf, 'u-sf', 'x', [{ f: 'u-sf', t: 'Hello', at: 2 }]))
+  await no('staff writes in the lead\'s name', add(sf, 'u-ld', 'x', [{ f: 'u-ld', t: 'Hi', at: 1 }, { f: 'u-sf', t: 'Hello', at: 2 }, { f: 'u-ld', t: 'x', at: 3 }]))
+  await no('staff sends an empty message', add(sf, 'u-sf', '', [{ f: 'u-ld', t: 'Hi', at: 1 }, { f: 'u-sf', t: 'Hello', at: 2 }, { f: 'u-sf', t: '', at: 3 }]))
+  await ok('lead looks at the chat', updateDoc(doc(ld, `chats/${ID}`), { [`seen.u-ld`]: serverTimestamp() }))
+  await no('lead says the staff looked', updateDoc(doc(ld, `chats/${ID}`), { [`seen.u-sf`]: serverTimestamp() }))
+  await ok('lead writes in a transaction', runTransaction(ld, async (tx) => {
+    const snap = await tx.get(doc(ld, `chats/${ID}`))
+    tx.update(doc(ld, `chats/${ID}`), { msgs: [...snap.data().msgs, { f: 'u-ld', t: 'Shoot at 4', at: 3 }], lastAt: serverTimestamp(), lastFrom: 'u-ld', lastText: 'Shoot at 4', 'seen.u-ld': serverTimestamp() })
+  }))
+  // A full chat: the oldest message drops off as a new one comes in.
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), 'chats/u-ld_u-mg'), { users: ['u-ld', 'u-mg'], msgs: Array.from({ length: 200 }, (_, i) => ({ f: 'u-mg', t: `m${i}`, at: i })), lastAt: new Date(), lastFrom: 'u-mg', lastText: 'm199', seen: {} })
+  })
+  const full = Array.from({ length: 200 }, (_, i) => ({ f: 'u-mg', t: `m${i}`, at: i }))
+  const toFull = (keep) => updateDoc(doc(ld, 'chats/u-ld_u-mg'), { msgs: keep, lastAt: serverTimestamp(), lastFrom: 'u-ld', lastText: 'ok', 'seen.u-ld': serverTimestamp() })
+  await no('a chat grows past 200', toFull([...full, { f: 'u-ld', t: 'ok', at: 300 }]))
+  await no('the dropped message is not the oldest', toFull([...full.slice(0, 199), { f: 'u-ld', t: 'ok', at: 300 }]))
+  await ok('the oldest message drops off', toFull([...full.slice(1), { f: 'u-ld', t: 'ok', at: 300 }]))
+  await no('staff deletes a chat', deleteDoc(doc(sf, `chats/${ID}`)))
+  await ok('owner deletes a chat', deleteDoc(doc(boss, `chats/${ID}`)))
 }
 console.log(`${n} checks, ${bad} wrong`)
 await env.cleanup(); process.exit(bad ? 1 : 0)

@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -31,7 +31,7 @@ service cloud.firestore {
       return role == 'owner' ? allPerms()
         : exists(rolePath(role)) ? get(rolePath(role)).data.perms
         : role == 'admin' ? allPerms()
-        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.comment', 'comment.templates', 'comment.photos', 'designs.sendto', 'notify', 'hub', 'hub.task']
+        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.comment', 'comment.templates', 'comment.photos', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat']
         : [];
     }
     // Pages a role is shown. A role only reads the posts that belong to its pages: every post carries
@@ -698,6 +698,46 @@ service cloud.firestore {
         && (!('readAt' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.readAt == request.time)
         && (!('doneAt' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.doneAt == request.time)
         && (!('doingAt' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.doingAt == request.time);
+      allow delete: if isOwner();
+    }
+    // Messages between two members ('Message members'): chats/{uidA_uidB}, one document per pair (A to Z) holding the
+    // latest 200 messages. Only the two people read it. A change either adds one message of the writer's own at the end
+    // (older ones stay exactly as they were, the oldest may drop off) with the server's time, or only says when the
+    // person last looked (seen.<their id>). Nobody can change or remove a message; the owner may delete a whole chat.
+    function msgOk(m) {
+      return m is map && m.keys().hasOnly(['f', 't', 'at']) && m.f == request.auth.uid
+        && m.t is string && m.t.size() > 0 && m.t.size() <= 1000 && m.at is int;
+    }
+    function chatLastOk(d) {
+      return d.lastAt == request.time && d.lastFrom == request.auth.uid && d.lastText is string && d.lastText.size() <= 200
+        && d.seen is map && d.seen[request.auth.uid] == request.time;
+    }
+    function chatNewOk(id, d) {
+      return d.keys().hasOnly(['users', 'msgs', 'lastAt', 'lastFrom', 'lastText', 'seen'])
+        && d.users is list && d.users.size() == 2 && d.users[0] < d.users[1] && id == d.users[0] + '_' + d.users[1]
+        && request.auth.uid in d.users
+        && exists(memberPath(d.users[0] == request.auth.uid ? d.users[1] : d.users[0]))
+        && d.msgs is list && d.msgs.size() == 1 && msgOk(d.msgs[0])
+        && d.seen.keys().hasOnly([request.auth.uid]) && chatLastOk(d);
+    }
+    function chatSendOk(n, o) {
+      return n.diff(o).affectedKeys().hasOnly(['msgs', 'lastAt', 'lastFrom', 'lastText', 'seen'])
+        && n.msgs is list && n.msgs.size() >= 1 && n.msgs.size() <= 200 && n.msgs.size() - 1 <= o.msgs.size()
+        && msgOk(n.msgs[n.msgs.size() - 1])
+        && n.msgs[0:n.msgs.size() - 1] == o.msgs[o.msgs.size() - (n.msgs.size() - 1):o.msgs.size()]
+        && n.seen.diff(o.seen).affectedKeys().hasOnly([request.auth.uid]) && chatLastOk(n);
+    }
+    function chatSeenOk(n, o) {
+      return n.diff(o).affectedKeys().hasOnly(['seen'])
+        && n.seen.diff(o.seen).affectedKeys().hasOnly([request.auth.uid]) && n.seen[request.auth.uid] == request.time;
+    }
+    match /chats/{id} {
+      // A chat not written yet reads as empty for either of its two people (the first message is added in a transaction).
+      allow read: if isMember() && canNew('hub.chat', 11, allPerms())
+        && (resource == null ? request.auth.uid in id.split('_') : request.auth.uid in resource.data.users);
+      allow create: if isMember() && canNew('hub.chat', 11, allPerms()) && chatNewOk(id, request.resource.data);
+      allow update: if isMember() && request.auth.uid in resource.data.users && canNew('hub.chat', 11, allPerms())
+        && (chatSendOk(request.resource.data, resource.data) || chatSeenOk(request.resource.data, resource.data));
       allow delete: if isOwner();
     }
     // Website orders (orders/W<website order id>), one document each with its whole event log inside.

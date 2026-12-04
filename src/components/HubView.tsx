@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { chatIdOf, chats, isUnread, MAX_TEXT, otherOf, useMyChats, type Chat } from '../data/chats'
 import { addDays, cairoNow } from '../data/logic'
 import { nameOf } from '../data/profiles'
 import { allowed, myId } from '../data/store'
@@ -15,18 +16,20 @@ import { Avatar, Empty, FilterBar, FilterPick, Icon, agoLabel, showToast } from 
 //
 // Reads: My tasks uses the bell's own listener (open tasks only); done and sent tasks are read once, when asked.
 
-type View = 'team' | 'mine' | 'sent'
-const VIEWS: View[] = ['team', 'mine', 'sent']
-const VIEW_LABEL: Record<View, string> = { team: 'Team', mine: 'My tasks', sent: 'Sent tasks' }
+type View = 'team' | 'chats' | 'mine' | 'sent'
+const VIEWS: View[] = ['team', 'chats', 'mine', 'sent']
+const VIEW_LABEL: Record<View, string> = { team: 'Team', chats: 'Messages', mine: 'My tasks', sent: 'Sent tasks' }
 
-/** The view in the address: #/hub, #/hub/mine, #/hub/sent. */
+/** The view in the address: #/hub, #/hub/chats, #/hub/mine, #/hub/sent, and #/hub/chat/<member> opens a conversation. */
 const viewFromHash = (): View => {
   const v = location.hash.replace(/^#\/hub\/?/, '').split('/')[0] as View
   return VIEWS.includes(v) ? v : 'team'
 }
+const chatFromHash = () => location.hash.match(/^#\/hub\/chat\/([^/]+)/)?.[1] ?? null
 
 export const seesHub = () => allowed('hub')
 export const maySendTask = () => allowed('hub.task')
+export const mayChat = () => allowed('hub.chat')
 
 const STATUS_TONE: Record<TaskStatus, string> = { new: 'chip-info', seen: '', doing: 'chip-warn', done: 'chip-good' }
 const APP_LABEL: Record<Task['app'], string> = { designs: 'Design', hub: 'Task' }
@@ -54,31 +57,37 @@ export function StatusChip({ x }: { x: Task }) {
 export function HubView({ onOpenTask }: { onOpenTask: (x: Task) => void }) {
   const desktop = useDesktop()
   const [view, setView] = useState<View>(viewFromHash)
+  const [to, setTo] = useState<string | null>(chatFromHash)
   useEffect(() => {
-    const onHash = () => setView(viewFromHash())
+    const onHash = () => { setView(viewFromHash()); const c = chatFromHash(); if (c) setTo(c) }
     addEventListener('hashchange', onHash)
     return () => removeEventListener('hashchange', onHash)
   }, [])
   const pick = (v: View) => { location.hash = v === 'team' ? '#/hub' : `#/hub/${v}` }
   const me = myId() || 'demo-you'
   const { list: open } = useMyTasks(me)
-  const [to, setTo] = useState<string | null>(null)
+  const { list: talks } = useMyChats(mayChat() ? me : undefined)
   const today = cairoNow().date
   const waiting = open.filter((x) => !x.read).length
+  const unread = talks.filter((c) => isUnread(c, me)).length
+  const views = VIEWS.filter((v) => v !== 'chats' || mayChat())
+  // Closing a conversation opened from the bell leaves the address on the Hub.
+  const close = () => { setTo(null); if (chatFromHash()) history.replaceState(null, '', '#/hub') }
 
   return (
     <div className="mt hub">
       <div className="sections hub-tabs" role="tablist" aria-label={t('Hub')}>
-        {VIEWS.map((v) => (
+        {views.map((v) => (
           <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => pick(v)}>
             {t(VIEW_LABEL[v])}
             {v === 'mine' && open.length > 0 && <i className={`hub-count${waiting ? ' hub-count-new' : ''}`}>{open.length}</i>}
+            {v === 'chats' && unread > 0 && <i className="hub-count hub-count-new">{unread}</i>}
           </button>
         ))}
       </div>
       {view === 'team' && (
         <div className={desktop ? 'hub-split' : ''}>
-          <Orbit open={open} onPick={setTo} />
+          <Orbit open={open} talks={talks} me={me} onPick={setTo} />
           {desktop && (
             <section className="hub-side">
               <h3>{t('Waiting for you')}</h3>
@@ -92,9 +101,10 @@ export function HubView({ onOpenTask }: { onOpenTask: (x: Task) => void }) {
           )}
         </div>
       )}
+      {view === 'chats' && <ChatList talks={talks} me={me} onPick={setTo} />}
       {view === 'mine' && <MyTasks me={me} open={open} today={today} onOpenTask={onOpenTask} />}
       {view === 'sent' && <SentTasks me={me} today={today} />}
-      {to && <SendSheet uid={to} open={open} today={today} onClose={() => setTo(null)} onOpenTask={onOpenTask} />}
+      {to && <SendSheet uid={to} me={me} open={open} talk={talks.find((c) => c.id === chatIdOf(me, to))} today={today} onClose={close} onOpenTask={onOpenTask} />}
     </div>
   )
 }
@@ -103,7 +113,7 @@ export function HubView({ onOpenTask }: { onOpenTask: (x: Task) => void }) {
  * The team as bubbles on rings around the Static logo. Up to 8 on the inner ring, the rest on the outer ones.
  * Each bubble shows how many open tasks that person sent this one.
  */
-function Orbit({ open, onPick }: { open: Task[]; onPick: (uid: string) => void }) {
+function Orbit({ open, talks, me, onPick }: { open: Task[]; talks: Chat[]; me: string; onPick: (uid: string) => void }) {
   const members = useMembers()
   const rings = useMemo(() => {
     const out: { uid: string; name: string }[][] = []
@@ -113,6 +123,7 @@ function Orbit({ open, onPick }: { open: Task[]; onPick: (uid: string) => void }
     return out
   }, [members])
   const fromCount = (uid: string) => open.filter((x) => x.from === uid).length
+  const unreadFrom = new Set(talks.filter((c) => isUnread(c, me)).map((c) => otherOf(c, me)))
   // Ring radius as a share of the circle; more rings sit closer together.
   // Each ring starts at a different angle, so bubbles of two rings do not line up.
   const angle = (n: number, i: number, j: number) => (-90 + (360 / n) * j + i * 22) * (Math.PI / 180)
@@ -136,13 +147,17 @@ function Orbit({ open, onPick }: { open: Task[]; onPick: (uid: string) => void }
         return (
           <button key={m.uid} className="hub-bubble" style={{ left: `${50 + r * Math.cos(a)}%`, top: `${50 + r * Math.sin(a)}%`, '--d': `${(i * 7 + j) % 9}` } as CSSProperties}
             onClick={() => onPick(m.uid)} title={m.name}>
-            <span className="hub-face"><Avatar uid={m.uid} name={m.name} size={56} />{n > 0 && <i className="badge">{n}</i>}</span>
+            <span className="hub-face">
+              <Avatar uid={m.uid} name={m.name} size={56} />
+              {n > 0 && <i className="badge" title={t('Open tasks from them')}>{n}</i>}
+              {unreadFrom.has(m.uid) && <i className="hub-msg-dot" title={t('New message')}><Icon name="chat" size={12} /></i>}
+            </span>
             <span className="hub-name" dir="auto">{m.name.split(/\s+/)[0]}</span>
           </button>
         )
       }))}
       {members.length === 0 && <p className="hub-alone muted">{t('Nobody else is in the system yet.')}</p>}
-      <p className="hub-hint muted">{t(maySendTask() ? 'Tap someone to send them a task.' : 'Tap someone to see what they sent you.')}</p>
+      <p className="hub-hint muted">{t(maySendTask() && mayChat() ? 'Tap someone to message them or send them a task.' : maySendTask() ? 'Tap someone to send them a task.' : mayChat() ? 'Tap someone to message them.' : 'Tap someone to see what they sent you.')}</p>
     </section>
   )
 }
@@ -257,14 +272,86 @@ function SentTasks({ me, today }: { me: string; today: string }) {
   )
 }
 
-/** Tapping a member: send them a task, and see what they sent this person that is still open. */
-function SendSheet({ uid, open, today, onClose, onOpenTask }: { uid: string; open: Task[]; today: string; onClose: () => void; onOpenTask: (x: Task) => void }) {
+/** Every conversation, newest first, unread ones marked. */
+function ChatList({ talks, me, onPick }: { talks: Chat[]; me: string; onPick: (uid: string) => void }) {
+  if (!talks.length) return <Empty icon="chat" text={t('No messages yet. Tap someone in Team to write to them.')} />
+  return (
+    <div className="mt-list hub-list">
+      {talks.map((c) => {
+        const other = otherOf(c, me)
+        const name = nameOf(other) || t('Someone')
+        const unread = isUnread(c, me)
+        return (
+          <button key={c.id} className={`mt-card hub-chat-row${unread ? ' hub-unread' : ''}`} onClick={() => onPick(other)}>
+            <span className="mt-row">
+              <span className="hub-who"><Avatar uid={other} name={name} size={36} /><span dir="auto">{name}</span></span>
+              <small className="muted">{when(c.lastAt)}</small>
+            </span>
+            <span className="t2 hub-last" dir="auto">{c.lastFrom === me ? `${t('You')}: ` : ''}{c.lastText}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** One conversation: the messages, newest at the bottom, and a box to write. Opening it marks it seen. */
+function ChatBox({ me, uid, name, talk }: { me: string; uid: string; name: string; talk?: Chat }) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const end = useRef<HTMLDivElement>(null)
+  const msgs = talk?.msgs ?? []
+  useLayoutEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [msgs.length])
+  useEffect(() => { if (talk && isUnread(talk, me)) void chats.markSeen(talk, me).catch(() => {}) }, [talk, me])
+  async function send() {
+    if (!text.trim() || busy) return
+    setBusy(true)
+    try {
+      await chats.send(me, uid, text)
+      setText('')
+    } catch (e) { refused(e) }
+    setBusy(false)
+  }
+  let lastDay = ''
+  return (
+    <div className="hub-chat">
+      <div className="hub-msgs" role="log" aria-label={tn('Messages with %name', { name })}>
+        {msgs.length === 0 && <p className="muted hub-chat-empty">{tn('Write the first message to %name.', { name })}</p>}
+        {msgs.map((m, i) => {
+          const day = new Date(m.at).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
+          const head = day !== lastDay
+          lastDay = day
+          return (
+            <div key={`${m.at}-${i}`} className="hub-msg-wrap">
+              {head && <p className="hub-day muted">{day}</p>}
+              <div className={`hub-msg${m.f === me ? ' hub-msg-me' : ''}`}>
+                <span dir="auto">{m.t}</span>
+                <small>{new Date(m.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}</small>
+              </div>
+            </div>
+          )
+        })}
+        <div ref={end} />
+      </div>
+      <div className="hub-write">
+        <textarea dir="auto" rows={1} value={text} maxLength={MAX_TEXT} placeholder={t('Write a message')} aria-label={t('Write a message')}
+          onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send() } }} />
+        <button className="btn btn-primary" disabled={busy || !text.trim()} onClick={send} aria-label={t('Send')} title={t('Send')}><Icon name="send" size={18} /></button>
+      </div>
+    </div>
+  )
+}
+
+/** Tapping a member: write to them, or send them a task, and see what they sent this person that is still open. */
+function SendSheet({ uid, me, open, talk, today, onClose, onOpenTask }: { uid: string; me: string; open: Task[]; talk?: Chat; today: string; onClose: () => void; onOpenTask: (x: Task) => void }) {
   const name = nameOf(uid) || t('Someone')
   const [title, setTitle] = useState('')
   const [note, setNote] = useState('')
   const [due, setDue] = useState('')
   const [busy, setBusy] = useState(false)
   const may = maySendTask()
+  const chat = mayChat()
+  const [mode, setMode] = useState<'chat' | 'task'>(chat ? 'chat' : 'task')
   const theirs = open.filter((x) => x.from === uid)
   async function send() {
     if (!title.trim()) return showToast(t('Write what they should do.'))
@@ -276,22 +363,36 @@ function SendSheet({ uid, open, today, onClose, onOpenTask }: { uid: string; ope
     } catch (e) { refused(e) }
     setBusy(false)
   }
+  const taskMode = mode === 'task' || !chat
   return (
     <Sheet title={name} onClose={onClose}
-      footer={may ? <div className="actions"><button className="btn btn-primary" disabled={busy || !title.trim()} onClick={send}><Icon name="send" size={18} />{t('Send task')}</button><button className="btn btn-ghost" onClick={onClose}>{t('Cancel')}</button></div> : undefined}>
-      <div className="hub-person"><Avatar uid={uid} name={name} size={64} /><b dir="auto">{name}</b></div>
-      {may ? (
-        <div className="form">
-          <label><span>{t('What should they do?')}</span><input dir="auto" value={title} maxLength={300} autoFocus onChange={(e) => setTitle(e.target.value)} placeholder={t('For example: make a post for the new mouse')} /></label>
-          <label><span>{t('Note (optional)')}</span><textarea dir="auto" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-          <label><span>{t('Done by (optional)')}</span><input type="date" value={due} min={today} max={addDays(today, 365)} onChange={(e) => setDue(e.target.value)} /></label>
-        </div>
-      ) : <p className="muted">{t('Your role cannot send tasks.')}</p>}
-      {theirs.length > 0 && (
-        <section className="hub-theirs">
-          <h3>{tn('Open tasks from %name', { name })}</h3>
-          <div className="mt-list">{theirs.map((x) => <TaskCard key={x.id} x={x} today={today} mine onOpenTask={onOpenTask} />)}</div>
-        </section>
+      footer={taskMode && may ? <div className="actions"><button className="btn btn-primary" disabled={busy || !title.trim()} onClick={send}><Icon name="send" size={18} />{t('Send task')}</button><button className="btn btn-ghost" onClick={onClose}>{t('Cancel')}</button></div> : undefined}>
+      <div className="hub-person">
+        <Avatar uid={uid} name={name} size={56} />
+        <b dir="auto">{name}</b>
+        {chat && may && (
+          <div className="seg" role="group" aria-label={t('Send')}>
+            <button className={mode === 'chat' ? 'on' : ''} onClick={() => setMode('chat')}>{t('Message')}</button>
+            <button className={mode === 'task' ? 'on' : ''} onClick={() => setMode('task')}>{t('Task')}{theirs.length > 0 && <i className="hub-count">{theirs.length}</i>}</button>
+          </div>
+        )}
+      </div>
+      {!taskMode ? <ChatBox me={me} uid={uid} name={name} talk={talk} /> : (
+        <>
+          {may ? (
+            <div className="form">
+              <label><span>{t('What should they do?')}</span><input dir="auto" value={title} maxLength={300} autoFocus onChange={(e) => setTitle(e.target.value)} placeholder={t('For example: make a post for the new mouse')} /></label>
+              <label><span>{t('Note (optional)')}</span><textarea dir="auto" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+              <label><span>{t('Done by (optional)')}</span><input type="date" value={due} min={today} max={addDays(today, 365)} onChange={(e) => setDue(e.target.value)} /></label>
+            </div>
+          ) : <p className="muted">{t('Your role cannot send tasks.')}</p>}
+          {theirs.length > 0 && (
+            <section className="hub-theirs">
+              <h3>{tn('Open tasks from %name', { name })}</h3>
+              <div className="mt-list">{theirs.map((x) => <TaskCard key={x.id} x={x} today={today} mine onOpenTask={onOpenTask} />)}</div>
+            </section>
+          )}
+        </>
       )}
     </Sheet>
   )
