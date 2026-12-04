@@ -20,6 +20,7 @@ import { WebsiteBox } from './WebsiteBox'
 import { photosOf } from '../data/together'
 import { FirstCommentBox, PhotoCommentsBox } from './FirstCommentBox'
 import { Icon, showToast } from './ui'
+import { RedoNoteResult, useRedoNote } from './RedoNote'
 
 // The story editor (and its drawing library) loads only when it is opened.
 const StoryEditor = lazy(() => import('./StoryEditor'))
@@ -33,6 +34,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [designing, setDesigning] = useState(false)
+  const redoNote = useRedoNote(post)
   // The offer editor: which item is being swapped for another product (-1: none), and whether a product is being added.
   const [swapping, setSwapping] = useState(-1)
   const [adding, setAdding] = useState(false)
@@ -282,6 +284,8 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
         </div>
         <div className="form">
           {posted && <ResultsBox postId={post.id} results={data.results} />}
+          {stage === 'offer' && <RedoNoteResult post={post} />}
+          {redoNote.form || (redoNote.button && !dirty && <div className="actions">{redoNote.button}</div>)}
           {post.offer === 'Rejected' && <div className="alert"><b><Icon name="fix" size={18} />{t('Offer sent back')}{post.offerBy ? ` · ${post.offerBy}` : ''}</b>{post.offerNote && <p dir="auto">{post.offerNote}</p>}</div>}
           {problem && (
             <div className="alert">

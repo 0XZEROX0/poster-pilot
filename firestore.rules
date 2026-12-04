@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -56,7 +56,7 @@ service cloud.firestore {
     }
     // Someone who may only look (for example 'See offers') cannot change a post in any way.
     function canAct() {
-      return isMember() && permsOf(myRole()).hasAny(['offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'social.delete', 'offers.manage', 'builds.photos']);
+      return isMember() && permsOf(myRole()).hasAny(['offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'social.delete', 'offers.manage', 'builds.photos', 'designs.redonote']);
     }
     function can(perm) {
       return isMember() && perm in permsOf(myRole());
@@ -116,6 +116,11 @@ service cloud.firestore {
     }
     // PC build posters: a photo link chosen by hand per part kind (only the kinds that go on the poster). Kept short: the
     // engine reads each value as text and uses it only when it is a web link.
+    // "Redo with instructions": the note typed on a sent-back design, by the person who sends it.
+    function redoAskOk(m) {
+      return m is map && m.keys().hasOnly(['note', 'at', 'by', 'byName']) && m.get('note', '') is string && m.get('note', '').size() > 0 && m.get('note', '').size() <= 1000
+        && m.get('at', '') is int && m.get('by', '') == request.auth.uid && m.get('byName', '') is string && m.get('byName', '').size() <= 200;
+    }
     function partPhotosOk(m) {
       return m is map && m.keys().hasOnly(['case', 'mb', 'gpu', 'cpu', 'cooler', 'ram', 'ssd', 'psu']);
     }
@@ -154,12 +159,17 @@ service cloud.firestore {
       let edits = now.get('appEdits', {});
       let sent = edits.diff(was.get('appEdits', {}));
       let keys = now.diff(was).affectedKeys().union(sent.addedKeys()).union(sent.changedKeys());
+      // "Redo with instructions" (its own permission): a new note on a design (not a text, photo or video post) that was
+      // sent back or waits for offer approval, asking for a new poster (Redo). A sent-back one goes back to waiting.
+      let redo = keys.hasAny(['redoAsk']) && ('designs.redonote' in p) && was.get('kind', '') == '' && redoAskOk(now.get('redoAsk', null))
+        && was.get('offer', '') in ['Rejected', ''] && now.get('feedback', '') == 'Redo' && edits.get('feedback', 'Redo') == 'Redo';
       return (!keys.hasAny(['postDate', 'postTime']) || ('schedule' in p))
         // "Post now" publishes on Facebook and Instagram at once: only someone who may schedule can ask for it.
         && (!keys.hasAny(['postNow']) || ('schedule' in p))
         // Also posting it as a story (where, and how long after the post) belongs to scheduling too.
         && (!keys.hasAny(['story', 'storyDelay', 'storyDesign']) || ('schedule' in p))
-        && (!keys.hasAny(['feedback']) || (feedbackOk(now.get('feedback', ''), was.get('feedback', ''), was.get('kind', '') != '', p) && feedbackOk(edits.get('feedback', now.get('feedback', '')), was.get('feedback', ''), was.get('kind', '') != '', p)))
+        && (!keys.hasAny(['redoAsk']) || redo)
+        && (!keys.hasAny(['feedback']) || redo || (feedbackOk(now.get('feedback', ''), was.get('feedback', ''), was.get('kind', '') != '', p) && feedbackOk(edits.get('feedback', now.get('feedback', '')), was.get('feedback', ''), was.get('kind', '') != '', p)))
         // 'Manage all offers' (management) may also delete any post that is not on the schedule.
         && (!keys.hasAny(['appDeleted']) || p.hasAny(['delete', 'offers.manage']))
         // "Delete from Facebook and Instagram" takes a published post off the Page and Instagram for good: only with
@@ -205,6 +215,8 @@ service cloud.firestore {
           // once, so it goes straight to its design (and then to the Planner). Only from waiting to Approved.
           || (('designs.approve' in p) && p.hasAny(['prices.designer', 'prices.bundles.send', 'prices.builds.send']) && was.get('createdBy', '') == request.auth.uid && was.get('offer', '') == ''
             && now.get('offer', '') == 'Approved' && edits.get('offer', 'Approved') == 'Approved' && now.get('offerNote', '') == '')
+          // A redo note on a sent-back design sends it in again (to waiting), and nothing else about the offer.
+          || (redo && was.get('offer', '') == 'Rejected' && now.get('offer', '') == '' && edits.get('offer', '') == '' && !keys.hasAny(['offerNote', 'offerBy']))
           // The maker may send an offer that was sent back in again, and nothing else.
           || (('offers.create' in p) && was.get('createdBy', '') == request.auth.uid && was.get('offer', '') == 'Rejected'
             && now.get('offer', '') == '' && edits.get('offer', '') == '' && !keys.hasAny(['offerNote', 'offerBy'])))
@@ -213,7 +225,7 @@ service cloud.firestore {
         // the workflows' own notes (`ex`: Facebook photo ids, story ids...), so nobody can point a workflow at another post.
         && keys.hasOnly(['album', 'postDate', 'postTime', 'postNow', 'story', 'storyDelay', 'storyDesign', 'feedback', 'appDeleted', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd', 'firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'commentState', 'commentDue', 'photoComments',
           'ignoredProblem', 'priceIgnored', 'photoAsk', 'partPhotos', 'marketAsk', 'retriedAt', 'items', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details',
-          'caption', 'captionStyle', 'media', 'places', 'offer', 'offerNote', 'offerBy', 'appEdits', 'appDirty', 'appEditedAt']);
+          'caption', 'captionStyle', 'media', 'places', 'offer', 'offerNote', 'offerBy', 'redoAsk', 'appEdits', 'appDirty', 'appEditedAt']);
     }
     // The first list from before codes existed. Its first email is the owner; the others may
     // walk in once without a request. Admins can only shorten it.
@@ -386,7 +398,7 @@ service cloud.firestore {
         && request.resource.data.postId is string && request.resource.data.postId.size() > 0 && request.resource.data.postId.size() <= 40
         && request.resource.data.byName is string && request.resource.data.byName.size() <= 200
         && request.resource.data.act in ['created', 'edited', 'offer.approved', 'offer.rejected', 'offer.resubmitted', 'design.approved', 'design.redo', 'design.redo_next',
-          'design.skipped', 'design.back', 'schedule.set', 'schedule.cleared', 'schedule.cancel', 'schedule.postnow', 'problem.ignored', 'prices.recheck', 'deleted', 'social.delete', 'comment.set', 'comment.remove']
+          'design.skipped', 'design.back', 'schedule.set', 'schedule.cleared', 'schedule.cancel', 'schedule.postnow', 'problem.ignored', 'prices.recheck', 'deleted', 'social.delete', 'comment.set', 'comment.remove', 'design.redo_note']
         && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 1000))
         && (!('title' in request.resource.data) || (request.resource.data.title is string && request.resource.data.title.size() <= 300))
         && (!('changes' in request.resource.data) || (request.resource.data.changes is list && request.resource.data.changes.size() <= 12));

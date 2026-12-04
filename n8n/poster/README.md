@@ -40,3 +40,23 @@ read-only columns from it (`Build parts` as JSON, `Build hero`; see `n8n/direct/
   every pixel that lies inside the stick across its row and down its column.
 - The AI check prompt (`ai-check-prepare.js`) also asks for a clearly seen graphics card, nothing floating, no big gaps,
   and broken cut-outs.
+
+## Redo with instructions (2026-12-04)
+
+On a sent-back design, someone with **Redo with instructions** (`designs.redonote`) types what is wrong. The app writes
+`posts/{id}.redoAsk = { note, at, by, byName }`, sets `offer: ''` and `feedback: 'Redo'`. The Posts store adds the
+read-only columns `Redo ask` and `Poster tweaks` (`n8n/direct/store-out.js`).
+
+At the start of each run (after `List Background Files`):
+
+1. `Redo note: Prepare` (`redo-note-prepare.js`) picks rows with a note that was not read yet (`tweaks.askAt != redoAsk.at`).
+2. `Redo note: Get poster` downloads the current poster; `Redo note: Build request` (`redo-note-request.js`) asks Claude
+   (`claude-opus-5-5`, Anthropic API credential, structured JSON) to turn the note and the poster into settings per product
+   or build part: size, move, front/back, turn, photo cut (whole / normal) and next photo.
+3. `Redo note: Read answer` (`redo-note-answer.js`) checks and merges them into `posts/{id}.tweaks` (saved by
+   `Redo note: Save on post`, with a `design.tweaked` history line). The tweaks stay for every later rebuild.
+4. `Build Prompt Per Item` puts `tweaks`, `tweak_keys`, `cut_mode`, `cut_at` on each job. `Match Items Folder Photo` skips a
+   cached cut-out older than `cut_at`; `RAM: Keep Whole Photo` keeps the whole photo when `cut_mode` is `whole`.
+5. `Redo note: Apply to layout` (`redo-note-layout.js`, after `Multi Item Layout`) applies size / move / layer to the page;
+   for PC builds it merges with the AI check's fixes. Missing anchors are listed in `redo_layout_note`.
+6. `AI Check: Prepare` tells the checker about the note so it does not undo it.

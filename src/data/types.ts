@@ -84,6 +84,13 @@ export type Post = {
    * poster builder finds itself. Empty or missing: the poster builder finds one.
    */
   partPhotos?: Partial<Record<string, string>>
+  /**
+   * App only: "Redo with instructions" on a sent-back design. The poster workflow gives the note to Claude, which turns it
+   * into poster settings (`tweaks`), and builds the poster again with them.
+   */
+  redoAsk?: RedoAsk
+  /** Engine only: the poster settings Claude made from the latest redo note, kept for every later rebuild. */
+  tweaks?: PosterTweaks
   company: string
   priceBefore: string
   priceAfter: string
@@ -292,3 +299,8 @@ export type LogChange = { f: string; from: string; to: string }
  * `by` is the person's id, or 'sheet' (someone typed in the Posts sheet) or 'system' (a workflow).
  */
 export type LogEntry = { id: string; postId: string; at: number; by: string; byName: string; act: string; note?: string; changes?: LogChange[]; title?: string }
+
+/** A redo note: what is wrong with the design, in the person's own words. */
+export interface RedoAsk { note: string; at: number; by: string; byName: string }
+/** What the poster workflow understood from a redo note (`summary`), what it could not do (`cannot`), and when. */
+export interface PosterTweaks { askAt?: number | string; note?: string; by?: string; at?: number | string; summary?: string; cannot?: string; parts?: Record<string, unknown> }
