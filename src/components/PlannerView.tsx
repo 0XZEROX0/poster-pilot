@@ -222,10 +222,13 @@ function DayView({ day, setDay, data, onOpen, newPost }: { day: string; setDay: 
   const now = cairoNow()
 
   const onDay = posts.filter((p) => (stageOf(p) === 'posted' || movable(p)) && whenOf(p)?.date === day).sort(byWhen)
-  const allTray = posts.filter((p) => movable(p) && whenOf(p)?.date !== day)
+  // The side list holds only posts still waiting for a time. Once a post is scheduled (on Facebook's schedule, or
+  // waiting to post at its minute from the app) it leaves the list; cancelling its schedule brings it back.
+  // A post whose publishing failed stays, so it can be given a new time.
+  const allTray = posts.filter((p) => movable(p) && whenOf(p)?.date !== day && (!whenOf(p) || Boolean(problemOf(p))))
   const active = styleOn(allTray, style) ? style : ''
   const tray = allTray.filter((p) => (!active || p.style === active) && (!categoryOn(allTray, category) || categoryOf(p) === category) && matchesSearch(p, query)).sort(byWhen)
-  // Posts with no time come first: they are the ones waiting to be planned.
+  // Posts with no time come first, then failed ones that need a new time.
   tray.sort((a, b) => Number(Boolean(whenOf(a))) - Number(Boolean(whenOf(b))))
 
   const firstPost = onDay.length ? Math.floor(minsOf(whenOf(onDay[0])!.time) / 60) * 60 : DAY_START
