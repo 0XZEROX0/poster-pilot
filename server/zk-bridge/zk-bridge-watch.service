@@ -1,0 +1,6 @@
+[Unit]
+Description=Keep the attendance bridge joined to the n8n container
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/zk-bridge-watch.sh
