@@ -13,7 +13,7 @@ import { StageChip } from './PostRow'
 import { CategoryPick, categoryOn, Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
 import { useKept } from '../data/kept'
 import { maySendBack, mayChoose, onFacebook, sendToMaker, useSendTo } from './SendTo'
-import { RedoNoteResult, useRedoNote } from './RedoNote'
+import { mayNote, RedoNoteResult, useRedo } from './RedoNote'
 
 const egp = (n: number) => `${n.toLocaleString('en-US')} EGP`
 const stockOf = (h: MarketHit) => (h.inStock === false ? t('out of stock') : h.inStock === null ? t('stock unknown') : '')
@@ -107,7 +107,6 @@ function BuildingCard({ post: p, onOpen }: { post: Post; onOpen: (id: string) =>
 function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: string) => void; noBefore: boolean }) {
   useProfiles()
   const back = useSendTo(p)
-  const redoNote = useRedoNote(p)
   const [deleting, setDeleting] = useState(false)
   const mine = ownOffer(p)
   // An offer that was already approved (shown to management only): it has a poster or is getting one.
@@ -115,7 +114,12 @@ function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: str
   const rejected = offerOf(p) === 'rejected'
   const mayDecide = !approved && allowed('offers.approve') && !mine
   const mayEdit = mayEditOffer()
-  const redo = () => askRedo(p.id).then(() => showToast(t('Making the design again')))
+  // Redo (with an optional note). A sent-back offer goes back to waiting with it; without a note that is only for
+  // its maker or the owner (the same people as Send again).
+  const plainBack = p.createdBy === myId() || isOwner()
+  const showRedo = rejected ? mayNote(p) || plainBack : mayRedo(p) && (mayEdit || mayNote(p))
+  const redoBox = useRedo(p, (extra = {}) => backend.updatePost(p.id, { ...(rejected ? { offer: '' as const } : {}), feedback: 'Redo', ...extra })
+    .then(() => showToast(t(extra.redoAsk ? 'Making the design again with your note' : 'Making the design again'))), { label: 'Redo design', className: 'btn btn-ghost', plainOk: rejected ? plainBack : mayEdit })
   const remove = () => backend.removePost(p.id).then(() => showToast(t('Deleted')))
   const approve = () => approveOffer(p)
   const again = () => backend.updatePost(p.id, { offer: '' }).then(() => showToast(t('Sent for approval again')))
@@ -142,13 +146,12 @@ function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: str
             <button className="btn btn-danger" onClick={remove}><Icon name="trash" size={18} />{t('Delete')}</button>
             <button className="btn btn-ghost" onClick={() => setDeleting(false)}>{t('Cancel')}</button>
           </div>
-        ) : back.form ? back.form : redoNote.form ? redoNote.form : (
+        ) : back.form ? back.form : redoBox.form ? redoBox.form : (
           <div className="actions">
             {!rejected && mayDecide && <button className="btn btn-primary" onClick={approve}><Icon name="check" size={18} />{t('Approve offer')}</button>}
             {back.button}
             {rejected && (p.createdBy === myId() || isOwner()) && <button className="btn btn-primary" onClick={again}><Icon name="redo" size={18} />{t('Send again')}</button>}
-            {redoNote.button}
-            {mayEdit && mayRedo(p) && <button className="btn btn-ghost" onClick={redo}><Icon name="redo" size={18} />{t('Redo design')}</button>}
+            {showRedo && redoBox.button}
             <button className="btn btn-ghost" onClick={() => onOpen(p.id)}><Icon name={mayEdit ? 'edit' : 'expand'} size={18} />{t(mayEdit ? 'Edit' : 'View')}</button>
             {mayDelete() && !onSchedule(p) && <button className="btn btn-ghost link-danger" onClick={() => setDeleting(true)}><Icon name="trash" size={18} />{t('Delete')}</button>}
           </div>

@@ -160,10 +160,10 @@ service cloud.firestore {
       let edits = now.get('appEdits', {});
       let sent = edits.diff(was.get('appEdits', {}));
       let keys = now.diff(was).affectedKeys().union(sent.addedKeys()).union(sent.changedKeys());
-      // "Redo with instructions" (its own permission): a new note on a design (not a text, photo or video post) that was
-      // sent back or waits for offer approval, asking for a new poster (Redo). A sent-back one goes back to waiting.
+      // "Redo with instructions" (its own permission): a new note on a design (not a text, photo or video post) that is
+      // not on Facebook yet, asking for a new poster (Redo). A sent-back one goes back to waiting.
       let redo = keys.hasAny(['redoAsk']) && ('designs.redonote' in p) && was.get('kind', '') == '' && redoAskOk(now.get('redoAsk', null))
-        && was.get('offer', '') in ['Rejected', ''] && now.get('feedback', '') == 'Redo' && edits.get('feedback', 'Redo') == 'Redo';
+        && was.get('fbPostId', '') == '' && now.get('feedback', '') == 'Redo' && edits.get('feedback', 'Redo') == 'Redo';
       return (!keys.hasAny(['postDate', 'postTime']) || ('schedule' in p))
         // "Post now" publishes on Facebook and Instagram at once: only someone who may schedule can ask for it.
         && (!keys.hasAny(['postNow']) || ('schedule' in p))

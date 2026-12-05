@@ -20,7 +20,7 @@ import { WebsiteBox } from './WebsiteBox'
 import { photosOf } from '../data/together'
 import { FirstCommentBox, PhotoCommentsBox } from './FirstCommentBox'
 import { Icon, showToast } from './ui'
-import { RedoNoteResult, useRedoNote } from './RedoNote'
+import { mayNote, RedoNoteResult, useRedo } from './RedoNote'
 
 // The story editor (and its drawing library) loads only when it is opened.
 const StoryEditor = lazy(() => import('./StoryEditor'))
@@ -34,7 +34,6 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [designing, setDesigning] = useState(false)
-  const redoNote = useRedoNote(post)
   // The offer editor: which item is being swapped for another product (-1: none), and whether a product is being added.
   const [swapping, setSwapping] = useState(-1)
   const [adding, setAdding] = useState(false)
@@ -220,6 +219,11 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   const mayManage = allowed('offers.manage')
   const mayEdit = allowed('offers.create') || allowed('fix') || mayReview || mayManage || (!!custom && mayPlan)
   const dirty = Object.keys(changes()).length > 0
+  // Redo, with an optional note for Claude (Redo with instructions). On a sent-back offer it also sends it in again;
+  // without a note that is only for its maker or the owner, the same as Send again.
+  const sentBack = post.offer === 'Rejected'
+  const redo = useRedo(post, (extra = {}) => save({ ...(sentBack ? { offer: '' as const } : {}), feedback: 'Redo', ...extra }, extra.redoAsk ? 'Making the design again with your note' : 'Sent for redo'),
+    { plainOk: !sentBack || isOwner() || post.createdBy === myId() })
   // Changing which products are in the offer: the maker (or anyone who may make offers) while it waits for approval;
   // after approval only someone who may approve offers or posters, or management, so an approved offer is not changed behind their back.
   // On the Fix page it is its own permission ('Change products in Fix'), so a role that fixes problems can be given it alone.
@@ -241,7 +245,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   const mayTakeDown = posted && allowed('social.delete') && !removing && !removed && post.fbStatus.trim() === 'Published'
   const confirmWord = /^(delete|حذف)$/i.test(typed.trim())
 
-  const footer = posted ? (
+  const footer = redo.form ? redo.form : posted ? (
     <>
       {dirty && <button className="btn btn-primary" onClick={() => save({}, 'Saved')}>{t('Save')}</button>}
       {post.fbPostId && !removed && <a className={dirty ? 'btn' : 'btn btn-primary'} href={`https://www.facebook.com/${post.fbPostId}`} target="_blank" rel="noreferrer"><Icon name="link" size={18} />{t('Open on Facebook')}</a>}
@@ -257,6 +261,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
           {post.offer === 'Rejected' && (isOwner() || post.createdBy === myId()) && (
             <button className="btn" onClick={() => save({ offer: '' }, 'Sent for approval again')}><Icon name="redo" size={18} />{t('Send again')}</button>
           )}
+          {sentBack && !custom && mayNote(post) && redo.button}
         </>
       ) : stage === 'fix' || stage === 'building' ? (
         <>
@@ -291,7 +296,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
       ) : (
         <>
           {mayReview && <button className="btn btn-primary" onClick={() => save({ feedback: 'Done' }, draft.postDate && draft.postTime ? 'Approved' : 'Approved. Give it a time in the Planner.')}><Icon name="check" size={18} />{t('Approve')}</button>}
-          {mayEdit && !custom && <button className="btn" onClick={() => save({ feedback: 'Redo' }, 'Sent for redo')}><Icon name="redo" size={18} />{t('Redo')}</button>}
+          {mayEdit && !custom && redo.button}
           {dirty ? <button className="btn btn-ghost" onClick={() => save({}, 'Saved')}>{t('Save')}</button> : mayReview && <button className="btn btn-ghost" onClick={() => save({ feedback: 'ignore' }, 'Skipped')}>{t('Skip')}</button>}
         </>
       )}
@@ -307,8 +312,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
         </div>
         <div className="form">
           {posted && <ResultsBox postId={post.id} results={data.results} />}
-          {stage === 'offer' && <RedoNoteResult post={post} />}
-          {redoNote.form || (redoNote.button && !dirty && <div className="actions">{redoNote.button}</div>)}
+          <RedoNoteResult post={post} />
           {post.offer === 'Rejected' && <div className="alert"><b><Icon name="fix" size={18} />{t('Offer sent back')}{post.offerBy ? ` · ${post.offerBy}` : ''}</b>{post.offerNote && <p dir="auto">{post.offerNote}</p>}</div>}
           {problem && (
             <div className="alert">
