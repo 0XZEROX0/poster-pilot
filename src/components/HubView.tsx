@@ -31,6 +31,53 @@ const chatFromHash = () => location.hash.match(/^#\/hub\/chat\/([^/]+)/)?.[1] ??
 
 /** 'See everyone's tasks': the All tasks tab. */
 const seesAll = () => allowed('hub.all')
+/** Penalty notices (HR) are never changed from the Hub. */
+const managed = (x: Task) => x.app !== 'hr'
+
+/**
+ * Under a task someone else got: change its progress ('Change any task's progress'), what it says ('Edit any task')
+ * or delete it ('Delete any task'). Each one only shows with its own permission.
+ */
+function TaskManage({ x, today, onChanged }: { x: Task; today: string; onChanged: () => void }) {
+  const progress = allowed('hub.progress') && managed(x)
+  const editing = allowed('hub.edit') && managed(x)
+  const deleting = allowed('hub.delete') && managed(x)
+  const [form, setForm] = useState<{ title: string; note: string; due: string } | null>(null)
+  const [sure, setSure] = useState(false)
+  const [busy, setBusy] = useState(false)
+  if (!progress && !editing && !deleting) return null
+  const run = async (p: Promise<void>, done: string) => {
+    setBusy(true)
+    try { await p; showToast(t(done)); setForm(null); setSure(false); onChanged() } catch (e) { refused(e) }
+    setBusy(false)
+  }
+  if (form) return (
+    <div className="form hub-edit">
+      <label><span>{t('What should they do?')}</span><input dir="auto" value={form.title} maxLength={300} autoFocus onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
+      <label><span>{t('Note (optional)')}</span><textarea dir="auto" rows={3} maxLength={1000} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></label>
+      <label><span>{t('Done by (optional)')}</span><input type="date" value={form.due} max={addDays(today, 365)} onChange={(e) => setForm({ ...form, due: e.target.value })} /></label>
+      <div className="actions">
+        <button className="btn btn-primary" disabled={busy || (x.app === 'hub' && !form.title.trim())} onClick={() => run(tasks.edit(x, form), 'Saved')}>{t('Save')}</button>
+        <button className="btn btn-ghost" onClick={() => setForm(null)}>{t('Cancel')}</button>
+      </div>
+    </div>
+  )
+  return (
+    <div className="hub-actions hub-manage">
+      {progress && (
+        <select aria-label={t('Progress')} value={statusOf(x)} disabled={busy} onChange={(e) => void run(tasks.setStatus(x, e.target.value as TaskStatus), 'Saved')}>
+          {TASK_STATUSES.map((st) => <option key={st} value={st}>{t(STATUS_LABEL[st])}</option>)}
+        </select>
+      )}
+      {editing && <button className="btn" disabled={busy} onClick={() => setForm({ title: x.title, note: x.note, due: x.due })}>{t('Edit')}</button>}
+      {deleting && !sure && <button className="btn btn-ghost" disabled={busy} onClick={() => setSure(true)}>{t('Delete')}</button>}
+      {deleting && sure && <>
+        <button className="btn btn-danger" disabled={busy} onClick={() => run(tasks.remove(x), 'Task deleted')}>{t('Delete this task')}</button>
+        <button className="btn btn-ghost" onClick={() => setSure(false)}>{t('Cancel')}</button>
+      </>}
+    </div>
+  )
+}
 
 const STATUS_TONE: Record<TaskStatus, string> = { new: 'chip-info', seen: '', doing: 'chip-warn', done: 'chip-good' }
 const APP_LABEL: Record<Task['app'], string> = { designs: 'Design', hub: 'Task', prices: 'Product', hr: 'Penalty' }
@@ -168,7 +215,7 @@ function Orbit({ open, talks, me, onPick }: { open: Task[]; talks: Chat[]; me: s
 }
 
 /** One task. `mine`: sent to this person (they can mark it); otherwise one they sent (they follow it). */
-function TaskCard({ x, today, mine, both, onOpenTask }: { x: Task; today: string; mine: boolean; both?: boolean; onOpenTask?: (x: Task) => void }) {
+function TaskCard({ x, today, mine, both, onOpenTask, onChanged }: { x: Task; today: string; mine: boolean; both?: boolean; onOpenTask?: (x: Task) => void; onChanged?: () => void }) {
   const [busy, setBusy] = useState(false)
   const run = (p: Promise<void>) => { setBusy(true); p.catch(refused).finally(() => setBusy(false)) }
   const who = mine || both ? { uid: x.from, name: nameOf(x.from, x.fromName) } : { uid: x.to, name: nameOf(x.to, x.toName) }
@@ -197,6 +244,7 @@ function TaskCard({ x, today, mine, both, onOpenTask }: { x: Task; today: string
           </button>
         </div>
       )}
+      {!mine && onChanged && <TaskManage x={x} today={today} onChanged={onChanged} />}
     </article>
   )
 }
@@ -273,7 +321,7 @@ function SentTasks({ me, today }: { me: string; today: string }) {
       <div className="mt-list hub-list">
         {list === null ? <p className="muted">{t('Loading…')}</p>
           : shown.length === 0 ? <Empty icon="send" text={t('Nothing here. Tasks you send show here with where they stand.')} />
-            : shown.map((x) => <TaskCard key={x.id} x={x} today={today} mine={false} />)}
+            : shown.map((x) => <TaskCard key={x.id} x={x} today={today} mine={false} onChanged={load} />)}
       </div>
     </>
   )
@@ -508,7 +556,7 @@ function AllTasks({ today }: { today: string }) {
       <div className="mt-list hub-list">
         {loading ? <p className="muted">{t('Loading…')}</p>
           : list.length === 0 ? <Empty icon="check" text={t('No tasks here.')} />
-            : list.map((x) => <TaskCard key={x.id} x={x} today={today} mine={false} both />)}
+            : list.map((x) => <TaskCard key={x.id} x={x} today={today} mine={false} both onChanged={load} />)}
       </div>
     </>
   )

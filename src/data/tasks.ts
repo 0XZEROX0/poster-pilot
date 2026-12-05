@@ -1,5 +1,5 @@
 import { getAuth } from 'firebase/auth'
-import { addDoc, collection, doc, getDocs, limit, onSnapshot, query, serverTimestamp, updateDoc, where, type DocumentData } from 'firebase/firestore'
+import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, query, serverTimestamp, updateDoc, where, type DocumentData } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
 import { firestore } from './firebase'
 import { myNameFor } from './profiles'
@@ -72,6 +72,14 @@ export type TaskStatus = 'new' | 'seen' | 'doing' | 'done'
 export const TASK_STATUSES: TaskStatus[] = ['new', 'seen', 'doing', 'done']
 export const STATUS_LABEL: Record<TaskStatus, string> = { new: 'New', seen: 'Seen', doing: 'Working on it', done: 'Done' }
 export const statusOf = (x: Task): TaskStatus => (x.done ? 'done' : x.doing ? 'doing' : x.read ? 'seen' : 'new')
+/** The fields that put a task in a status; `now` is the time to stamp (the server's, in the database). */
+export function statusPatch<T>(t: Task, s: TaskStatus, now: T): Record<string, boolean | T> {
+  const seen: Record<string, T> = t.read ? {} : { readAt: now }
+  if (s === 'new') return { read: false, doing: false, done: false }
+  if (s === 'seen') return { read: true, ...seen, doing: false, done: false }
+  if (s === 'doing') return { read: true, ...seen, doing: true, doingAt: now, done: false }
+  return { read: true, ...seen, done: true, doneAt: now }
+}
 /** An open task whose day has passed. */
 export const isLate = (x: Task, today: string) => !x.done && x.due !== '' && x.due < today
 
@@ -152,6 +160,11 @@ export interface TaskBackend {
   setDone(t: Task, done: boolean): Promise<void>
   /** "Working on it", or back to only seen. */
   setDoing(t: Task, doing: boolean): Promise<void>
+  /** Any status at once ('Change any task\'s progress'). */
+  setStatus(t: Task, s: TaskStatus): Promise<void>
+  /** What to do, the note and the day ('Edit any task'). */
+  edit(t: Task, x: { title: string; note: string; due: string }): Promise<void>
+  remove(t: Task): Promise<void>
 }
 
 function firestoreTasks(fs: NonNullable<typeof firestore>): TaskBackend {
@@ -187,6 +200,14 @@ function firestoreTasks(fs: NonNullable<typeof firestore>): TaskBackend {
     async setDoing(t, doing) {
       await updateDoc(doc(col, t.id), doing ? { doing: true, doingAt: serverTimestamp(), done: false, read: true, ...(t.read ? {} : { readAt: serverTimestamp() }) } : { doing: false })
     },
+    async setStatus(t, s) {
+      if (s === statusOf(t)) return
+      await updateDoc(doc(col, t.id), statusPatch(t, s, serverTimestamp()))
+    },
+    async edit(t, x) {
+      await updateDoc(doc(col, t.id), { title: x.title.trim().slice(0, 300), note: x.note.trim().slice(0, 1000), due: x.due, editedAt: serverTimestamp(), editedBy: me().uid })
+    },
+    async remove(t) { await deleteDoc(doc(col, t.id)) },
   }
 }
 
@@ -234,6 +255,9 @@ function localTasks(): TaskBackend {
     async markRead(t) { if (!t.read) demoChange(t.id, { read: true, readAt: Date.now() }) },
     async setDone(t, done) { demoChange(t.id, done ? { done: true, read: true, doneAt: Date.now(), readAt: t.readAt || Date.now() } : { done: false }) },
     async setDoing(t, doing) { demoChange(t.id, doing ? { doing: true, done: false, read: true, doingAt: Date.now(), readAt: t.readAt || Date.now() } : { doing: false }) },
+    async setStatus(t, s) { demoChange(t.id, statusPatch(t, s, Date.now()) as Partial<Task>) },
+    async edit(t, x) { demoChange(t.id, { title: x.title.trim(), note: x.note.trim(), due: x.due }) },
+    async remove(t) { demo = demoList().filter((x) => x.id !== t.id); demoListeners.forEach((l) => l()) },
   }
 }
 

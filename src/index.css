@@ -2470,3 +2470,8 @@ button.pr-row:hover { background: var(--surface-2); }
 /* App links (sidebar, app grid, menus): look like the buttons they replaced; middle-click opens a new tab. */
 a.nav-link { text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .tabs a.nav-link, .app-tile.nav-link { -webkit-touch-callout: none; }
+
+/* Changing someone else's task from Sent tasks / All tasks. */
+.hub-manage { border-top: 1px solid var(--line, #e5e7eb); padding-top: 10px; align-items: center; }
+.hub-manage select { min-width: 150px; }
+.hub-edit { border-top: 1px solid var(--line, #e5e7eb); padding-top: 10px; }
