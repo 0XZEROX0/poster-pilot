@@ -128,6 +128,10 @@ export const itemsTitle = (items: TaskItem[]) => (items.length <= 1 ? items[0]?.
 
 /** How many sent tasks the Hub reads at most. */
 export const SENT_LIMIT = 100
+/** Tasks between members that 'See everyone's tasks' shows (penalty notices stay private). */
+export const ALL_APPS = ['designs', 'hub', 'prices'] as const
+/** How many done tasks All tasks reads at most, when asked. */
+export const ALL_DONE_LIMIT = 300
 
 type Me = { uid: string; name: string }
 function me(): Me {
@@ -141,6 +145,8 @@ export interface TaskBackend {
   loadDone(uid: string): Promise<Task[]>
   /** What this person sent, newest first (read once, when the Hub asks). */
   loadSent(uid: string): Promise<Task[]>
+  /** Everyone's tasks ('See everyone\'s tasks'): the open ones, or the done ones. Read once, when asked. */
+  loadAll(done: boolean): Promise<Task[]>
   send(x: NewTask): Promise<void>
   markRead(t: Task): Promise<void>
   setDone(t: Task, done: boolean): Promise<void>
@@ -161,6 +167,11 @@ function firestoreTasks(fs: NonNullable<typeof firestore>): TaskBackend {
     },
     async loadSent(uid) {
       const snap = await getDocs(query(col, where('from', '==', uid), limit(SENT_LIMIT)))
+      return newestFirst(snap.docs.map((x) => toTask(x.id, x.data())))
+    },
+    async loadAll(done) {
+      // Equal-to filters only, so no special index; done ones are capped at ALL_DONE_LIMIT.
+      const snap = await getDocs(query(col, where('app', 'in', [...ALL_APPS]), where('done', '==', done), limit(done ? ALL_DONE_LIMIT : 500)))
       return newestFirst(snap.docs.map((x) => toTask(x.id, x.data())))
     },
     async send(x) {
@@ -215,6 +226,7 @@ function localTasks(): TaskBackend {
     },
     async loadDone(uid) { return newestFirst(demoList().filter((x) => x.to === uid && x.done)).slice(0, DONE_LIMIT) },
     async loadSent(uid) { return newestFirst(demoList().filter((x) => x.from === uid)) },
+    async loadAll(done) { return newestFirst(demoList().filter((x) => (ALL_APPS as readonly string[]).includes(x.app) && x.done === done)) },
     async send(x) {
       demo = [...demoList(), { ask: '', items: [], pen: null, ...cleanTask(x), id: `T${Date.now()}`, from: 'demo-you', fromName: 'You', at: Date.now(), read: false, done: false, doing: false, readAt: 0, doneAt: 0, doingAt: 0 }]
       demoListeners.forEach((l) => l())

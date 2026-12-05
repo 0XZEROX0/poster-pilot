@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { chatIdOf, chats, isUnread, MAX_TEXT, otherOf, useMyChats, type Chat } from '../data/chats'
 import { addDays, cairoNow } from '../data/logic'
 import { nameOf } from '../data/profiles'
-import { myId } from '../data/store'
+import { allowed, myId } from '../data/store'
 import { HUB_LEVEL_HINT, HUB_LEVEL_LABEL, HUB_LEVELS, inHub, loadHub, mayChat, mayManageHub, maySendTask, mayStartChat, setLevel, setLevelOf, useHubAccess, type HubLevel } from '../data/hub'
-import { ASK_LABEL, isLate, isNews, STATUS_LABEL, statusOf, tasks, TASK_STATUSES, useMyTasks, type Task, type TaskStatus } from '../data/tasks'
+import { ALL_DONE_LIMIT, ASK_LABEL, isLate, isNews, STATUS_LABEL, statusOf, tasks, TASK_STATUSES, useMyTasks, type Task, type TaskStatus } from '../data/tasks'
 import { useKept } from '../data/kept'
 import { locale, t, tn } from '../i18n'
 import { Sheet } from './Sheet'
@@ -17,9 +17,9 @@ import { Avatar, Empty, FilterBar, FilterPick, Icon, agoLabel, showToast } from 
 //
 // Reads: My tasks uses the bell's own listener (open tasks only); done and sent tasks are read once, when asked.
 
-type View = 'team' | 'chats' | 'mine' | 'sent' | 'members'
-const VIEWS: View[] = ['team', 'chats', 'mine', 'sent', 'members']
-const VIEW_LABEL: Record<View, string> = { team: 'Team', chats: 'Messages', mine: 'My tasks', sent: 'Sent tasks', members: 'Hub members' }
+type View = 'team' | 'chats' | 'mine' | 'sent' | 'all' | 'members'
+const VIEWS: View[] = ['team', 'chats', 'mine', 'sent', 'all', 'members']
+const VIEW_LABEL: Record<View, string> = { team: 'Team', chats: 'Messages', mine: 'My tasks', sent: 'Sent tasks', all: 'All tasks', members: 'Hub members' }
 
 /** The view in the address: #/hub, #/hub/chats, #/hub/mine, #/hub/sent, and #/hub/chat/<member> opens a conversation. */
 const viewFromHash = (): View => {
@@ -28,6 +28,9 @@ const viewFromHash = (): View => {
 }
 const chatFromHash = () => location.hash.match(/^#\/hub\/chat\/([^/]+)/)?.[1] ?? null
 
+
+/** 'See everyone's tasks': the All tasks tab. */
+const seesAll = () => allowed('hub.all')
 
 const STATUS_TONE: Record<TaskStatus, string> = { new: 'chip-info', seen: '', doing: 'chip-warn', done: 'chip-good' }
 const APP_LABEL: Record<Task['app'], string> = { designs: 'Design', hub: 'Task', prices: 'Product', hr: 'Penalty' }
@@ -73,7 +76,7 @@ export function HubView({ onOpenTask }: { onOpenTask: (x: Task) => void }) {
   useHubAccess()
   // Opening the Hub reads who is in it again, so a change made by another admin shows.
   useEffect(() => { void loadHub(true) }, [])
-  const views = VIEWS.filter((v) => (v === 'chats' ? mayChat() : v === 'members' ? mayManageHub() : v === 'sent' ? maySendTask() || view === 'sent' : true))
+  const views = VIEWS.filter((v) => (v === 'chats' ? mayChat() : v === 'members' ? mayManageHub() : v === 'all' ? seesAll() : v === 'sent' ? maySendTask() || view === 'sent' : true))
   // Closing a conversation opened from the bell leaves the address on the Hub.
   const close = () => { setTo(null); if (chatFromHash()) history.replaceState(null, '', '#/hub') }
 
@@ -107,6 +110,7 @@ export function HubView({ onOpenTask }: { onOpenTask: (x: Task) => void }) {
       {view === 'chats' && <ChatList talks={talks} me={me} onPick={setTo} />}
       {view === 'mine' && <MyTasks me={me} open={open} today={today} onOpenTask={onOpenTask} />}
       {view === 'sent' && <SentTasks me={me} today={today} />}
+      {view === 'all' && seesAll() && <AllTasks today={today} />}
       {view === 'members' && mayManageHub() && <HubMembers me={me} />}
       {to && <SendSheet uid={to} me={me} open={open} talk={talks.find((c) => c.id === chatIdOf(me, to))} today={today} onClose={close} onOpenTask={onOpenTask} />}
     </div>
@@ -164,16 +168,16 @@ function Orbit({ open, talks, me, onPick }: { open: Task[]; talks: Chat[]; me: s
 }
 
 /** One task. `mine`: sent to this person (they can mark it); otherwise one they sent (they follow it). */
-function TaskCard({ x, today, mine, onOpenTask }: { x: Task; today: string; mine: boolean; onOpenTask?: (x: Task) => void }) {
+function TaskCard({ x, today, mine, both, onOpenTask }: { x: Task; today: string; mine: boolean; both?: boolean; onOpenTask?: (x: Task) => void }) {
   const [busy, setBusy] = useState(false)
   const run = (p: Promise<void>) => { setBusy(true); p.catch(refused).finally(() => setBusy(false)) }
-  const who = mine ? { uid: x.from, name: nameOf(x.from, x.fromName) } : { uid: x.to, name: nameOf(x.to, x.toName) }
+  const who = mine || both ? { uid: x.from, name: nameOf(x.from, x.fromName) } : { uid: x.to, name: nameOf(x.to, x.toName) }
   const s = statusOf(x)
   const stamp = s === 'done' ? x.doneAt : s === 'doing' ? x.doingAt : s === 'seen' ? x.readAt : 0
   return (
     <article className={`mt-card hub-task${isLate(x, today) ? ' late' : ''}${mine && !x.read ? ' hub-unread' : ''}`}>
       <span className="mt-row">
-        <span className="hub-who"><Avatar uid={who.uid} name={who.name} size={28} /><span dir="auto">{mine ? who.name : tn('To %name', { name: who.name })}</span></span>
+        <span className="hub-who"><Avatar uid={who.uid} name={who.name} size={28} /><span dir="auto">{both ? tn('%from to %to', { from: who.name, to: nameOf(x.to, x.toName) }) : mine ? who.name : tn('To %name', { name: who.name })}</span></span>
         <StatusChip x={x} />
       </span>
       {x.ask && <span className="hub-ask"><Icon name="prices" size={15} />{t(ASK_LABEL[x.ask])}</span>}
@@ -450,6 +454,61 @@ function HubMembers({ me }: { me: string }) {
             </div>
           )
         })}
+      </div>
+    </>
+  )
+}
+
+type AllShow = 'open' | 'late' | 'all' | TaskStatus
+/**
+ * Every task members sent each other ('See everyone's tasks'), and where each one stands. Open ones are read when the
+ * tab opens; done ones only when Done is picked (the latest few hundred).
+ */
+function AllTasks({ today }: { today: string }) {
+  const [show, setShow] = useKept<AllShow>('hub.all.show', 'open')
+  const [from, setFrom] = useKept('hub.all.from', '')
+  const [to, setTo] = useKept('hub.all.to', '')
+  const [open, setOpen] = useState<Task[] | null>(null)
+  const [done, setDone] = useState<Task[] | null>(null)
+  const wantsDone = show === 'done' || show === 'all'
+  const load = () => {
+    setOpen(null); setDone(null)
+    tasks.loadAll(false).then(setOpen, (e) => { setOpen([]); refused(e) })
+  }
+  useEffect(load, [])
+  useEffect(() => {
+    if (wantsDone && !done) tasks.loadAll(true).then(setDone, (e) => { setDone([]); refused(e) })
+  }, [wantsDone, done])
+  const base = [...(open ?? []), ...(wantsDone ? done ?? [] : [])]
+  const inShow = (x: Task) => show === 'all' ? true : show === 'open' ? !x.done : show === 'late' ? isLate(x, today) : statusOf(x) === show
+  const names = (key: 'from' | 'to') => [...new Map(base.map((x) => [x[key], nameOf(x[key], key === 'from' ? x.fromName : x.toName)])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
+  const who = (x: Task) => (!from || x.from === from) && (!to || x.to === to)
+  const list = base.filter((x) => inShow(x) && who(x))
+    .sort((a, b) => Number(isLate(b, today)) - Number(isLate(a, today)) || Number(a.done) - Number(b.done) || b.at - a.at)
+  const count = (f: (x: Task) => boolean) => (open ?? []).filter((x) => f(x) && who(x)).length
+  const loading = open === null || (wantsDone && done === null)
+  return (
+    <>
+      <FilterBar>
+        <FilterPick label={t('Show')} value={show} onChange={(v) => setShow(v as AllShow)}
+          options={[
+            { value: 'open', label: t('Not done yet'), count: count(() => true) },
+            { value: 'late', label: t('Late'), count: count((x) => isLate(x, today)) },
+            ...TASK_STATUSES.filter((s) => s !== 'done').map((s) => ({ value: s, label: t(STATUS_LABEL[s]), count: count((x) => statusOf(x) === s) })),
+            { value: 'done', label: t('Done') },
+            { value: 'all', label: t('All') },
+          ]} />
+        <FilterPick label={t('From')} value={from} onChange={setFrom}
+          options={[{ value: '', label: t('Everyone') }, ...names('from').map(([uid, name]) => ({ value: uid, label: name }))]} />
+        <FilterPick label={t('Sent to')} value={to} onChange={setTo}
+          options={[{ value: '', label: t('Everyone') }, ...names('to').map(([uid, name]) => ({ value: uid, label: name }))]} />
+        <button className="btn btn-ghost hub-refresh" onClick={load}>{t('Refresh')}</button>
+      </FilterBar>
+      {wantsDone && done && done.length >= ALL_DONE_LIMIT && <p className="muted">{tn('Showing %n done tasks at most.', { n: ALL_DONE_LIMIT })}</p>}
+      <div className="mt-list hub-list">
+        {loading ? <p className="muted">{t('Loading…')}</p>
+          : list.length === 0 ? <Empty icon="check" text={t('No tasks here.')} />
+            : list.map((x) => <TaskCard key={x.id} x={x} today={today} mine={false} both />)}
       </div>
     </>
   )
