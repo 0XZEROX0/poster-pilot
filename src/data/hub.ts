@@ -65,7 +65,7 @@ export const setLevelOf = (uid: string): HubLevel | '' => levels[uid] ?? ''
 export function myLevel(): HubLevel {
   const set = setLevelOf(myId() || 'demo-you')
   if (set) return set
-  return levelFromRole({ hub: allowed('hub'), task: allowed('hub.task'), chat: allowed('hub'), admin: allowed('hub.admin') })
+  return levelFromRole({ hub: allowed('hub'), task: allowed('hub.task'), chat: allowed('hub.chat'), admin: allowed('hub.admin') })
 }
 const listed = () => setLevelOf(myId() || 'demo-you') !== ''
 
@@ -74,9 +74,9 @@ export const seesHub = () => mayManageHub() || (listed() ? myLevel() !== 'out' :
 /** Sends Hub tasks. */
 export const maySendTask = () => (listed() ? ['admin', 'send'].includes(myLevel()) : allowed('hub.task'))
 /** Reads and answers messages. */
-export const mayChat = () => (listed() ? myLevel() !== 'out' : allowed('hub'))
+export const mayChat = () => (listed() ? myLevel() !== 'out' : allowed('hub.chat'))
 /** Starts a new conversation. */
-export const mayStartChat = () => (listed() ? ['admin', 'send'].includes(myLevel()) : allowed('hub'))
+export const mayStartChat = () => (listed() ? ['admin', 'send'].includes(myLevel()) : allowed('hub.chat'))
 /** Opens Hub members: the owner, roles with 'Manage who is in the Hub', and Hub admins. */
 export const mayManageHub = () => allowed('hub.admin') || setLevelOf(myId() || 'demo-you') === 'admin'
 /** Shown in the Hub and can be sent Hub tasks: anyone not taken out. */

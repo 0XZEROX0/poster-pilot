@@ -199,7 +199,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   const addPart = (slot: string, p: Product) => setParts([...(draft.build?.parts ?? []), { slot, name: p.name, qty: 1 }])
   // Part kinds the poster can show that this build does not have yet.
   const freeSlots = POSTER_SLOTS.filter((k) => !parts.some((x) => x.slot === k))
-  const mayPartPhotos = allowed('fix')
+  const mayPartPhotos = allowed('builds.photos')
   // Photos are chosen part by part first; the poster is made again only once, with all of them, when Save is pressed.
   const partsChanged = JSON.stringify(cleanPartPhotos(draft.partPhotos)) !== JSON.stringify(cleanPartPhotos(post.partPhotos))
   const useNextSlot = () => {
@@ -210,10 +210,10 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   const mayReview = allowed('designs.approve')
   const mayPlan = allowed('schedule')
   // "Website link in the first comment": its own permission, with Schedule. Only for a post that goes to Facebook.
-  const mayComment = mayPlan
+  const mayComment = mayPlan && allowed('schedule.comment')
   // An album (designs posted together): a comment on each photo of the Facebook album, its own permission.
   const isAlbum = (post.albumOf?.length ?? 0) > 1
-  const mayPhotoComments = isAlbum && mayComment
+  const mayPhotoComments = isAlbum && mayComment && allowed('comment.photos')
   const toFacebook = !custom || placesOf(post).includes('fb')
   // Management ('Manage all offers') may edit and delete any offer at any stage before it is posted.
   const mayManage = allowed('offers.manage')
@@ -227,7 +227,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   // Changing which products are in the offer: the maker (or anyone who may make offers) while it waits for approval;
   // after approval only someone who may approve offers or posters, or management, so an approved offer is not changed behind their back.
   // On the Fix page it is its own permission ('Change products in Fix'), so a role that fixes problems can be given it alone.
-  const mayChangeItems = !posted && !custom && (stage === 'offer' ? mayEdit : stage === 'fix' ? allowed('fix') : allowed('offers.approve') || mayReview || mayManage)
+  const mayChangeItems = !posted && !custom && (stage === 'offer' ? mayEdit : stage === 'fix' ? allowed('fix.items') : allowed('offers.approve') || mayReview || mayManage)
   const buildChanged = isBuild && JSON.stringify(draft.build) !== JSON.stringify(post.build)
   const itemsChanged = buildChanged || JSON.stringify(draft.items.map((it) => [it.category, it.name])) !== JSON.stringify(post.items.map((it) => [it.category, it.name]))
   const layersChanged = JSON.stringify(draft.items.map((it) => it.layer ?? '')) !== JSON.stringify(post.items.map((it) => it.layer ?? ''))

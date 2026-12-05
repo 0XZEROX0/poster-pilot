@@ -47,7 +47,7 @@ async function tidyKinds(cats: PriceCategory[], wrong: ReturnType<typeof misplac
     if (!wrong.some((w) => w.kind === kind)) continue
     const found = kindCategory(kind, cats)
     if (found) { target[kind] = found; continue }
-    if (!allowed('prices.edit')) continue
+    if (!allowed('prices.categories')) continue
     const id = await prices.addCategory(KIND_CAT_NAME[kind], Math.max(0, ...cats.map((c) => c.order)) + 1)
     target[kind] = { id, name: KIND_CAT_NAME[kind], order: 0, items: [] }
   }
@@ -77,7 +77,7 @@ export function PricesView({ data }: { data: Data }) {
   const canCost = allowed('cost')
   // PC builds saved in Bundles (and bundles in PC build) move to their own category once, for a role that may move products.
   useEffect(() => {
-    if (!loaded || tidied || !allowed('prices.edit')) return
+    if (!loaded || tidied || !(allowed('prices.edit') && allowed('prices.bulk'))) return
     const wrong = misplaced(cats)
     if (!wrong.length) return
     tidied = true
@@ -91,7 +91,7 @@ export function PricesView({ data }: { data: Data }) {
   const [search, setSearch] = useKept('prices.search', '')
   const [hidden, setHidden] = useKept('prices.hidden', false)
   const [stock, setStock] = useKept<StockFilter>('prices.stock', '')
-  const canTags = true
+  const canTags = allowed('prices.tags')
   const [webF, setWebF] = useKept<WebFilter>('prices.web', '')
   // Products sent in a task ("category/product"): only they show, whatever the other filters, until cleared.
   const [only, setOnly] = useKept<string[]>('prices.only', [])
@@ -110,28 +110,28 @@ export function PricesView({ data }: { data: Data }) {
   const [bulk, setBulk] = useState(false)
   const [shopsOpen, setShopsOpen] = useState(false)
   const [catsOpen, setCatsOpen] = useState(false)
-  const canCats = allowed('prices.edit')
-  // Builds and bundles with a fixed price (part of 'Edit prices').
-  const canBuilds = canEdit
+  const canCats = allowed('prices.categories')
+  // Builds and bundles with a fixed price ('Add builds and bundles', together with 'Edit prices').
+  const canBuilds = canEdit && allowed('prices.builds')
   const [bundle, setBundle] = useState<{ cat?: string; item: PriceItem | null } | null>(null)
-  // Quick view of a build or bundle with all its parts, for everyone who sees Prices (view-only roles too).
-  const canQuick = true
+  // Quick view of a build or bundle with all its parts, for everyone with 'Quick view of builds and bundles' (view-only roles too).
+  const canQuick = allowed('prices.quick')
   const [quick, setQuick] = useState<{ cat: PriceCategory; item: PriceItem } | null>(null)
   const quickFor = (c: PriceCategory, item: PriceItem) => (canQuick && item.kind ? () => setQuick({ cat: c, item }) : undefined)
-  // 'Send to Designer' also sends one bundle or build to Designer as an offer on its own.
+  // 'Send bundles to Designer' / 'Send PC builds to Designer': one bundle or build goes to Designer as an offer on its own.
   // A PC build takes its parts along, so its poster shows every part around one part in the middle.
-  const canBundleSend = allowed('prices.designer')
-  const canBuildSend = canBundleSend
+  const canBundleSend = allowed('prices.bundles.send')
+  const canBuildSend = allowed('prices.builds.send')
   const [sendOne, setSendOne] = useState<{ cat: PriceCategory; item: PriceItem } | null>(null)
   const sendFor = (c: PriceCategory, item: PriceItem) => ((item.kind === 'bundle' && canBundleSend) || (item.kind === 'build' && canBuildSend) ? () => setSendOne({ cat: c, item }) : undefined)
   // A build or bundle with a part that is out of stock in the price list is marked, and so is that part.
   const outOf = (item: PriceItem) => (item.kind ? partsOut(item.parts, cats).length : 0)
   const openItem = (c: PriceCategory, item: PriceItem) => (item.kind && canBuilds ? setBundle({ cat: c.id, item }) : setOpen({ cat: c.id, item }))
-  // Ticking products: to change or delete many at once ('prices.edit'), or send them to Designer ('prices.designer').
-  const canMany = canEdit
+  // Ticking products: to change or delete many at once ('prices.bulk'), or send them to Designer ('prices.designer').
+  const canMany = canEdit && allowed('prices.bulk')
   const canSend = allowed('prices.designer')
-  // 'Send tasks to a member': ticked products go to someone's tasks, with what to do and a note.
-  const canSendTo = allowed('hub.task')
+  // 'Send products to a member': ticked products go to someone's tasks, with what to do and a note.
+  const canSendTo = allowed('prices.sendto')
   const canTick = canMany || canSend || canSendTo
   const [sendToOpen, setSendToOpen] = useState(false)
   const [ticked, setTicked] = useState<Set<string>>(new Set())
@@ -363,11 +363,11 @@ const webOk = (item: PriceItem, f: WebFilter) =>
 
 type StockFilter = '' | 'in' | 'out' | 'new' | 'back'
 /** In stock, out of stock, or (with the tags) added or back in stock in the last few days. */
-const stockOk = (item: PriceItem, f: StockFilter) => !f || (f === 'new' || f === 'back' ? tagOf(item) === f : (f === 'out') === Boolean(item.out))
+const stockOk = (item: PriceItem, f: StockFilter) => !f || (f === 'new' || f === 'back' ? allowed('prices.tags') && tagOf(item) === f : (f === 'out') === Boolean(item.out))
 
 /** "New arrival" or "Back in stock" for a few days, for roles with 'See New arrival and Back in stock'. */
 function TagChip({ item }: { item: PriceItem }) {
-  const tag = tagOf(item)
+  const tag = allowed('prices.tags') ? tagOf(item) : ''
   if (!tag) return null
   return <span className={`ptag ptag-${tag}`}>{t(TAG_LABEL[tag])}</span>
 }

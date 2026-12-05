@@ -25,7 +25,7 @@ export function maySendBack(p: Post) {
 }
 
 /** Choosing who gets it, and telling them under their bell, is its own permission. */
-export const mayChoose = () => allowed('offers.approve')
+export const mayChoose = () => allowed('designs.sendto')
 
 /** Sends the post back: it goes to "Sent back" with the note, and waits until it is sent again. */
 export const sendBack = (p: Post, note: string) =>

@@ -98,13 +98,13 @@ function CommentFields({ post, canEdit, templates, link, before, after, onChange
       {(before.trim() || after.trim()) && link.trim() && (
         <div className="note-box"><p className="muted small">{t('The comment')}</p><p dir="auto" style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{commentMessage(link, before, after)}</p></div>
       )}
-      {allowed('templates.edit') && <TemplateSaver templates={templates} before={before} after={after} />}
+      {allowed('comment.templates') && <TemplateSaver templates={templates} before={before} after={after} />}
     </>
   )
 }
 
 /**
- * A post of designs posted together: each photo of the Facebook album can get its own first comment (with 'schedule'),
+ * A post of designs posted together: each photo of the Facebook album can get its own first comment ('comment.photos'),
  * for example each colour's page on the website. Instagram has no comments on one photo of a carousel, so these are
  * Facebook only. `designOf` gives the design a photo came from (its products fill the link list).
  */
@@ -222,7 +222,7 @@ function TemplatePicker({ templates, before, after, onPick }: { templates: Comme
 }
 
 /**
- * For people who may manage the templates ('templates.edit'): save the texts now in the boxes as a template (a name
+ * For people who may manage the templates ('comment.templates'): save the texts now in the boxes as a template (a name
  * already used is replaced), or delete the template whose texts are in the boxes.
  */
 function TemplateSaver({ templates, before, after }: { templates: CommentTemplate[]; before: string; after: string }) {

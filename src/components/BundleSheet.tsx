@@ -19,7 +19,7 @@ const fail = (e: unknown) => showToast((e as { code?: string }).code === 'permis
 const NEW_CAT = '__new__'
 
 export function BundleSheet({ cats, cat: startCat, item, onClose, onSaved }: { cats: PriceCategory[]; cat?: string; item: PriceItem | null; onClose: () => void; onSaved?: (cat: string) => void }) {
-  const canCats = allowed('prices.edit')
+  const canCats = allowed('prices.categories')
   const seeCost = allowed('cost')
   const { costs: costMap } = useCosts()
   const costOn = useCostShown() && seeCost

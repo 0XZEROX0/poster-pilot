@@ -6,7 +6,7 @@ import { auth, firebaseConfigured, firestore } from './firebase'
 import { createFirestoreBackend } from './firestoreBackend'
 import { createLocalBackend } from './localBackend'
 import { loadProfiles, myNameFor, pruneGone, syncMyProfile } from './profiles'
-import { askToJoin, cancelRequest, findAccess, POST_PAGES, upgradeRoles, watchMembership, zonesFor, type Access, type Page, type Perm, type Standing } from './team'
+import { askToJoin, cancelRequest, findAccess, POST_PAGES, watchMembership, zonesFor, type Access, type Page, type Perm, type Standing } from './team'
 import { emptyData, type Data } from './types'
 import { showToast } from '../components/ui'
 import { t } from '../i18n'
@@ -141,8 +141,6 @@ async function enter() {
   try {
     const found = await findAccess(firestore, user)
     if (state.user !== user) return
-    // Roles saved before permissions were merged are written again in the new form, once, by the owner's app.
-    if (found.role === 'owner') void upgradeRoles(firestore).catch(() => {})
     const access = found.access
     // Offline, with nothing more certain: keep going with what this device knew.
     if (known && access === 'checking') return
@@ -222,7 +220,7 @@ export const designer = () => {
   return {
     offers: seesPage('offers') && (allowed('offers.view') || allowed('offers.approve') || allowed('offers.create') || allowed('offers.manage')),
     designs: seesPage('review') && allowed('designs.approve'),
-    building: page && true,
+    building: page && allowed('designs.building'),
   }
 }
 /** Whether the Designer tab is in this person's menu at all. */

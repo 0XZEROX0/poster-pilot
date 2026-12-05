@@ -285,7 +285,7 @@ function OrderDetail({ o, onDeleted, onClosed, onEdit }: { o: Order; onDeleted: 
   const done = progressOf(o)
   const owner = isOwner()
   const canEdit = allowed('orders.edit')
-  const canChange = allowed('orders.edit')
+  const canChange = allowed('orders.change')
   const price = priceOf(o)
   const paid = paidOf(o)
   const left = leftOf(o)
