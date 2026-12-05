@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyStep, asksPrice, cleanReason, followUpDue, matchesFollowUp, newBody, phoneOk, priceGap, reasonText, toFollowUp, type Step } from '../src/data/followups'
+import { applyStep, asksPrice, lostPatch, cleanReason, followUpDue, matchesFollowUp, newBody, phoneOk, priceGap, reasonText, toFollowUp, type Step } from '../src/data/followups'
 import { newBuild, type Line } from '../src/data/builder'
 
 const step = (kind: Step['kind'], at = 0, more: Partial<Step> = {}): Step => ({ at, by: 'u', byName: 'U', kind, note: '', ...more })
@@ -31,6 +31,13 @@ describe('store follow-up', () => {
     expect(reasonText({ reason: '', otherPrice: 0, otherShop: '' })).toBe('Not known yet')
     expect(priceGap({ total: 16500, otherPrice: 15000 })).toBe(1500)
     expect(priceGap({ total: 16500, otherPrice: 0 })).toBeNull()
+  })
+  it('Did not buy saves the reason, what they said and the status together', () => {
+    const p = lostPatch(fu({ nextOn: '2026-12-06' }), { reason: 'product', otherPrice: 900, otherShop: 'X' }, 'wanted a white case')
+    expect(p).toMatchObject({ status: 'lost', closed: true, nextOn: '', reason: 'product', otherPrice: 0, otherShop: '' })
+    expect(p.steps.map((s) => s.kind)).toEqual(['saved', 'reply', 'reason', 'status'])
+    expect(p.steps[2].note).toBe('Did not find the product they wanted')
+    expect(lostPatch(fu(), { reason: 'price', otherPrice: 15000, otherShop: 'Sigma' }, '').steps.map((s) => s.kind)).toEqual(['saved', 'reason', 'status'])
   })
   it('searches names, products, notes and phone digits; reads odd values safely', () => {
     const f = fu({ steps: [step('saved'), step('reply', 1, { note: 'after salary' })] })

@@ -22,10 +22,10 @@ export const STATUS_LABEL: Record<FollowStatus, string> = { new: 'Not called yet
 export const isClosed = (s: FollowStatus) => s === 'won' || s === 'lost'
 
 /** Why the customer did not buy. '' = not known yet. */
-export const REASONS = ['', 'price', 'budget', 'thinking', 'stock', 'store', 'elsewhere', 'noanswer', 'other'] as const
+export const REASONS = ['', 'price', 'budget', 'thinking', 'stock', 'product', 'store', 'elsewhere', 'noanswer', 'other'] as const
 export type Reason = (typeof REASONS)[number]
 export const REASON_LABEL: Record<Reason, string> = {
-  '': 'Not known yet', price: 'Found a better price', budget: 'Over their budget', thinking: 'Still thinking', stock: 'A part was not available',
+  '': 'Not known yet', price: 'Found a better price', budget: 'Over their budget', thinking: 'Still thinking', stock: 'A part was not available', product: 'Did not find the product they wanted',
   store: 'A problem in the store', elsewhere: 'Bought from another shop', noanswer: 'Did not answer', other: 'Other reason',
 }
 /** Reasons where the other shop's price is worth writing down. */
@@ -158,6 +158,8 @@ export interface FollowUpBackend {
   create(b: Build, total: number, who: { name: string; phone: string; note: string }): Promise<string>
   addStep(f: FollowUp, step: Step, nextOn?: string): Promise<void>
   setReason(f: FollowUp, r: ReasonFields): Promise<void>
+  /** Marks it Did not buy together with why, in one change (and what the customer said, if written). */
+  notBought(f: FollowUp, r: ReasonFields, note: string): Promise<void>
   editDetails(f: FollowUp, d: DetailFields): Promise<void>
   remove(f: FollowUp): Promise<void>
 }
@@ -165,6 +167,15 @@ export interface FollowUpBackend {
 function reasonPatch(f: FollowUp, r: ReasonFields) {
   const c = cleanReason(r)
   return { ...c, steps: [...f.steps, stepBy('reason', reasonText(c))] }
+}
+
+/** Did not buy, with the reason: the log gets what they said, the reason and the status, oldest first. */
+export function lostPatch(f: Pick<FollowUp, 'steps' | 'status' | 'nextOn'>, r: ReasonFields, note: string) {
+  const c = cleanReason(r)
+  const said = note.trim() ? [stepBy('reply', note)] : []
+  const why = { ...stepBy('reason', reasonText(c)), at: Date.now() + 1 }
+  const moved = applyStep({ ...f, steps: [...f.steps, ...said, why] }, { ...stepBy('status', '', 'lost'), at: Date.now() + 2 })
+  return { ...c, ...moved }
 }
 
 function firestoreFollowUps(fs: NonNullable<typeof firestore>): FollowUpBackend {
@@ -186,6 +197,9 @@ function firestoreFollowUps(fs: NonNullable<typeof firestore>): FollowUpBackend 
     },
     async setReason(f, r) {
       await updateDoc(doc(col, f.id), { ...reasonPatch(f, r), updatedAt: serverTimestamp() })
+    },
+    async notBought(f, r, note) {
+      await updateDoc(doc(col, f.id), { ...lostPatch(f, r, note), updatedAt: serverTimestamp() })
     },
     async editDetails(f, d) {
       await updateDoc(doc(col, f.id), { ...cleanDetails(d), updatedAt: serverTimestamp() })
@@ -252,6 +266,7 @@ function localFollowUps(): FollowUpBackend {
     },
     async addStep(f, step, nextOn) { localChange(f.id, applyStep(f, step, nextOn)) },
     async setReason(f, r) { localChange(f.id, reasonPatch(f, r)) },
+    async notBought(f, r, note) { localChange(f.id, lostPatch(f, r, note)) },
     async editDetails(f, d) { localChange(f.id, cleanDetails(d)) },
     async remove(f) { localPut(localGet().filter((x) => x.id !== f.id)) },
   }

@@ -2568,4 +2568,9 @@ export const ar: Record<string, string> = {
   'Open Store follow-up: the quotations saved for follow-up, call or WhatsApp the customer, log each call and what they said, set why they did not buy (with the price they found and the shop) and when to call again.': 'فتح متابعة عملاء المحل: عروض الأسعار المحفوظة، الاتصال أو الواتساب للعميل، تسجيل كل مكالمة وكلامه، سبب إنه مشتراش (مع السعر اللي لقاه والمحل) وإمتى نكلمه تاني.',
   'Change the customer\'s name, phone and notes on a saved follow-up.': 'تغيير اسم العميل ورقمه والملاحظات في متابعة محفوظة.',
   'Delete a saved follow-up together with its quotation and all its calls.': 'حذف متابعة محفوظة مع عرض السعر وكل المكالمات.',
+  'Did not find the product they wanted': 'ملقاش المنتج اللي عايزه',
+  'Save as Did not buy': 'حفظ كـ مشتراش',
+  'What went wrong in the store?': 'إيه اللي حصل في المحل؟',
+  'What were they looking for?': 'كان بيدور على إيه؟',
+  'What did the customer say? (optional)': 'العميل قال إيه؟ (اختياري)',
 }
