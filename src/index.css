@@ -102,11 +102,11 @@ section h2 { font-size: 0.8125rem; font-weight: 600; color: var(--muted); text-t
 /* Phone bar: never wider than the screen. A bar wider than the screen made the phone's page wider and taller
    than what is visible, so the bar sat below the bottom edge until the page was scrolled to its very end. */
 .tabs { position: fixed; inset-inline: 0; bottom: 0; z-index: 6; display: flex; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--border); overflow: hidden; }
-.tabs button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; font-size: 0.75rem; color: var(--muted); border-radius: 12px; }
-.tabs button.on { color: var(--accent); font-weight: 600; }
+.tabs :is(button, a) { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; font-size: 0.75rem; color: var(--muted); border-radius: 12px; }
+.tabs :is(button, a).on { color: var(--accent); font-weight: 600; }
 .tab-label { max-width: 100%; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-icon { position: relative; display: grid; place-items: center; width: min(56px, 100%); height: 30px; border-radius: 15px; }
-.tabs button.on .tab-icon { background: var(--accent-soft); }
+.tabs :is(button, a).on .tab-icon { background: var(--accent-soft); }
 .badge { position: absolute; top: -3px; inset-inline-end: 4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--orange); color: #fff; font: 600 0.6875rem/18px system-ui; font-style: normal; text-align: center; }
 .badge-bad { background: var(--bad); color: #fff; }
 .fab { position: fixed; z-index: 6; inset-inline-end: 18px; bottom: calc(84px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); box-shadow: 0 6px 18px rgba(29, 95, 214, 0.35); }
@@ -389,10 +389,10 @@ section h2 { font-size: 0.8125rem; font-weight: 600; color: var(--muted); text-t
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; font-weight: 700; font-size: 1.125rem; letter-spacing: -0.01em; }
 .side-add { border-radius: 14px; min-height: 48px; box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 28%, transparent); }
 .side-nav { display: grid; gap: 3px; align-content: start; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-inline: -6px; padding-inline: 6px; scrollbar-width: thin; }
-.side-nav button { display: flex; align-items: center; gap: 12px; width: 100%; text-align: start; border-radius: 12px; padding: 11px 12px; color: var(--text-2); font-size: 0.9375rem; }
-.side-nav button:hover { background: var(--surface-2); color: var(--text); }
-.side-nav button.on { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
-.side-nav button > span { flex: 1; }
+.side-nav :is(button, a) { display: flex; align-items: center; gap: 12px; width: 100%; text-align: start; border-radius: 12px; padding: 11px 12px; color: var(--text-2); font-size: 0.9375rem; }
+.side-nav :is(button, a):hover { background: var(--surface-2); color: var(--text); }
+.side-nav :is(button, a).on { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+.side-nav :is(button, a) > span { flex: 1; }
 .count { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; background: var(--orange); color: #fff; font: 600 0.75rem/22px system-ui; font-style: normal; text-align: center; }
 .count-bad { background: var(--bad); }
 .side-foot { margin-top: auto; display: grid; gap: 10px; padding: 12px 8px 0; border-top: 1px solid var(--border); }
@@ -559,7 +559,7 @@ section h2 { font-size: 0.8125rem; font-weight: 600; color: var(--muted); text-t
 .lightbox { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.94); display: grid; place-items: center; cursor: zoom-out; }
 .lightbox img { max-width: 100vw; max-height: 100dvh; width: auto; height: auto; object-fit: contain; }
 .lightbox-close { position: absolute; top: calc(12px + env(safe-area-inset-top)); inset-inline-end: 12px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.16); color: #fff; }
-.tabs button { min-width: 0; font-size: 0.625rem; }
+.tabs :is(button, a) { min-width: 0; font-size: 0.625rem; }
 
 /* Competitor prices on an offer card */
 .market { border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; background: var(--surface-2); }
@@ -1403,9 +1403,9 @@ main > .mt, main > .hr { padding-inline: 0; }
 .appbar-home { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
 .appbar-menu { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .appbar-menu::-webkit-scrollbar { display: none; }
-.appbar-menu button { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 10px; color: var(--text-2); font-size: 0.875rem; font-weight: 500; white-space: nowrap; }
-.appbar-menu button:hover { background: var(--surface-2); color: var(--text); }
-.appbar-menu button.on { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+.appbar-menu :is(button, a) { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 10px; color: var(--text-2); font-size: 0.875rem; font-weight: 500; white-space: nowrap; }
+.appbar-menu :is(button, a):hover { background: var(--surface-2); color: var(--text); }
+.appbar-menu :is(button, a).on { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
 .appbar-menu .count { min-width: 20px; height: 20px; line-height: 20px; padding: 0 6px; }
 
 /* Phone: no bottom bar, so nothing has to leave room for one. The group menu sits under the top bar. */
@@ -2466,3 +2466,7 @@ button.pr-row:hover { background: var(--surface-2); }
 .bell-pen .bell-open { border-inline-start: 3px solid var(--bad); border-start-start-radius: 4px; border-end-start-radius: 4px; }
 .bell-pen.warn .bell-open { border-inline-start-color: var(--warn); }
 .bell-sys { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surface-2); color: var(--text-2); }
+
+/* App links (sidebar, app grid, menus): look like the buttons they replaced; middle-click opens a new tab. */
+a.nav-link { text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.tabs a.nav-link, .app-tile.nav-link { -webkit-touch-callout: none; }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { t } from '../i18n'
-import { Icon } from './ui'
+import { Icon, NavLink } from './ui'
 import { backdropClose } from './backdrop'
 import { APP_GROUPS } from './Launcher'
 
@@ -58,21 +58,16 @@ export function AppsMenu({ items, current, counts, pins, onToggle, onGo, onSetti
 
   const tile = (x: NavItem) => {
     const pinned = pins.includes(x.id)
-    return (
-      <button
-        key={x.id}
-        className={`app-tile${x.id === current && !editing ? ' on' : ''}${editing && pinned ? ' pinned' : ''}`}
-        onClick={() => (editing ? onToggle(x.id) : onGo(x.id))}
-        aria-pressed={editing ? pinned : undefined}
-        aria-current={!editing && x.id === current ? 'page' : undefined}
-      >
+    const inner = (<>
         <span className="app-tile-icon">
           <Icon name={x.icon} size={24} />
           {editing ? (pinned && <i className="pin-mark"><Icon name="check" size={13} /></i>) : counts[x.id] ? <i className={x.id === 'fix' ? 'badge badge-bad' : 'badge'}>{counts[x.id]}</i> : null}
         </span>
         <span className="app-tile-label">{t(x.label)}</span>
-      </button>
-    )
+    </>)
+    return editing
+      ? <button key={x.id} className={`app-tile${pinned ? ' pinned' : ''}`} onClick={() => onToggle(x.id)} aria-pressed={pinned}>{inner}</button>
+      : <NavLink key={x.id} to={x.id} className={`app-tile${x.id === current ? ' on' : ''}`} onGo={() => onGo(x.id)} aria-current={x.id === current ? 'page' : undefined}>{inner}</NavLink>
   }
   const groups = APP_GROUPS.map((g) => ({ ...g, list: items.filter((x) => g.ids.includes(x.id)) })).filter((g) => g.list.length)
 

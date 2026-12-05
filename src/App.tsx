@@ -5,7 +5,7 @@ import { JoinScreen } from './components/JoinScreen'
 import { Bell } from './components/Bell'
 import type { Task } from './data/tasks'
 import { showHrSection, showOnlyProducts } from './data/kept'
-import { agoLabel, Avatar, Icon, showToast, Toast } from './components/ui'
+import { agoLabel, Avatar, Icon, NavLink, showToast, Toast } from './components/ui'
 import { myNameFor, useProfiles } from './data/profiles'
 import { AppsMenu, usePins } from './components/AppsMenu'
 import { useDesktop } from './components/useDesktop'
@@ -333,10 +333,10 @@ export default function App() {
     const subnav = siblings.length > 1 && (
       <nav className="appbar-menu" aria-label={t(group!.title)}>
         {siblings.map((x) => (
-          <button key={x.id} className={x.id === tab ? 'on' : ''} onClick={() => go(x.id)} aria-current={x.id === tab ? 'page' : undefined}>
+          <NavLink key={x.id} to={x.id} className={x.id === tab ? 'on' : ''} onGo={() => go(x.id)} aria-current={x.id === tab ? 'page' : undefined}>
             {t(x.label)}
             {counts[x.id] ? <i className={x.id === 'fix' ? 'count count-bad' : 'count'}>{counts[x.id]}</i> : null}
-          </button>
+          </NavLink>
         ))}
       </nav>
     )
@@ -398,11 +398,11 @@ export default function App() {
             {TABS.map((x, i) => (
               <Fragment key={x.id}>
               {groupOf(x.id) && groupOf(x.id) !== groupOf(TABS[i - 1]?.id ?? 'home') && <p className="side-section">{t(groupOf(x.id))}</p>}
-              <button className={x.id === tab ? 'on' : ''} onClick={() => go(x.id)} aria-current={x.id === tab ? 'page' : undefined}>
+              <NavLink to={x.id} className={x.id === tab ? 'on' : ''} onGo={() => go(x.id)} aria-current={x.id === tab ? 'page' : undefined}>
                 <Icon name={x.icon} size={20} />
                 <span>{t(x.id === 'home' ? 'Dashboard' : x.label)}</span>
                 {counts[x.id] ? <i className={x.id === 'fix' ? 'count count-bad' : 'count'}>{counts[x.id]}</i> : null}
-              </button>
+              </NavLink>
               </Fragment>
             ))}
             <button onClick={() => setOverlay({ kind: 'settings' })}><Icon name="settings" size={20} /><span>{t('Settings')}</span></button>
@@ -453,13 +453,13 @@ export default function App() {
       {canAdd && !appsOpen && tab === 'offers' && <button className="fab" onClick={() => setOverlay({ kind: 'new' })} aria-label={t('New design')}><Icon name="plus" size={26} /></button>}
       <nav className="tabs">
         {bar.map((x) => (
-          <button key={x.id} className={x.id === tab ? 'on' : ''} onClick={() => go(x.id)} aria-current={x.id === tab ? 'page' : undefined}>
+          <NavLink key={x.id} to={x.id} className={x.id === tab ? 'on' : ''} onGo={() => go(x.id)} aria-current={x.id === tab ? 'page' : undefined}>
             <span className="tab-icon">
               <Icon name={x.icon} />
               {counts[x.id] ? <i className={x.id === 'fix' ? 'badge badge-bad' : 'badge'}>{counts[x.id]}</i> : null}
             </span>
             <span className="tab-label">{t(x.label)}</span>
-          </button>
+          </NavLink>
         ))}
         <button className={appsOpen || !inBar ? 'on' : ''} onClick={() => setOverlay(appsOpen ? null : { kind: 'apps' })} aria-expanded={appsOpen} aria-haspopup="dialog">
           <span className="tab-icon">

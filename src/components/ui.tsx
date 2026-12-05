@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
 import { useProfiles } from '../data/profiles'
 import { addDays, cairoNow, categoryOf } from '../data/logic'
 import type { Post } from '../data/types'
@@ -211,4 +211,17 @@ export function agoLabel(ms: number): string {
   if (min < 1) return t('just now')
   if (min < 60) return `${min} ${t('min ago')}`
   return `${Math.round(min / 60)} ${t('h ago')}`
+}
+
+/**
+ * A link to one app page (#/id). A plain click opens it here as before; a middle click,
+ * Ctrl/Cmd+click or Shift+click lets the browser open it in a new tab or window.
+ */
+export function NavLink({ to, onGo, className = '', children, ...rest }: { to: string; onGo: () => void; className?: string; children: ReactNode; 'aria-current'?: 'page'; 'aria-label'?: string; 'aria-pressed'?: boolean; title?: string }) {
+  const click = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    onGo()
+  }
+  return <a href={`#/${to}`} className={`nav-link${className ? ` ${className}` : ''}`} onClick={click} {...rest}>{children}</a>
 }
