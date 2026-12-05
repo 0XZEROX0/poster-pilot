@@ -4,6 +4,8 @@
 // - 2-4 products: the page's LAY list gets the front / back choice, and each product is sized / moved after the layout;
 // - PC build: the part settings are merged with the AI check's fixes (window.__BUILD_FIX) in buildPlan: sizes multiply,
 //   moves add, the person's layer wins; a size on the middle (hero) part makes it bigger than the others.
+// - photo cut 'main' on a product (builds and 2-4 products): the page's cut keeps only the biggest object of its photo
+//   (for example the case without the power supply that stands next to it in the photo).
 // It edits the page script that Multi Item Layout wrote, so every edit checks that its anchor is there; when one is
 // missing (Multi Item Layout changed) that edit is skipped and noted in redo_layout_note.
 const item = JSON.parse(JSON.stringify($input.first().json));
@@ -46,10 +48,11 @@ if (n <= 1) {
       if (f.dy) o.dy = num(f.dy, -0.5, 0.5, 0);
       if (f.layer === 'front') o.z = 9; else if (f.layer === 'back') o.z = 1;
       if (f.r) o.r = 1;
+      if (f.cut === 'main') o.m = 1;
       if (Object.keys(o).length) uf[role] = o;
     });
   } else {
-    products.forEach((p, i) => { const f = twOf(i); if (f && (f.s || f.dx || f.dy)) uf[i] = { s: num(f.s, 0.5, 1.8, 1), dx: num(f.dx, -0.6, 0.6, 0), dy: num(f.dy, -0.5, 0.5, 0) }; });
+    products.forEach((p, i) => { const f = twOf(i); if (f && (f.s || f.dx || f.dy || f.cut === 'main')) uf[i] = { s: num(f.s, 0.5, 1.8, 1), dx: num(f.dx, -0.6, 0.6, 0), dy: num(f.dy, -0.5, 0.5, 0), ...(f.cut === 'main' ? { m: 1 } : {}) }; });
     // Front / back choice: the page's LAY list (0 back, 1 middle, 2 front, -1 the layout decides).
     const lm = h.match(/LAY=(\[[-\d,]*\])/);
     if (lm) {
@@ -60,7 +63,14 @@ if (n <= 1) {
   }
   if (Object.keys(uf).length) {
     // Its own line before the DIMS line, so AI Check: Prepare still reads BUILD=...;\n.
-    const hasUF = swap('var DIMS=', 'var UF=' + JSON.stringify(uf).replace(/</g, '\\u003c') + ';\nvar DIMS=', 'DIMS line');
+    const hasUF = swap('var DIMS=', 'var UF=' + JSON.stringify(uf).replace(/</g, '\\u003c') + ';\n'
+      + 'function onlyBig(el){try{var pi=el.closest(".pitem"),ix=pi?Array.prototype.indexOf.call(pi.parentNode.querySelectorAll(".pitem"),pi):-1;var u=(BUILD&&BUILD.roles)?UF[BUILD.roles[ix]]:UF[ix];return !!(u&&u.m);}catch(e){return false;}}\n'
+      + 'var DIMS=', 'DIMS line');
+    // Photo cut 'main': the page's cut keeps only the biggest object of that product's photo.
+    if (hasUF && Object.keys(uf).some(k => uf[k].m)) {
+      swap('var keep=[],X0=W,Y0=H,X1=-1,Y1=-1;', 'var ONLY=onlyBig(el),keep=[],X0=W,Y0=H,X1=-1,Y1=-1;', 'cut keep list')
+        && swap('if(v===big||(o.area>=minArea&&!corner)){keep[v]=1;', 'if(v===big||(!ONLY&&o.area>=minArea&&!corner)){keep[v]=1;', 'cut keep rule');
+    }
     if (hasUF && build) {
       swap('function buildPlan(){var hb=BUILD.hero,T=BT[BUILD.kind]||BT.case,x=[],y=[],z=[],R=[],W=w[hb],H=h[hb],fr=[],j,FX=window.__BUILD_FIX||{};',
         'function fixes(){var AF=window.__BUILD_FIX||{},F={},kk,u,a;for(kk in UF){F[kk]=Object.assign({},UF[kk]);}'
