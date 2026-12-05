@@ -174,7 +174,7 @@ function WithCost({ list, days, catOf, onCategory, onOpen, onOrders }: { list: O
       await orderCosts.save([e])
       onSaved([e])
     }
-    if (!p || !allowed('orders.change')) return
+    if (!p || !allowed('orders.edit')) return
     const targets = (every ? list : [target.o]).filter((o) => isManual(o) && o.items.some((x, j) => (every ? same(x) : j === i) && x.name !== p.name))
     const changed: Order[] = []
     for (const o of targets) {
@@ -488,7 +488,7 @@ function ProductPick({ line, i, kit, onDone }: { line: OrderLine; i: number; kit
           {via === 'all' ? t('Remove this match from every order') : t('Remove the match')}
         </button>
       )}
-      <small className="muted">{isManual(line.o) ? (allowed('orders.change') ? t('The item is renamed to the product in the order.') : t('Your role cannot change orders, so the name stays; the cost still uses the product.')) : t('Website orders keep the website\'s name; the cost uses the product.')}</small>
+      <small className="muted">{isManual(line.o) ? (allowed('orders.edit') ? t('The item is renamed to the product in the order.') : t('Your role cannot change orders, so the name stays; the cost still uses the product.')) : t('Website orders keep the website\'s name; the cost uses the product.')}</small>
     </div>
   )
 }

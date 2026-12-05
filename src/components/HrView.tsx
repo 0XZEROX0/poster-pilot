@@ -44,14 +44,12 @@ export function HrView() {
   const clocks = allowed('hr.clock') || manager
   // 'Fix clock-ins and clock-outs' without Manage HR: Today and Report, to add or correct someone's times.
   const canFix = manager || allowed('hr.fix')
-  // 'Attendance device': which employee each person on the face/fingerprint machine is, and whether it syncs.
-  const canDevice = manager || allowed('hr.device') || allowed('hr.staff')
-  // 'Leave balances and rules': yearly days of each kind, notice, when the leave year starts.
-  const canRules = allowed('hr.leave')
-  // 'Penalty rules': changes the shop's penalty list. Everyone who clocks in reads it.
-  const canPenRules = allowed('hr.rules')
-  // 'Automatic penalties': on or off, the first day, people left out.
-  const canAuto = allowed('hr.auto')
+  // Manage HR also covers the attendance device, employees without an account, leave rules, the penalty list and
+  // automatic penalties (once separate permissions). Everyone who clocks in reads the penalty list.
+  const canDevice = manager
+  const canRules = manager
+  const canPenRules = manager
+  const canAuto = manager
   // 'Month-end report': reads everyone's month (Report page) and prints or downloads it. Changes nothing.
   const canMonthEnd = manager || allowed('hr.report')
   // 'KPIs and targets': measures, monthly targets and the real numbers typed at month end.
@@ -242,7 +240,7 @@ function MyAttendance({ settings, person, mine, leaves, rules }: { settings: HrS
         </section>
         <MyDaysOff mine={leaves} rules={rules} person={person} />
         <MyBonuses person={person} mine={mine} grace={settings.grace} />
-        {allowed('hr.mykpi') && <MyKpis />}
+        {allowed('hr.clock') && <MyKpis />}
       </div>
       <Penalties list={mine?.pens ?? []} replies={mine?.replies} mine onReply={mine ? async (p, text) => {
         try { await hr.reply(mine.month, p.at, text); showToast(t(text.trim() ? 'Sent to HR.' : 'Reply taken back.')); return true } catch (e) { refused(e); return false }
@@ -1250,8 +1248,8 @@ const DEVICE_QUIET = 30 * 60_000
  * the machine is. Matches n8n made by name are marked until someone checks them.
  */
 function DeviceBoard({ people, onStaff }: { people: { uid: string; name: string }[]; onStaff: (uid: string, name: string) => void }) {
-  const canLink = allowed('hr') || allowed('hr.device')
-  const canStaff = allowed('hr') || allowed('hr.staff')
+  const canLink = allowed('hr')
+  const canStaff = allowed('hr')
   const [info, setInfo] = useState<DeviceInfo | null>(null)
   const [busy, setBusy] = useState('')
   const [now] = useState(() => Date.now())
@@ -1350,7 +1348,7 @@ async function addStaffAsk(suggest = ''): Promise<{ uid: string; name: string } 
 /** "Add employee without an account": for people who work in the shop and scan on the machine but do not use Static OS. */
 function AddStaff({ onAdded }: { onAdded: (uid: string, name: string) => void }) {
   const [busy, setBusy] = useState(false)
-  if (!(allowed('hr') || allowed('hr.staff'))) return null
+  if (!allowed('hr')) return null
   return (
     <button className="btn btn-small" disabled={busy} title={t('Someone who works here but does not use Static OS: HR keeps their shifts and attendance from the attendance machine.')}
       onClick={async () => { setBusy(true); const made = await addStaffAsk(); if (made) onAdded(made.uid, made.name); setBusy(false) }}>

@@ -177,7 +177,7 @@ function TicketDetail({ tk, today, onEdit, onPrint, onDeleted, onClosed }: { tk:
   const done = progressOf(tk.steps)
   const choices = ADDABLE.filter((k) => !(k === 'received' && tk.steps.some((x) => x.kind === 'received')))
   const owner = isOwner()
-  const canEdit = allowed('tickets.edit')
+  const canEdit = allowed('tickets')
 
   async function add() {
     if (!kind) return

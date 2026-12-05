@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import { allowed, myId } from '../data/store'
-import { mayChat, seesHub } from '../data/hub'
+import { myId } from '../data/store'
+import { mayChat } from '../data/hub'
 import { tasks, unreadCount, useMyTasks, type Task, type TaskPen } from '../data/tasks'
 import { isUnread, otherOf, useMyChats } from '../data/chats'
 import { nameOf } from '../data/profiles'
@@ -24,7 +24,7 @@ export function penAmount(p: TaskPen): string {
 const dayText = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) : '')
 
 /** Whether this person gets the bell. */
-export const seesBell = () => allowed('notify') || seesHub() || mayChat() || allowed('hr.mypen')
+export const seesBell = () => true
 
 /**
  * The bell next to Static OS: how many notifications are unread, and a drop-down list of what was sent to this
@@ -34,8 +34,7 @@ export function Bell({ onOpen, onAll, onChat }: { onOpen: (x: Task) => void; onA
   // In the demo nobody is signed in: the samples are sent to 'demo-you'.
   const me = myId() || 'demo-you'
   const { list: all } = useMyTasks(seesBell() ? me : undefined)
-  // Penalties and warnings show only with 'Penalty and warning notifications'.
-  const list = allowed('hr.mypen') ? all : all.filter((x) => x.app !== 'hr')
+  const list = all
   const [open, setOpen] = useState(false)
   const [done, setDone] = useState<Task[] | null>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -66,7 +65,7 @@ export function Bell({ onOpen, onAll, onChat }: { onOpen: (x: Task) => void; onA
   }, [open])
 
   if (!seesBell()) return null
-  const showDone = () => tasks.loadDone(me).then((l) => setDone(allowed('hr.mypen') ? l : l.filter((x) => x.app !== 'hr'))).catch(() => showToast(t('Could not load. Try again.')))
+  const showDone = () => tasks.loadDone(me).then((l) => setDone(l)).catch(() => showToast(t('Could not load. Try again.')))
   const go = (x: Task) => { void tasks.markRead(x).catch(() => {}); setOpen(false); onOpen(x) }
   const finish = (x: Task, d: boolean) => tasks.setDone(x, d).then(() => { if (done) void showDone() }).catch(() => showToast(t('Could not save. Try again.')))
   const allRead = () => Promise.all(list.filter((x) => !x.read).map((x) => tasks.markRead(x))).catch(() => {})

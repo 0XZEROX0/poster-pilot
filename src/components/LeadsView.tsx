@@ -7,7 +7,7 @@ import {
 import { addDays, cairoNow } from '../data/logic'
 import { matches, usePrices, type PriceItem } from '../data/prices'
 import { nameOf } from '../data/profiles'
-import { allowed, isOwner, myId } from '../data/store'
+import { allowed, isOwner } from '../data/store'
 import { useKept } from '../data/kept'
 import { locale, t, tn } from '../i18n'
 import { Sheet } from './Sheet'
@@ -28,9 +28,9 @@ const refused = (e: unknown) => {
   console.error(e)
   showToast(/permission/i.test(String(e)) ? t('Your role does not allow this. Make sure the latest rules are published in Firebase.') : t('Could not save. Check the connection and try again.'))
 }
-const mayLog = () => allowed('leads') || allowed('leads.edit')
-const mayEdit = (l: Lead) => allowed('leads.edit') || (allowed('leads') && l.createdBy === myId())
-const mayDelete = () => isOwner() || allowed('leads.delete')
+const mayLog = () => allowed('leads')
+const mayEdit = () => allowed('leads')
+const mayDelete = () => isOwner() || allowed('leads')
 /** How to reach the customer, in one line: the number, else the username, else "chat link". */
 const contactOf = (l: Lead) => l.phone || (l.username ? `@${l.username.replace(/^@/, '')}` : safeUrl(l.chatUrl) ? t('Chat link') : '')
 
@@ -216,7 +216,7 @@ function LeadDetail({ l, today, onEdit, onDeleted, onClosed }: { l: Lead; today:
         <div className="mt-acts">
           {wa && <a className="btn btn-sm mt-wa" href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={18} />WhatsApp</a>}
           {chat && <a className="btn btn-sm" href={chat} target="_blank" rel="noreferrer"><Icon name="link" size={18} />{t('Open chat')}</a>}
-          {mayEdit(l) && <button className="btn btn-sm" onClick={onEdit}><Icon name="edit" size={18} />{t('Edit')}</button>}
+          {mayEdit() && <button className="btn btn-sm" onClick={onEdit}><Icon name="edit" size={18} />{t('Edit')}</button>}
           {mayDelete() && <button className="btn btn-sm mt-del" onClick={remove} aria-label={t('Delete')}><Icon name="trash" size={18} /></button>}
         </div>
       </div>
