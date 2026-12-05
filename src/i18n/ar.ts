@@ -2488,4 +2488,10 @@ export const ar: Record<string, string> = {
   'Leave it empty to just make the design again.': 'اتركه فارغاً لإعادة عمل التصميم فقط.',
   'Type what should change.': 'اكتب ما يجب تغييره.',
   'Claude reads your note and the poster, and the design is made again with it.': 'يقرأ Claude ملاحظتك والبوستر، ويُعاد عمل التصميم بها.',
+  "All tasks": "كل المهام",
+  "%from to %to": "%from إلى %to",
+  "Showing %n done tasks at most.": "يتم عرض %n مهمة منتهية كحد أقصى.",
+  "No tasks here.": "لا توجد مهام هنا.",
+  "See everyone's tasks": "رؤية مهام الجميع",
+  "In the Hub, All tasks shows every task members sent each other (designs, products and Hub tasks) and where each one stands. Penalty notices from HR are not shown.": "في المركز، تعرض كل المهام جميع المهام التي أرسلها الأعضاء لبعضهم (التصاميم والمنتجات ومهام المركز) وحالة كل منها. لا تظهر إشعارات الجزاءات من الموارد البشرية.",
 }

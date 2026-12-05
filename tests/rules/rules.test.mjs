@@ -1548,5 +1548,24 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   await no('old manager role clears a current member\'s picture', deleteDoc(doc(mg, 'profiles/u-ld')))
   await ok('owner clears one', deleteDoc(doc(boss, 'profiles/u-gone2')))
 }
+// 'See everyone's tasks': reads every task between members, never HR penalty notices
+{
+  await ok('owner makes an Overseer role (sees everyone\'s tasks)', setDoc(doc(boss, 'roles/overseer'), { name: 'Overseer', perms: ['hub', 'hub.all'], v: 17 }))
+  await ok('owner makes a new Manager role without it', setDoc(doc(boss, 'roles/manager2'), { name: 'Manager 2', perms: ['people'], v: 17 }))
+  await env.withSecurityRulesDisabled(async (c) => {
+    for (const [uid, role] of [['u-ov', 'overseer'], ['u-m2', 'manager2']]) await setDoc(doc(c.firestore(), `members/${uid}`), { email: `${uid}@x.com`, name: uid, role, joinedAt: 1 })
+    await setDoc(doc(c.firestore(), 'tasks/pen1'), { app: 'hr', ref: '', title: 'Penalty', note: '', due: '', to: 'u-sf', toName: 'T', from: 'u-boss', fromName: 'F', at: new Date(), read: false, done: false })
+  })
+  const ov = P('u-ov'), m2 = P('u-m2'), mg = P('u-mg'), sf = P('u-sf')
+  const all = (db, done) => getDocs(query(collection(db, 'tasks'), where('app', 'in', ['designs', 'hub', 'prices']), where('done', '==', done)))
+  await ok('overseer reads everyone\'s open tasks', all(ov, false))
+  await ok('overseer reads everyone\'s done tasks', all(ov, true))
+  await ok('old manager role (manages people) reads them', all(mg, false))
+  await no('new manager role without it reads them', all(m2, false))
+  await no('staff reads them', all(sf, false))
+  await no('overseer reads a penalty notice', getDoc(doc(ov, 'tasks/pen1')))
+  await no('overseer lists every task, penalties too', getDocs(collection(ov, 'tasks')))
+  await no('overseer marks someone else\'s task done', updateDoc(doc(ov, 'tasks/hm5'), { done: true, doneAt: serverTimestamp() }))
+}
 console.log(`${n} checks, ${bad} wrong`)
 await env.cleanup(); process.exit(bad ? 1 : 0)
