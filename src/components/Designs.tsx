@@ -7,6 +7,7 @@ import { Poster } from './Poster'
 import { PriceText } from './PostRow'
 import { Icon, showToast } from './ui'
 import { useSendTo } from './SendTo'
+import { RedoNoteResult, useRedo } from './RedoNote'
 
 /** An approved post goes out only once it has a date and a time, so say when one is still needed. */
 export const approvedText = (p: Post) => (p.postDate && p.postTime ? 'Approved' : 'Approved. Give it a time in the Planner.')
@@ -15,6 +16,7 @@ export const approvedText = (p: Post) => (p.postDate && p.postTime ? 'Approved' 
 export function ReviewCard({ post: p, onOpen }: { post: Post; onOpen: (id: string) => void }) {
   const decide = (feedback: 'Done' | 'Redo' | 'ignore', message: string) => backend.updatePost(p.id, { feedback }).then(() => showToast(t(feedback === 'Done' ? approvedText(p) : message)))
   const back = useSendTo(p)
+  const redo = useRedo(p, (extra = {}) => backend.updatePost(p.id, { feedback: 'Redo', ...extra }).then(() => showToast(t(extra.redoAsk ? 'Making the design again with your note' : 'Sent for redo'))))
   return (
     <article className="card">
       <button className="card-poster" onClick={() => onOpen(p.id)} aria-label={t('Edit')}>
@@ -23,11 +25,12 @@ export function ReviewCard({ post: p, onOpen }: { post: Post; onOpen: (id: strin
       <div className="card-body">
         <h3 dir="auto">{titleOf(p)}</h3>
         <p className="price"><PriceText post={p} style /></p>
-        {back.form || ((allowed('designs.approve') || back.button) && (
+        <RedoNoteResult post={p} />
+        {back.form || redo.form || ((allowed('designs.approve') || back.button) && (
         <div className="actions">
           {allowed('designs.approve') && <>
           <button className="btn btn-primary" onClick={() => decide('Done', 'Approved')}><Icon name="check" size={18} />{t('Approve')}</button>
-          {!p.kind && <button className="btn" onClick={() => decide('Redo', 'Sent for redo')}><Icon name="redo" size={18} />{t('Redo')}</button>}
+          {!p.kind && redo.button}
           <button className="btn btn-ghost" onClick={() => decide('ignore', 'Skipped')}><Icon name="skip" size={18} />{t('Skip')}</button>
           </>}
           {back.button}

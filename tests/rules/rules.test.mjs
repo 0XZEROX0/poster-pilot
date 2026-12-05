@@ -199,6 +199,13 @@ await no('redoer sends a note without a redo', updateDoc(doc(rdo, 'posts/rn1'), 
 await no('redoer changes the price with the note', updateDoc(doc(rdo, 'posts/rn1'), RN('u-rdo', { priceAfter: '9' })))
 await ok('redoer sends a redo note', updateDoc(doc(rdo, 'posts/rn1'), RN('u-rdo')))
 await ok('owner sends another note', updateDoc(doc(boss, 'posts/rn1'), RN('u-boss', { redoAsk: { note: 'Bigger', at: 2, by: 'u-boss', byName: 'B' } })))
+await env.withSecurityRulesDisabled(async (c) => {
+  await setDoc(doc(c.firestore(), 'posts/rn2'), { feedback: '', offer: 'Approved', createdBy: 'u-maker' })
+  await setDoc(doc(c.firestore(), 'posts/rn3'), { feedback: 'Done', offer: 'Approved', fbPostId: '1_2', createdBy: 'u-maker' })
+})
+const RD = (by) => ({ redoAsk: { note: 'Bigger CPU', at: 3, by, byName: 'X' }, feedback: 'Redo', 'appEdits.feedback': 'Redo', appDirty: true, retriedAt: 1 })
+await ok('redoer redoes a design under review with a note', updateDoc(doc(rdo, 'posts/rn2'), RD('u-rdo')))
+await no('redoer sends a note on a post Facebook holds', updateDoc(doc(rdo, 'posts/rn3'), RD('u-rdo')))
 await ok('reviewer approves a design', updateDoc(doc(rev, 'posts/p2'), { feedback: 'Done', 'appEdits.feedback': 'Done', appDirty: true }))
 await no('reviewer schedules', updateDoc(doc(rev, 'posts/p2'), { postDate: '2026-12-02', postTime: '18:00' }))
 await no('reviewer cancels a schedule', updateDoc(doc(rev, 'posts/p3'), { feedback: 'Cancel', 'appEdits.feedback': 'Cancel' }))
