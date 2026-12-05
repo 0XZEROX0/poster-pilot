@@ -7,6 +7,8 @@ import { casePsu, matches, photoOf, money, parseMoney, specChips, usePrices, use
 import { buildCost, costKey, profitOf, profitText, useCosts, useCostShown } from '../data/costs'
 import { allowed, isOwner, myId, myName } from '../data/store'
 import { CostEye } from './CostEye'
+import { followups, phoneOk } from '../data/followups'
+import { track } from '../data/activity'
 import { locale, t, tn } from '../i18n'
 import { Sheet } from './Sheet'
 import { Avatar, Chip, Empty, Icon, SearchBox, showToast } from './ui'
@@ -47,6 +49,8 @@ export function BuilderView() {
   const [busy, setBusy] = useState(false)
   const [sure, setSure] = useState(false)
   const [watching, setWatching] = useState(false)
+  // The pop-up that saves this quotation for the online team to follow up with the customer.
+  const [following, setFollowing] = useState(false)
   // The search over every part in the price list, at the top of the Builder.
   const [find, setFind] = useKept('builder.find', '')
   const lastShared = useRef('')
@@ -310,6 +314,7 @@ export function BuilderView() {
           <section className="bx-head">
             <div className="builder-who">
               <label><span>{t('Customer')}</span><input dir="auto" value={build.customer} placeholder={t('Customer name (optional)')} onChange={(e) => patch({ customer: e.target.value })} /></label>
+              <label><span>{t('Phone')}</span><input dir="ltr" inputMode="tel" value={build.phone ?? ''} placeholder="01xxxxxxxxx" onChange={(e) => patch({ phone: e.target.value })} /></label>
               <label><span>{t('Sales man')}</span><input dir="auto" value={build.sales} disabled={!!editing} onChange={(e) => patch({ sales: e.target.value })} /></label>
             </div>
             {editing ? (
@@ -338,7 +343,7 @@ export function BuilderView() {
                     <button className="btn btn-ghost" onClick={() => setSure(false)}>{t('Cancel')}</button>
                   </span>
                 ) : (
-                  <button className="chip-btn" disabled={!filled.length && !build.customer && !build.extra && !build.id} onClick={() => setSure(true)}><Icon name="trash" size={16} />{t('Clear')}</button>
+                  <button className="chip-btn" disabled={!filled.length && !build.customer && !build.phone && !build.extra && !build.id} onClick={() => setSure(true)}><Icon name="trash" size={16} />{t('Clear')}</button>
                 )}
               </div>
             )}
@@ -471,6 +476,7 @@ export function BuilderView() {
               <button className="btn" onClick={preview}><Icon name="expand" size={18} />{t('Preview quotation')}</button>
               <button className="btn" onClick={shareImage} disabled={shooting}><Icon name="image" size={18} />{shooting ? t('Making the picture…') : phonePrint() ? t('Share as picture') : t('Copy as picture')}</button>
               {!editing && <button className="btn" disabled={busy} onClick={save}>{build.id ? t('Save changes') : t('Save quote')}</button>}
+              {!editing && allowed('followups.save') && <button className="btn" onClick={() => (filled.length ? setFollowing(true) : showToast(t('Pick at least one product first.')))}><Icon name="phone" size={18} />{t('Save for follow-up')}</button>}
             </div>
           </div>
         </aside>
@@ -485,10 +491,50 @@ export function BuilderView() {
 
       {pickingLine && <PickSheet cats={cats} line={pickingLine} others={parts.filter((p) => p.line !== pickingLine.id)} onPick={(cat, item) => { choose(pickingLine, cat, item); setPicking(null) }} onClear={() => { setLine(pickingLine.id, (l) => emptyLine(l.slot)); setPicking(null) }} onClose={() => setPicking(null)} />}
       {watching && <LiveSheet onCopy={(b) => { setBuild({ customer: b.customer, sales: build.sales, lines: complete(b.lines), extra: b.extra + b.grant, buildDiscount: b.buildDiscount }); setWatching(false); setSure(false); void grants.clearMine() }} onEdit={startEditing} onClose={() => setWatching(false)} />}
+      {following && <FollowUpSheet build={{ ...build, extra: build.extra + given, lines: filled }} total={sum.total} onDone={(who) => { patch({ customer: who.name, phone: who.phone }); setFollowing(false) }} onClose={() => setFollowing(false)} />}
       {saved && <SavedSheet onOpen={(q) => { setBuild({ ...q, id: q.by === myId() || q.by === 'demo-you' || isOwner() ? q.id : undefined, lines: complete(q.lines) }); setSaved(false); setSure(false); void grants.clearMine() }} onClose={() => setSaved(false)} />}
       {createPortal(<QuotePrint build={build} lines={filled} sum={sum} prices={printPrices} />, document.body)}
       {previewing && createPortal(<QuotePreview onPrint={print} onImage={shareImage} shooting={shooting} onClose={() => setPreviewing(false)}><QuotePrint build={build} lines={filled} sum={sum} prices={printPrices} narrow={phonePrint()} /></QuotePreview>, document.body)}
     </div>
+  )
+}
+
+/**
+ * Saves the quotation with the customer's name and phone for Store follow-up, where the online team calls the
+ * customer later to learn why they did not buy. A short note says what the customer said in the shop.
+ */
+function FollowUpSheet({ build, total, onDone, onClose }: { build: Build; total: number; onDone: (who: { name: string; phone: string }) => void; onClose: () => void }) {
+  const [name, setName] = useState(build.customer)
+  const [phone, setPhone] = useState(build.phone ?? '')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const ok = name.trim() !== '' && phoneOk(phone)
+  async function save() {
+    if (!ok || busy) return
+    setBusy(true)
+    try {
+      const id = await followups.create(build, total, { name, phone, note })
+      track('followups', 'followup.saved', { what: `${name.trim()} · ${money(total)} EGP`, note: phone.trim(), ref: id })
+      showToast(t('Saved for follow-up. The online team will call the customer.'))
+      onDone({ name: name.trim(), phone: phone.trim() })
+    } catch (e) {
+      showToast((e as { code?: string }).code === 'permission-denied' ? t('Your role does not allow this. Make sure the latest rules are published in Firebase.') : t('Could not save. Check the connection.'))
+      setBusy(false)
+    }
+  }
+  return (
+    <Sheet title={t('Save for follow-up')} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn btn-primary" disabled={!ok || busy} onClick={save}>{t('Save for follow-up')}</button></>}>
+      <div className="form">
+        <p className="hint">{tn('The quotation (%n EGP) goes to Store follow-up, so the online team can call the customer and ask why they did not buy.', { n: money(total) })}</p>
+        <div className="form-row two">
+          <label><span>{t('Customer name')}</span><input dir="auto" value={name} onChange={(e) => setName(e.target.value)} autoFocus={!name} /></label>
+          <label><span>{t('Phone')}</span><input dir="ltr" inputMode="tel" value={phone} placeholder="01xxxxxxxxx" onChange={(e) => setPhone(e.target.value)} autoFocus={!!name} /></label>
+        </div>
+        {phone.trim() !== '' && !phoneOk(phone) && <small className="bad-text">{t('Type the whole phone number.')}</small>}
+        <label><span>{t('Note (optional)')}</span><textarea rows={3} dir="auto" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('What did the customer say? For example: will think about it, wants a lower price')} /></label>
+      </div>
+    </Sheet>
   )
 }
 

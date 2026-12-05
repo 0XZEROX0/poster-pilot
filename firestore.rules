@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -31,7 +31,7 @@ service cloud.firestore {
       return role == 'owner' ? allPerms()
         : exists(rolePath(role)) ? get(rolePath(role)).data.perms
         : role == 'admin' ? allPerms()
-        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.comment', 'comment.templates', 'comment.photos', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'fix.items']
+        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.comment', 'comment.templates', 'comment.photos', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'fix.items', 'followups.save']
         : [];
     }
     // Pages a role is shown. A role only reads the posts that belong to its pages: every post carries
@@ -430,6 +430,8 @@ service cloud.firestore {
           || (d.app == 'tickets' && ((d.act == 'ticket.opened' && can('tickets')) || (d.act in ['ticket.step', 'ticket.edited'] && can('tickets.edit'))
               || (d.act in ['ticket.deleted', 'ticket.step_removed'] && isOwner())))
           || (d.app == 'leads' && ((d.act in ['lead.added', 'lead.edited', 'lead.step'] && canAny(['leads', 'leads.edit'])) || (d.act == 'lead.deleted' && (isOwner() || can('leads.delete')))))
+          || (d.app == 'followups' && ((d.act == 'followup.saved' && canNew('followups.save', 19, allPerms())) || (d.act == 'followup.step' && can('followups'))
+              || (d.act == 'followup.edited' && can('followups.edit')) || (d.act == 'followup.deleted' && (isOwner() || can('followups.delete')))))
           || (d.app == 'orders' && ((d.act in ['order.step', 'order.added', 'order.edited'] && can('orders.edit')) || (d.act == 'order.edited' && can('orders.change'))
               || (d.act == 'order.deleted' && (isOwner() || can('orders.delete'))) || (d.act == 'order.step_removed' && isOwner())))
           || (d.app == 'hr' && d.act == 'hr.fixed' && can('hr.fix'))
@@ -553,8 +555,9 @@ service cloud.firestore {
     // Quotations made in the builder. Whoever made one (or the owner) changes or deletes it.
     function quoteOk() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['customer', 'sales', 'lines', 'extra', 'buildDiscount', 'total', 'at', 'by', 'byName'])
+      return d.keys().hasOnly(['customer', 'phone', 'sales', 'lines', 'extra', 'buildDiscount', 'total', 'at', 'by', 'byName'])
         && d.customer is string && d.customer.size() <= 120
+        && (!('phone' in d) || (d.phone is string && d.phone.size() <= 40))
         && d.sales is string && d.sales.size() <= 120
         && d.lines is list && d.lines.size() <= 40
         && d.extra is number && d.total is number && d.buildDiscount is bool
@@ -706,6 +709,45 @@ service cloud.firestore {
         && (can('leads.edit') || resource.data.createdBy == request.auth.uid
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closed', 'nextOn', 'steps', 'updatedAt']));
       allow delete: if isOwner() || can('leads.delete');
+    }
+    // Store follow-up: a quotation from the shop saved in the Builder with the customer's name and phone, one document
+    // each with its call log inside (followups/{auto id}). 'Save quotes for follow-up' adds new ones (every role saved
+    // before version 19 has it). 'See and follow up store quotes' reads them, logs calls, moves the status and sets why
+    // the customer did not buy; 'Edit store follow-ups' changes the name, phone and notes; the quotation itself never
+    // changes. The log can only grow. 'Delete store follow-ups' (and the owner) delete one.
+    function followOk(d) {
+      return d.keys().hasOnly(['name', 'phone', 'sales', 'lines', 'extra', 'buildDiscount', 'total', 'quoteId', 'date', 'status', 'reason', 'otherPrice', 'otherShop', 'nextOn', 'notes', 'closed', 'createdAt', 'createdBy', 'createdByName', 'updatedAt', 'steps'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 120
+        && d.phone is string && d.phone.size() > 0 && d.phone.size() <= 40
+        && d.sales is string && d.sales.size() <= 120
+        && d.lines is list && d.lines.size() <= 40
+        && d.extra is number && d.total is number && d.buildDiscount is bool
+        && d.quoteId is string && d.quoteId.size() <= 60
+        && d.date is string && d.date.size() <= 10
+        && d.status in ['new', 'contacted', 'followup', 'won', 'lost']
+        && d.closed == (d.status in ['won', 'lost'])
+        && d.reason in ['', 'price', 'budget', 'thinking', 'stock', 'store', 'elsewhere', 'noanswer', 'other']
+        && d.otherPrice is number && d.otherPrice >= 0 && d.otherPrice <= 10000000
+        && d.otherShop is string && d.otherShop.size() <= 120
+        && d.nextOn is string && d.nextOn.size() <= 10
+        && d.notes is string && d.notes.size() <= 2000
+        && d.createdByName is string && d.createdByName.size() <= 200
+        && d.steps is list && d.steps.size() <= 300
+        && d.updatedAt == request.time;
+    }
+    match /followups/{id} {
+      allow read: if canAny(['followups', 'followups.edit', 'followups.delete']);
+      allow create: if canNew('followups.save', 19, allPerms()) && followOk(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.status == 'new' && request.resource.data.reason == ''
+        && request.resource.data.steps.size() == 1;
+      allow update: if canAny(['followups', 'followups.edit']) && followOk(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+          (can('followups') ? ['status', 'closed', 'nextOn', 'steps', 'reason', 'otherPrice', 'otherShop', 'updatedAt'] : ['updatedAt'])
+            .concat(can('followups.edit') ? ['name', 'phone', 'notes'] : []))
+        && (request.resource.data.steps.size() > resource.data.steps.size() || request.resource.data.steps == resource.data.steps);
+      allow delete: if isOwner() || can('followups.delete');
     }
     // Notifications and tasks (tasks/{auto id}): something one member sends another, shown under their bell and in
     // their Hub tasks. 'designs' = a post sent with Send to ('Send designs to a member'); 'hub' = a task typed in the

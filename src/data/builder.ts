@@ -1,6 +1,6 @@
 import { getAuth } from 'firebase/auth'
 import { myNameFor } from './profiles'
-import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore'
+import { addDoc, collection, deleteDoc, deleteField, doc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore'
 import { track, trackLiveEdit } from './activity'
 import { firestore } from './firebase'
 import { casePsu, type PriceCategory, type PriceItem } from './prices'
@@ -40,7 +40,7 @@ export const START_SLOTS = SLOTS.filter((s) => !['fans', 'pad', 'speaker', 'head
  */
 export type Line = { id: string; slot: string; cat?: string; pid?: string; name: string; qty: number; warranty: number | null; alone: number | null; in: number | null }
 
-export type Build = { id?: string; customer: string; sales: string; lines: Line[]; extra: number; buildDiscount: boolean; at?: number; byName?: string }
+export type Build = { id?: string; customer: string; /** The customer's phone number, for following up. */ phone?: string; sales: string; lines: Line[]; extra: number; buildDiscount: boolean; at?: number; byName?: string }
 
 export const lineId = () => Math.random().toString(36).slice(2, 10)
 export const emptyLine = (slot: string): Line => ({ id: lineId(), slot, name: '', qty: 1, warranty: null, alone: null, in: null })
@@ -137,18 +137,26 @@ export interface QuoteBackend {
 }
 
 const millis = (v: unknown) => (typeof v === 'number' ? v : (v as { toMillis?: () => number } | null)?.toMillis?.() ?? 0)
-const clean = (b: Build) => ({
+export const clean = (b: Build) => ({
   customer: b.customer.trim().slice(0, 120),
   sales: b.sales.trim().slice(0, 120),
   lines: b.lines.filter((l) => l.name).slice(0, 40).map((l) => ({ slot: l.slot, cat: l.cat ?? '', pid: l.pid ?? '', name: l.name, qty: l.qty, warranty: l.warranty, alone: l.alone, in: l.in })),
   extra: Number(b.extra) || 0,
   buildDiscount: b.buildDiscount,
 })
+/** A quote's phone goes into the database only when there is one, so saving without it works as it always did. */
+const withPhone = (b: Build) => {
+  const phone = (b.phone ?? '').trim().slice(0, 40)
+  return phone ? { phone } : {}
+}
+/** The parts of a quote as the database keeps them, back into builder lines. */
+export const asLines = (v: unknown): Line[] => (Array.isArray(v) ? v : []).map((l: Record<string, unknown>) => ({ id: lineId(), slot: String(l.slot ?? 'extra'), cat: l.cat ? String(l.cat) : undefined, pid: l.pid ? String(l.pid) : undefined, name: String(l.name ?? ''), qty: Number(l.qty) || 1, warranty: typeof l.warranty === 'number' ? l.warranty : null, alone: typeof l.alone === 'number' ? l.alone : null, in: typeof l.in === 'number' ? l.in : null }))
 const asQuote = (id: string, d: Record<string, unknown>): SavedQuote => ({
   id,
   customer: String(d.customer ?? ''),
+  phone: String(d.phone ?? ''),
   sales: String(d.sales ?? ''),
-  lines: (Array.isArray(d.lines) ? d.lines : []).map((l: Record<string, unknown>) => ({ id: lineId(), slot: String(l.slot ?? 'extra'), cat: l.cat ? String(l.cat) : undefined, pid: l.pid ? String(l.pid) : undefined, name: String(l.name ?? ''), qty: Number(l.qty) || 1, warranty: typeof l.warranty === 'number' ? l.warranty : null, alone: typeof l.alone === 'number' ? l.alone : null, in: typeof l.in === 'number' ? l.in : null })),
+  lines: asLines(d.lines),
   extra: Number(d.extra) || 0,
   buildDiscount: d.buildDiscount !== false,
   at: millis(d.at),
@@ -175,10 +183,11 @@ function firestoreQuotes(): QuoteBackend {
     },
     async save(b, total) {
       const me = getAuth(db.app).currentUser
-      const body = { ...clean(b), total, at: serverTimestamp() }
+      const body = { ...clean(b), ...withPhone(b), total, at: serverTimestamp() }
       const label = quoteLabel(body.customer, total)
       if (b.id) {
-        await updateDoc(doc(db, 'quotes', b.id), body)
+        // A phone taken off the quote is taken off the saved one too.
+        await updateDoc(doc(db, 'quotes', b.id), 'phone' in body ? body : { ...body, phone: deleteField() })
         track('builder', 'quote.updated', { what: label, ref: b.id })
         return b.id
       }
@@ -216,7 +225,7 @@ function localQuotes(): QuoteBackend {
     async save(b, total) {
       const id = b.id ?? `q${Date.now()}`
       const list = load().filter((q) => q.id !== id)
-      store([{ ...asQuote(id, clean(b)), id, at: Date.now(), by: 'demo-you', byName: 'You', total }, ...list])
+      store([{ ...asQuote(id, { ...clean(b), ...withPhone(b) }), id, at: Date.now(), by: 'demo-you', byName: 'You', total }, ...list])
       track('builder', b.id ? 'quote.updated' : 'quote.saved', { what: quoteLabel(b.customer, total), ref: id })
       return id
     },

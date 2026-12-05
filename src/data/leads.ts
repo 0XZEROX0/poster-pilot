@@ -78,7 +78,7 @@ export function waNumber(phone: string): string {
 export const followUpDue = (l: Pick<Lead, 'nextOn' | 'closed'>, today: string) => !l.closed && l.nextOn !== '' && l.nextOn <= today
 
 /** The days since the last thing that happened with this lead (the newest step). */
-export function quietDays(l: Pick<Lead, 'steps' | 'createdAt'>, today: string): number {
+export function quietDays(l: { steps: { at: number }[]; createdAt: number }, today: string): number {
   const last = l.steps.length ? l.steps[l.steps.length - 1].at : l.createdAt
   const day = new Date(last + 2 * 3600_000).toISOString().slice(0, 10)
   let n = 0
