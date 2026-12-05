@@ -2494,4 +2494,13 @@ export const ar: Record<string, string> = {
   "No tasks here.": "لا توجد مهام هنا.",
   "See everyone's tasks": "رؤية مهام الجميع",
   "In the Hub, All tasks shows every task members sent each other (designs, products and Hub tasks) and where each one stands. Penalty notices from HR are not shown.": "في المركز، تعرض كل المهام جميع المهام التي أرسلها الأعضاء لبعضهم (التصاميم والمنتجات ومهام المركز) وحالة كل منها. لا تظهر إشعارات الجزاءات من الموارد البشرية.",
+  "Progress": "التقدم",
+  "Task deleted": "تم حذف المهمة",
+  "Delete this task": "حذف هذه المهمة",
+  "Edit any task": "تعديل أي مهمة",
+  "Change any task's progress": "تغيير تقدم أي مهمة",
+  "Delete any task": "حذف أي مهمة",
+  "In the Hub, change what any task says: what to do, the note and the day it is due. Penalty notices from HR cannot be changed.": "في المركز، غيّر محتوى أي مهمة: المطلوب والملاحظة وموعد التسليم. لا يمكن تغيير إشعارات الجزاءات من الموارد البشرية.",
+  "In the Hub, set any task to New, Seen, Working on it or Done, for whoever it was sent to. Penalty notices from HR cannot be changed.": "في المركز، اجعل أي مهمة جديدة أو مقروءة أو قيد التنفيذ أو منتهية، أيًا كان المرسَل إليه. لا يمكن تغيير إشعارات الجزاءات من الموارد البشرية.",
+  "In the Hub, delete any task members sent each other. Penalty notices from HR cannot be deleted. The owner always can.": "في المركز، احذف أي مهمة أرسلها الأعضاء لبعضهم. لا يمكن حذف إشعارات الجزاءات من الموارد البشرية. المالك يمكنه ذلك دائمًا.",
 }

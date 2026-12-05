@@ -25,7 +25,7 @@ describe('roles editor', () => {
     expect(PERM_GROUPS.find((g) => g.id === 'prices')?.perms).toEqual(expect.arrayContaining(['prices.sendto', 'prices.tags']))
   })
   it('puts the Hub permissions in their own group', () => {
-    expect(PERM_GROUPS.find((g) => g.id === 'hub')?.perms).toEqual(['hub', 'hub.chat', 'hub.task', 'hub.all', 'hub.admin'])
+    expect(PERM_GROUPS.find((g) => g.id === 'hub')?.perms).toEqual(['hub', 'hub.chat', 'hub.task', 'hub.all', 'hub.progress', 'hub.edit', 'hub.delete', 'hub.admin'])
   })
   it('lets the owner give Delete from Facebook and Instagram', () => {
     expect(PERM_GROUPS.find((g) => g.id === 'planner')?.perms).toContain('social.delete')
