@@ -1,14 +1,14 @@
 import { lazy, Suspense, useState } from 'react'
 import { buildCaption, cairoNow, commentLinkOk, commentPatch, formatPrice, itemName, listPriceOf, maxItems, nextFreeSlot, isBusy, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
 import { allowed, backend, isOwner, myId, myName, ownOffer } from '../data/store'
-import type { Data, ItemLayer, Post, PostItem, PostPlaces, Product } from '../data/types'
+import type { Data, ItemLayer, Post, PostBuildPart, PostItem, PostPlaces, Product } from '../data/types'
 import { t, tn } from '../i18n'
 import { customProblem, MediaPicker, PlacesPicker } from './CustomPost'
 import { problemText } from './FixView'
 import { PostHistory } from './History'
 import { ResultsBox } from './Results'
 import { NamePhotoPicker, PhotoPicker } from './PhotoPicker'
-import { posterParts } from '../data/bundles'
+import { POSTER_SLOTS, posterParts } from '../data/bundles'
 import { slotOf } from '../data/builder'
 import { Poster } from './Poster'
 import { ProductSearch } from './ProductSearch'
@@ -38,6 +38,9 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   // The offer editor: which item is being swapped for another product (-1: none), and whether a product is being added.
   const [swapping, setSwapping] = useState(-1)
   const [adding, setAdding] = useState(false)
+  // A PC build in the editor: which part is being swapped ('' none), and which empty part kind a product is being added to.
+  const [swappingPart, setSwappingPart] = useState('')
+  const [addingPart, setAddingPart] = useState('')
   // Price before follows the products until the person types their own.
   const [ownBefore, setOwnBefore] = useState(false)
   const stage = stageOf(post)
@@ -83,6 +86,8 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
     if (post.postNow && ('postDate' in out || 'postTime' in out)) out.postNow = ''
     if (post.variants && (draft.title ?? '') !== (post.title ?? '')) out.title = draft.title ?? ''
     // PC build: the photo links chosen by hand for its parts (empty ones are left out).
+    // PC build: its parts, changed in Fix (or by someone who approves).
+    if (post.build && draft.build && JSON.stringify(draft.build) !== JSON.stringify(post.build)) out.build = draft.build
     if (post.build && JSON.stringify(cleanPartPhotos(draft.partPhotos)) !== JSON.stringify(cleanPartPhotos(post.partPhotos))) out.partPhotos = cleanPartPhotos(draft.partPhotos)
     if (custom && JSON.stringify(draft.media ?? []) !== JSON.stringify(post.media ?? [])) out.media = draft.media ?? []
     if (custom && (draft.places ?? 'fb+ig') !== (post.places ?? 'fb+ig')) out.places = draft.places ?? 'fb+ig'
@@ -106,7 +111,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
     // A new price or style means a new poster, as in the sheet. A waiting offer gets its design made again too, once
     // it has one (or one is being made); before that, the first design is made with the new details anyway.
     const hasDesign = stage !== 'offer' || Boolean(post.posterUrl) || isBusy(post)
-    if (!extra.feedback && !posted && hasDesign && ('priceBefore' in patch || 'priceAfter' in patch || 'style' in patch || 'items' in patch || 'title' in patch || 'partPhotos' in patch)) patch.feedback = 'Redo'
+    if (!extra.feedback && !posted && hasDesign && ('priceBefore' in patch || 'priceAfter' in patch || 'style' in patch || 'items' in patch || 'build' in patch || 'title' in patch || 'partPhotos' in patch)) patch.feedback = 'Redo'
     if (Object.keys(patch).length) await backend.updatePost(post.id, patch)
     showToast(t(message))
     onClose()
@@ -178,7 +183,23 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   }
   const setPartPhoto = (slot: string, link: string) => set({ partPhotos: { ...(draft.partPhotos ?? {}), [slot]: link } })
   // PC build: the parts that get a photo on its poster. The build itself is the only item and gets no photo.
-  const parts = posterParts(post.build)
+  // A part that was changed in the editor shows its new product; the poster keeps the saved ones until Save.
+  const isBuild = posterParts(post.build).length > 0
+  const parts = isBuild ? posterParts(draft.build) : []
+  const savedPart = (p: PostBuildPart) => post.build?.parts.some((x) => x.slot === p.slot && x.name === p.name) ?? false
+  const setParts = (next: PostBuildPart[]) => { set({ build: { hero: draft.build?.hero ?? '', parts: next } }); setSwappingPart(''); setAddingPart('') }
+  // Another product for a part kind: a photo picked by hand for the old product no longer fits, so it is cleared.
+  const swapPart = (slot: string, p: Product) => {
+    setParts((draft.build?.parts ?? []).map((x) => (x.slot === slot ? { slot, name: p.name, qty: x.qty || 1 } : x)))
+    if (mayPartPhotos && draft.partPhotos?.[slot]) setPartPhoto(slot, '')
+  }
+  const removePart = (slot: string) => {
+    setParts((draft.build?.parts ?? []).filter((x) => x.slot !== slot))
+    if (mayPartPhotos && draft.partPhotos?.[slot]) setPartPhoto(slot, '')
+  }
+  const addPart = (slot: string, p: Product) => setParts([...(draft.build?.parts ?? []), { slot, name: p.name, qty: 1 }])
+  // Part kinds the poster can show that this build does not have yet.
+  const freeSlots = POSTER_SLOTS.filter((k) => !parts.some((x) => x.slot === k))
   const mayPartPhotos = allowed('builds.photos')
   // Photos are chosen part by part first; the poster is made again only once, with all of them, when Save is pressed.
   const partsChanged = JSON.stringify(cleanPartPhotos(draft.partPhotos)) !== JSON.stringify(cleanPartPhotos(post.partPhotos))
@@ -201,8 +222,10 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   const dirty = Object.keys(changes()).length > 0
   // Changing which products are in the offer: the maker (or anyone who may make offers) while it waits for approval;
   // after approval only someone who may approve offers or posters, or management, so an approved offer is not changed behind their back.
-  const mayChangeItems = !posted && !custom && (stage === 'offer' ? mayEdit : allowed('offers.approve') || mayReview || mayManage)
-  const itemsChanged = JSON.stringify(draft.items.map((it) => [it.category, it.name])) !== JSON.stringify(post.items.map((it) => [it.category, it.name]))
+  // On the Fix page it is its own permission ('Change products in Fix'), so a role that fixes problems can be given it alone.
+  const mayChangeItems = !posted && !custom && (stage === 'offer' ? mayEdit : stage === 'fix' ? allowed('fix.items') : allowed('offers.approve') || mayReview || mayManage)
+  const buildChanged = isBuild && JSON.stringify(draft.build) !== JSON.stringify(post.build)
+  const itemsChanged = buildChanged || JSON.stringify(draft.items.map((it) => [it.category, it.name])) !== JSON.stringify(post.items.map((it) => [it.category, it.name]))
   const layersChanged = JSON.stringify(draft.items.map((it) => it.layer ?? '')) !== JSON.stringify(post.items.map((it) => it.layer ?? ''))
   const priceChanged = draft.priceBefore !== post.priceBefore || draft.priceAfter !== post.priceAfter
   // Items the price list cannot price, worked out on the unsaved changes so the warning goes away once fixed.
@@ -336,9 +359,16 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
             <fieldset className="item-box">
               <legend>{t('Photos of the parts')}</legend>
               <p className="hint">{t('Paste a photo link or choose a website photo for any part. Parts left empty get the photo the poster builder finds.')}</p>
-              {parts.map((p, k) => (
+              {parts.map((p) => (
                 <div key={p.slot} className="part-photo">
-                  <p dir="auto"><b>{t(slotOf(p.slot).label)}</b> · {p.name}</p>
+                  <p dir="auto"><b>{t(slotOf(p.slot).label)}</b> · {p.name}{!savedPart(p) && <span className="muted small"> · {t('Changed, not saved yet')}</span>}</p>
+                  {mayChangeItems && (
+                    <div className="item-tools">
+                      <button type="button" className="link" onClick={() => { setSwappingPart(swappingPart === p.slot ? '' : p.slot); setAddingPart('') }}><Icon name="redo" size={16} />{t(swappingPart === p.slot ? 'Keep this part' : 'Change part')}</button>
+                      {parts.length > 2 && <button type="button" className="link link-danger" onClick={() => removePart(p.slot)}><Icon name="close" size={16} />{t('Remove from the build')}</button>}
+                    </div>
+                  )}
+                  {swappingPart === p.slot && <ProductSearch products={data.products} skip={parts.filter((x) => x.slot !== p.slot).map((x) => x.name)} onPick={(pr) => swapPart(p.slot, pr)} autoFocus placeholder={t('Search the product to put in its place…')} />}
                   <label>
                     <span>{t('Photo link')}</span>
                     <input type="url" inputMode="url" dir="ltr" disabled={!mayPartPhotos} placeholder={t('Paste a photo link for this part')} value={draft.partPhotos?.[p.slot] ?? ''} onChange={(e) => setPartPhoto(p.slot, e.target.value.trim())} />
@@ -350,13 +380,28 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
                       {mayPartPhotos && <button type="button" className="link link-danger" onClick={() => setPartPhoto(p.slot, '')}><Icon name="close" size={16} />{t('Clear')}</button>}
                     </div>
                   )}
-                  {mayPartPhotos && <NamePhotoPicker name={p.name} current={draft.partPhotos?.[p.slot] || photoLine(post, k)} busy={busy} onPick={(src) => { setPartPhoto(p.slot, src); showToast(t('Photo chosen. Press Save when all the photos are chosen.')) }} />}
+                  {mayPartPhotos && <NamePhotoPicker name={p.name} current={draft.partPhotos?.[p.slot] || (savedPart(p) ? photoLine(post, posterParts(post.build).findIndex((x) => x.slot === p.slot)) : '')} busy={busy} onPick={(src) => { setPartPhoto(p.slot, src); showToast(t('Photo chosen. Press Save when all the photos are chosen.')) }} />}
                 </div>
               ))}
+              {mayChangeItems && freeSlots.length > 0 && (
+                addingPart ? (
+                  <div className="form-group">
+                    <label><span>{t('Part')}</span>
+                      <select value={addingPart} onChange={(e) => setAddingPart(e.target.value)}>
+                        {freeSlots.map((k) => <option key={k} value={k}>{t(slotOf(k).label)}</option>)}
+                      </select>
+                    </label>
+                    <ProductSearch products={data.products} skip={parts.map((x) => x.name)} onPick={(pr) => addPart(addingPart, pr)} autoFocus />
+                    <button type="button" className="link" onClick={() => setAddingPart('')}>{t('Cancel')}</button>
+                  </div>
+                ) : (
+                  <button type="button" className="btn btn-ghost add-item" onClick={() => { setAddingPart(freeSlots[0]); setSwappingPart('') }}><Icon name="plus" size={18} />{t('Add a part')}</button>
+                )
+              )}
               {partsChanged && <p className="hint">{t('Press Save to make the poster again once, with all the chosen photos.')}</p>}
             </fieldset>
           )}
-          {!posted && parts.length === 0 && draft.items.map((it, i) => (
+          {!posted && !isBuild && draft.items.map((it, i) => (
             <fieldset key={i} className={`item-box${it.photoMissing && problem ? ' item-missing' : ''}`}>
               <legend dir="auto">{itemName(it)}</legend>
               {mayChangeItems && (
@@ -388,7 +433,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
               {mayEdit && post.items[i]?.name === it.name && post.items[i]?.category === it.category && <PhotoPicker post={post} index={i} current={photoInUse(post, i)} busy={busy} onPick={(src) => choosePhoto(i, src)} />}
             </fieldset>
           ))}
-          {mayChangeItems && draft.items.length < maxItems(post.variants) && (
+          {mayChangeItems && !isBuild && draft.items.length < maxItems(post.variants) && (
             adding ? (
               <div className="form-group">
                 <ProductSearch products={data.products} skip={draft.items.map((x) => x.name)} onPick={addItem} autoFocus />
