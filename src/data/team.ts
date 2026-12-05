@@ -12,45 +12,75 @@ import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, onSnapsh
 //   roles/{id}       { name, perms, pages }                    the roles the owner made, and what each may do
 
 /** What a role may do. The same list is in firestore.rules, which is what really enforces it. */
-export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'offers.manage', 'designs.approve', 'designs.redonote', 'fix', 'templates.edit', 'delete', 'schedule', 'brainstorm', 'social.delete', 'people', 'prices.edit', 'prices.web', 'cost', 'prices.designer', 'quotes.all', 'quotes.edit', 'activity.view', 'health.view', 'tickets', 'orders', 'orders.edit', 'orders.delete', 'hr.clock', 'hr', 'hr.fix', 'hr.pen', 'hr.report', 'hr.kpis', 'hr.bonus', 'leads', 'hub', 'hub.task', 'hub.admin'] as const
+export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote', 'fix.items'] as const
 export type Perm = (typeof PERMS)[number]
 export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.view': ['See offers', 'See the offers in Designer and their price comparison, without approving or changing anything.'],
   'offers.create': ['Create offers', 'Make a new post and edit its items, prices and caption.'],
-  'offers.approve': ['Approve offers', 'Approve or send back offers made by other people, and choose which member a sent-back offer or design goes to, with a note.'],
+  'offers.approve': ['Approve offers', 'Approve or send back offers made by other people.'],
   'offers.manage': ['Manage all offers', 'For management: edit any offer (products, prices, caption), also after it was approved, and delete it, as long as it is not on the Facebook schedule or posted. Approved offers wait in the Planner.'],
   'designs.approve': ['Approve designs', 'Approve, redo or skip finished posters (Designs).'],
-  'designs.redonote': ['Redo with instructions', 'Pressing Redo on a design opens a box to type what is wrong (for example "scale the CPU up a little" or "the cut-out should include the case with the power supply"). Claude reads the note and the poster, turns it into poster settings (size, position, front or back, cut-out) and the design is made again with them. Left empty, it is a plain Redo. A sent-back design goes back to waiting for offer approval. Each note uses the Claude API.'],
-  fix: ['Fix problems', 'In Fix: retry, change photos, ignore errors, and change a post\'s products (and the parts of a PC build), then the poster is made again and comes back to Review. In Designer: choose the photo of each part of a PC build.'],
-  'templates.edit': ['Edit templates', 'Change the caption templates in Settings, Posters, and save, change and delete the first comment templates (the ready texts before and after the website link).'],
-  delete: ['Delete posts', 'Delete posts that are not on the schedule.'],
-  schedule: ['Schedule and post', 'Set, move and cancel times in the Planner, post several designs together (one album on Facebook and a carousel on Instagram), and add a website link as the first comment, also one on each photo of an album.'],
+  fix: ['Fix problems', 'Retry, change photos and ignore errors in Fix.'],
+  'fix.items': ['Change products in Fix', 'On a post in Fix, change, remove or add its products (and the parts of a PC build), then the poster is made again with them. It comes back to Review.'],
+  schedule: ['Schedule', 'Set, move and cancel times in the Planner.'],
+  'comment.templates': ['Manage first comment templates', 'Save, change and delete the ready texts (before and after the website link) that anyone with "Website link in the first comment" can pick.'],
+  'schedule.comment': ['Website link in the first comment', 'Add a link (for example the product on static-eg.com) that is posted as the first comment on the Facebook post (and Instagram if chosen) once it goes out. Needs Schedule too.'],
+  'comment.photos': ['First comment on each photo of an album', 'On a post of designs posted together, give each photo of the Facebook album its own first comment (for example each colour\'s page on static-eg.com). Facebook only: Instagram takes comments on the whole carousel. Needs "Website link in the first comment" too.'],
+  'schedule.together': ['Post designs together', 'Tick several approved designs in the Planner (for example one product in 4 colours) and post them as one post: an album on Facebook and a carousel on Instagram, at one date and time. Needs Schedule too.'],
   brainstorm: ['Brainstorm posts', 'Use the Brainstorm page: plan which approved post goes out on which day of a week. It is only a plan and never schedules anything.'],
+  'templates.edit': ['Edit caption templates', 'See and change the caption templates in Settings, Posters.'],
+  delete: ['Delete posts', 'Delete posts that are not on the schedule.'],
   'social.delete': ['Delete from Facebook and Instagram', 'Take a published post off the Facebook Page and Instagram for good. This cannot be undone. The owner always may.'],
   people: ['Manage people', 'See the system code, accept and remove people.'],
-  'prices.edit': ['Edit prices', 'Change prices; add, hide and delete products; tick many products to change or delete them together; add, rename and delete categories; and make PC builds and bundles with their own fixed price.'],
+  'prices.edit': ['Edit prices', 'Change prices, add, hide and delete products in the price list.'],
+  'prices.categories': ['Manage price categories', 'Add a new category to the price list, rename one, and delete an empty one (Prices, Categories).'],
+  'prices.builds': ['Add builds and bundles', 'Make a PC build or a bundle from price-list products and save it in the price list with its own fixed price (Prices, Build / bundle). Needs Edit prices too.'],
+  'prices.bulk': ['Change many products at once', 'Tick several products in Prices (or all of them) and delete them, or change their category, stock, company, warranty, group or prices together. Needs Edit prices too.'],
+  'prices.designer': ['Send products to Designer', 'Tick products in Prices and send them to Designer as offers, choosing the design and caption there, one offer for each product or one offer with all of them. Works without Create offers. With Approve designs too, these offers skip offer approval and go straight to their design.'],
+  'prices.tags': ['See New arrival and Back in stock', 'In Prices, a product added to the list shows "New arrival" and one that was out of stock and comes back (in the app or on the website) shows "Back in stock", for 3 days. The Stock drop-down can show only those.'],
+  'prices.sendto': ['Send products to a member', 'Tick products in Prices and send them to a member as a task: what to do (make a design, an ad, post it on Facebook and Instagram, add it to the website, check the price), a note and, if needed, the day. It shows under their bell and in their Hub tasks, and opening it shows only those products in Prices.'],
+  'prices.bundles.send': ['Send bundles to Designer', 'A Send to Designer button on bundles in Prices (and in their Quick view) that sends the bundle to Designer as an offer, like Send products to Designer. With Approve designs too, the offer skips offer approval and goes straight to its design.'],
+  'designs.building': ['See posters being built', 'Designer shows the posters that are still being made (offers sent to Designer and posters being made again) under "Being built", with a filter to see only them.'],
+  'builds.photos': ['Choose photos of PC build parts', 'In Designer, a PC build offer shows each part that goes on its poster (case, motherboard, graphics card...). A photo link can be pasted, or a website photo chosen, for each part, and the poster is made again with it.'],
+  'prices.builds.send': ['Send PC builds to Designer', 'A Send to Designer button on PC builds in Prices (and in their Quick view). The build goes to Designer as an offer, and its poster shows every part around one part in the middle (the case, the motherboard or the graphics card) with the spec list and the price. With Approve designs too, the offer skips offer approval and goes straight to its design.'],
+  'prices.quick': ['Quick view of builds and bundles', 'See a Quick view button on PC builds and bundles in Prices that opens a large window with all their parts and prices, and copy the list. It changes nothing, so it also works for people who can only look at prices.'],
   'prices.web': ['See website prices', 'See Price before and Price after (the static-eg.com prices) in Prices, the product form and the price changes. Hidden from everyone else. The owner always sees them.'],
   cost: ['See and edit cost', 'See and change what each product costs the shop, in Prices and in the Builder, with the profit. Hidden from everyone else.'],
-  'prices.designer': ['Send to Designer', 'Send products, bundles and PC builds from Prices to Designer as offers, choosing the design and caption there. Works without Create offers. With Approve designs too, these offers skip offer approval and go straight to their design.'],
   'quotes.all': ["See everyone's quotes", "Watch the quote each person is building, live, and see everyone's saved quotes with who made them. Without it, people see only their own."],
-  'quotes.edit': ['Edit live quotes and give extra discount', "Change someone's quote while they build it (from Live quotes): parts, quantities, build discount and extra discount. They see each change at once, with your name."],
+  'quotes.discount': ['Give extra discount', "Add an extra discount to someone's quote while they build it (from Live quotes). It shows in their quote at once, with your name."],
   'activity.view': ['See the activity log', 'Open Activity: everything everyone did in the app (offers, prices, quotes, people, settings, engine and website), with filters. Nobody can change or remove a line. The owner always sees it.'],
   'health.view': ['See system health', 'Open System health: whether the server, its internet, n8n, the workflows, the website and Facebook/Instagram are working, failed runs and app errors, and the red banner when the server stops answering. The owner always sees it.'],
-  tickets: ['Maintenance tickets', 'See the Maintenance page, open tickets, change their details and add steps to their log (given to warranty, fixed, replaced, delivered and so on), print the receipt and message the customer on WhatsApp. Only the owner can delete a ticket or take a step out.'],
+  leads: ['See and add leads', 'See the Leads page, add leads, and log follow-ups and status changes on any lead. The details of a lead can be changed only by the person who added it.'],
+  'leads.edit': ['Edit any lead', 'Change the details of any lead (name, number, product, salesperson, notes), not only the ones they added.'],
+  'leads.delete': ['Delete leads', 'Delete a lead together with its whole follow-up log.'],
+  'designs.redonote': ['Redo with instructions', 'Pressing Redo on a design opens a box to type what is wrong (for example "scale the CPU up a little" or "the cut-out should include the case with the power supply"). Claude reads the note and the poster, turns it into poster settings (size, position, front or back, cut-out) and the design is made again with them. Left empty, it is a plain Redo. A sent-back design goes back to waiting for offer approval. Each note uses the Claude API.'],
+  'designs.sendto': ['Send designs to a member', 'Send to on an offer or design: choose which member gets it, with a note. It goes to Sent back and shows under that member\'s bell. Sending it at all still needs Approve offers.'],
+  hub: ['Open the Hub', 'Open the Hub: the team around the Static logo, and My tasks with every task sent to them, where they mark it Working on it or Done, and Sent tasks to follow what they sent.'],
+  'hub.chat': ['Message members', 'In the Hub, write to any member and read what they write back, one conversation per person. New messages show under the bell. Each conversation keeps its latest 200 messages.'],
+  'hub.admin': ['Manage who is in the Hub', 'In the Hub, open Hub members to add or take out people and choose who can send tasks and messages and who only receives. The owner always can.'],
+  'hub.task': ['Send tasks to a member', 'In the Hub, tap a member to send them a task: what to do, a note and, if needed, the day it should be done by. It shows under their bell and in their tasks.'],
+  notify: ['Notifications', 'The bell next to Static OS: see the designs other members sent them, open them, and mark them done.'],
+  tickets: ['Open maintenance tickets', 'See the Maintenance page, open new tickets, print the receipt and message the customer on WhatsApp. Without Edit tickets, a ticket cannot be changed after it is opened.'],
+  'tickets.edit': ['Edit maintenance tickets', 'Change a ticket\'s details and add steps to its log (given to warranty, fixed, replaced, delivered and so on). Only the owner can delete a ticket or take a step out.'],
   orders: ['See website orders', 'See the Orders page: the orders customers place on static-eg.com, with their name, phone, address, items, payments and log, and message them on WhatsApp. Without Handle orders, nothing can be changed.'],
-  'orders.edit': ['Handle orders', 'Confirm, complete and cancel orders (the website order changes too), set the pickup or delivery date and time, the agreed price and payments, add steps to the log, and change what an order holds (items, quantities, delivery, fee, name, phone, address). Removing an order needs Delete orders. Only the owner can take a step out.'],
+  'orders.edit': ['Handle website orders', 'Confirm, complete and cancel orders (the website order changes too), set the pickup or delivery date and time, the agreed price and payments, and add steps to the log. Changing what an order holds needs Change order details, removing it needs Delete orders. Only the owner can take a step out.'],
+  'orders.change': ['Change order details', 'Change what an order holds after it is placed: the items and quantities (for example when the customer adds more at pickup), pickup or delivery, the delivery fee, the name, phone and address. Each change is written in the order log. A website order changes in the app only; the order on the website stays as it was.'],
   'orders.delete': ['Delete orders', 'Remove an order from the app for good (a website order stays on the website). The owner can always do it.'],
-  'hr.clock': ['Clock in and out', "Open HR to clock in and out at the shop (only from inside the shop's location), see their own shifts, late minutes, penalties and KPIs, and get a notification when they are given a penalty or a warning."],
-  hr: ['Manage HR', "Everything in HR: the shop location, everyone's shifts and days off, leave balances and rules, the penalty list and automatic penalties, the attendance device, employees without an account, fixing clock-ins, giving penalties, and everyone's attendance."],
+  'hr.clock': ['Clock in and out', "Open HR to clock in and out at the shop (only from inside the shop's location), and see their own shifts, late minutes and penalties."],
   'hr.fix': ['Fix clock-ins and clock-outs', 'Add or correct a clock-in or clock-out for anyone who forgot, from HR (Today and Report). Cannot give penalties, change shifts or see employee files.'],
-  'hr.pen': ['Add penalties quickly', 'An Add penalty button at the top of HR and on each person in Today: choose the person, the rule (or type one), the day, and save. They can see earlier penalties to count repeats, but cannot take a penalty back, change shifts or see employee files.'],
-  'hr.report': ['Month-end report', "Open HR, Report and print or download the month-end report for everyone: days worked, days off by kind, absences, late and early, overtime and penalties. Read only: it changes nothing and takes nothing off any salary."],
+  'hr.device': ['Attendance device', "Open HR, Attendance device: see whether the face/fingerprint machine is syncing, and set which employee each person on the machine is (matches made by name are marked until someone checks them)."],
+  'hr.leave': ['Leave balances and rules', "Open HR, Days off and set how many annual, casual and sick days everyone gets a year (and different numbers for one person), how many days of notice casual and annual leave need, and when the leave year starts."],
+  'hr.rules': ['Penalty rules', "Open HR, Penalty rules and change the shop's penalty list: each violation, what it costs the 1st, 2nd, 3rd and 4th time, how long repeats count, and the most a month's penalties can take. Everyone who clocks in can read the list."],
   'hr.kpis': ['KPIs and targets', "Open HR, KPIs and targets: set the measures (like Sales), give each person their monthly targets, and at the end of the month type in what each one really did. Sees everyone's targets and scores."],
   'hr.bonus': ['Bonuses', 'Open HR, Bonuses: set the perfect-attendance bonus (how much, and how many absences or late days still count as perfect), give one-time bonuses with the reason, and take any back. Recorded for the month-end report; nothing is paid yet.'],
-  leads: ['Leads', 'See the Leads page, add leads, log follow-ups and status changes, change any lead, and delete a lead with its whole follow-up log.'],
-  hub: ['Open the Hub', 'Open the Hub: the team around the Static logo, My tasks (mark them Working on it or Done), Sent tasks, and messages with any member, one conversation per person. New tasks and messages show under the bell.'],
-  'hub.task': ['Send tasks to a member', 'Send a member a task with a note and, if needed, the day: from the Hub, or by ticking products in Prices (make a design, an ad, post it, add it to the website, check the price). It shows under their bell and in their Hub tasks.'],
-  'hub.admin': ['Manage who is in the Hub', 'In the Hub, open Hub members to add or take out people and choose who can send tasks and messages and who only receives. The owner always can.'],
+  'hr.mypen': ['Penalty and warning notifications', 'Get a notification under the bell when they are given a penalty or a warning, by hand or automatic: what is taken off (or that it is only a warning), the reason and the day. Opening it shows My attendance.'],
+  'hr.mykpi': ['See my KPIs', 'See their own monthly targets, the real numbers once HR types them, and their score, on My attendance.'],
+  'hr.report': ['Month-end report', "Open HR, Report and print or download the month-end report for everyone: days worked, days off by kind, absences, late and early, overtime and penalties. Read only: it changes nothing and takes nothing off any salary."],
+  'hr.pen': ['Add penalties quickly', 'An Add penalty button at the top of HR and on each person in Today: choose the person, the rule (or type one), the day, and save. They can see earlier penalties to count repeats, but cannot take a penalty back, change shifts or see employee files.'],
+  'hr.auto': ['Automatic penalties', 'Switch automatic penalties on or off, add, change and remove the automatic rules, choose the day they start and who is left out. Each morning the system gives the penalties those rules set for yesterday.'],
+  'hr.staff': ['Add employees without an account', 'Add an employee who does not use Static OS (HR, Shifts or Attendance device), so their shifts and attendance from the attendance machine show in HR. Changing their shifts needs Manage HR.'],
+  hr: ['Manage HR', "Set the shop location, everyone's shifts and days off, fix clock-in times, give penalties, and see everyone's attendance and the monthly report."],
+  'quotes.edit': ['Edit live quotes', "Change someone's quote while they build it (from Live quotes): parts, quantities, build discount and extra discount. They see each change at once, with your name."],
 }
 /** 'owner', or the id of a role in `roles`. */
 export type Role = string
@@ -85,39 +115,43 @@ const group = (g: Omit<PermGroup, 'perms'>): PermGroup => ({ ...g, perms: g.sect
  */
 export const PERM_GROUPS: PermGroup[] = [
   group({ id: 'prices', title: 'Prices and Builder', hint: 'The price list, PC builds and bundles, and quotes.', icon: 'prices', pages: ['prices', 'builder'], sections: [
-    { title: 'Price list', perms: ['prices.edit', 'prices.designer'] },
+    { title: 'Price list', perms: ['prices.edit', 'prices.categories', 'prices.bulk', 'prices.builds', 'prices.quick', 'prices.tags'] },
     { title: 'Hidden prices', perms: ['prices.web', 'cost'] },
-    { title: 'Quotes', perms: ['quotes.all', 'quotes.edit'] },
+    { title: 'Send to Designer', perms: ['prices.designer', 'prices.bundles.send', 'prices.builds.send'] },
+    { title: 'Send to a member', perms: ['prices.sendto'] },
+    { title: 'Quotes', perms: ['quotes.all', 'quotes.discount', 'quotes.edit'] },
   ] }),
   group({ id: 'designer', title: OFFERS_APP, hint: 'Offers and their designs in one place, fixing problems, and the database.', icon: 'designer', pages: ['offers', 'fix', 'database'], sections: [
     { title: 'Offers', perms: ['offers.view', 'offers.create', 'offers.approve', 'offers.manage'] },
-    { title: 'Designs', perms: ['designs.approve', 'designs.redonote'] },
-    { title: 'Fixes and templates', perms: ['fix', 'templates.edit'] },
+    { title: 'Designs', perms: ['designs.approve', 'designs.building', 'designs.sendto', 'designs.redonote'] },
+    { title: 'Photos, fixes and captions', perms: ['builds.photos', 'fix', 'fix.items', 'templates.edit'] },
     { title: 'Deleting', perms: ['delete'] },
   ] }),
   group({ id: 'planner', title: 'Planner and posting', hint: 'When posts go out on Facebook and Instagram.', icon: 'calendar', pages: ['calendar', 'posted'], sections: [
-    { title: 'Schedule', perms: ['schedule', 'brainstorm'] },
+    { title: 'Schedule', perms: ['schedule', 'schedule.together', 'brainstorm'] },
+    { title: 'First comment', perms: ['schedule.comment', 'comment.templates', 'comment.photos'] },
     { title: 'Facebook and Instagram', perms: ['social.delete'] },
   ] }),
   group({ id: 'orders', title: 'Orders', hint: 'Orders from static-eg.com and orders added by hand.', icon: 'cart', pages: [], sections: [
-    { title: '', perms: ['orders', 'orders.edit', 'orders.delete'] },
+    { title: '', perms: ['orders', 'orders.edit', 'orders.change', 'orders.delete'] },
   ] }),
   group({ id: 'leads', title: 'Leads', hint: 'Customers who asked about a product online, and following up with them.', icon: 'user', pages: [], sections: [
-    { title: '', perms: ['leads'] },
+    { title: '', perms: ['leads', 'leads.edit', 'leads.delete'] },
   ] }),
   group({ id: 'tickets', title: 'Maintenance', hint: 'Maintenance and warranty tickets.', icon: 'wrench', pages: [], sections: [
-    { title: '', perms: ['tickets'] },
+    { title: '', perms: ['tickets', 'tickets.edit'] },
   ] }),
   group({ id: 'hr', title: 'HR', hint: 'Clocking in, shifts, days off, penalties, KPIs and bonuses.', icon: 'clock', pages: [], sections: [
-    { title: 'For every employee', perms: ['hr.clock'] },
-    { title: 'Managing', perms: ['hr', 'hr.fix', 'hr.pen'] },
+    { title: 'For every employee', perms: ['hr.clock', 'hr.mykpi'] },
+    { title: 'Attendance', perms: ['hr', 'hr.fix', 'hr.staff', 'hr.device'] },
+    { title: 'Days off and penalties', perms: ['hr.leave', 'hr.pen', 'hr.rules', 'hr.auto', 'hr.mypen'] },
     { title: 'Pay and reports', perms: ['hr.kpis', 'hr.bonus', 'hr.report'] },
   ] }),
   group({ id: 'hub', title: 'Hub', hint: 'The team, and tasks members send each other.', icon: 'hub', pages: [], sections: [
-    { title: '', perms: ['hub', 'hub.task', 'hub.admin'] },
+    { title: '', perms: ['hub', 'hub.chat', 'hub.task', 'hub.admin'] },
   ] }),
   group({ id: 'people', title: 'People and system', hint: 'Who is in the system, what everyone did, and how the system is doing.', icon: 'users', pages: [], sections: [
-    { title: '', perms: ['people', 'activity.view', 'health.view'] },
+    { title: '', perms: ['people', 'activity.view', 'health.view', 'notify'] },
   ] }),
 ]
 /**
@@ -134,7 +168,7 @@ export type RoleDef = { id: string; name: string; perms: Perm[]; pages: Page[] }
 /** The two roles every system starts with. The owner can change what they may do. */
 export const BUILT_IN: RoleDef[] = [
   { id: 'admin', name: 'Admin', perms: [...PERMS], pages: [...PAGES] },
-  { id: 'member', name: 'Member', perms: ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'templates.edit', 'delete', 'schedule', 'brainstorm', 'prices.edit', 'prices.web', 'prices.designer', 'tickets', 'hub', 'hub.task'], pages: [...PAGES] },
+  { id: 'member', name: 'Member', perms: PERMS.filter((p) => p !== 'people' && p !== 'cost' && p !== 'activity.view' && p !== 'quotes.all' && p !== 'quotes.discount' && p !== 'quotes.edit' && p !== 'tickets.edit' && p !== 'social.delete' && p !== 'orders' && p !== 'orders.edit' && p !== 'orders.change' && p !== 'orders.delete' && p !== 'hr.clock' && p !== 'hr.fix' && p !== 'hr' && p !== 'health.view' && p !== 'offers.manage' && p !== 'prices.categories' && p !== 'prices.builds' && p !== 'prices.bulk' && p !== 'hr.device' && p !== 'hr.staff' && p !== 'hr.leave' && p !== 'hr.rules' && p !== 'hr.auto' && p !== 'hr.report' && p !== 'hr.kpis' && p !== 'hr.mykpi' && p !== 'hr.bonus' && p !== 'hr.pen' && p !== 'leads' && p !== 'leads.edit' && p !== 'leads.delete' && p !== 'hub.admin' && p !== 'designs.redonote'), pages: [...PAGES] },
 ]
 export type Member = { uid: string; email: string; name: string; role: Role; joinedAt: number }
 export type JoinRequest = { uid: string; email: string; name: string; createdAt: number }
@@ -158,74 +192,36 @@ export function newCode(): string {
 }
 
 const out = (access: Access): Standing => ({ access, role: '', roleName: '', perms: [], pages: [] })
-/**
- * Roles saved before version 17 hold the older, longer list of permissions. They are read through the steps below, so
- * nobody loses anything: first the permissions that came later (given then to roles saved before them), then each
- * older permission becomes the one it was merged into. The owner's app writes every such role again in the new form
- * (upgradeRoles), and the database rules only know the new list.
- */
-const ROLE_VERSION = 17
-/** Permissions every role saved before them got, by version. */
-const ADDED_IN: [number, string][] = [[2, 'prices.web'], [4, 'prices.quick'], [9, 'notify'], [10, 'hub'], [11, 'hub.chat'], [13, 'prices.tags'], [15, 'hr.mypen']]
-/** Permissions a role saved before them got when it had any of the listed ones. */
-const ADDED_IF: [number, string, string[]][] = [[5, 'prices.bundles.send', ['designs.approve', 'prices.designer']], [6, 'prices.builds.send', ['designs.approve', 'prices.designer']],
+/** Permissions that came after roles were first saved. A role saved before one existed (no `v`, or a lower one) keeps seeing it, so nothing disappears. */
+const ROLE_VERSION = 16
+// HR is off unless the owner ticks it for a role (they test it with some people first), so 'hr.clock' is not given to older roles.
+// Quick view of builds and bundles only shows what the role already sees, so roles saved before it get it too.
+// Everyone already in gets the bell (notifications), the Hub (their own tasks), messages, the New arrival / Back in stock tags
+// and hearing about their own penalties and warnings.
+const ADDED_IN: [number, Perm][] = [[2, 'prices.web'], [4, 'prices.quick'], [9, 'notify'], [10, 'hub'], [11, 'hub.chat'], [13, 'prices.tags'], [15, 'hr.mypen']]
+// Sending bundles (and later PC builds) to Designer goes to roles saved before it that approve designs or send products to Designer.
+const ADDED_IF: [number, Perm, Perm[]][] = [[5, 'prices.bundles.send', ['designs.approve', 'prices.designer']], [6, 'prices.builds.send', ['designs.approve', 'prices.designer']],
+  // Choosing the photos of PC build parts goes to roles saved before it that could already change a poster's photos.
   [7, 'builds.photos', ['offers.create', 'designs.approve', 'fix', 'offers.manage']],
+  // Seeing posters being built in Designer goes to roles saved before it that make, send or approve posters.
   [8, 'designs.building', ['offers.create', 'offers.approve', 'designs.approve', 'fix', 'offers.manage', 'prices.designer', 'prices.bundles.send', 'prices.builds.send']],
-  [9, 'designs.sendto', ['offers.approve']], [10, 'hub.task', ['people', 'designs.sendto']], [12, 'prices.sendto', ['prices.edit', 'prices.designer']],
-  [14, 'hub.admin', ['people']], [16, 'fix.items', ['offers.approve', 'designs.approve', 'offers.manage']]]
-/**
- * Version 17 merged permissions that always went together. Each older id here now lives inside the one it points to.
- * Ids that are gone without a target either only worked together with another permission (which the role keeps), or
- * are now there for everyone: Quick view, New arrival / Back in stock tags, posters being built, the bell, and an
- * employee's own KPIs and penalty notifications (with Clock in and out).
- */
-export const MERGED: Record<string, Perm> = {
-  'prices.categories': 'prices.edit', 'prices.bundles.send': 'prices.designer', 'prices.builds.send': 'prices.designer', 'prices.sendto': 'hub.task',
-  'quotes.discount': 'quotes.edit', 'builds.photos': 'fix', 'fix.items': 'fix', 'comment.templates': 'templates.edit',
-  'schedule.together': 'schedule', 'schedule.comment': 'schedule', 'comment.photos': 'schedule', 'orders.change': 'orders.edit',
-  'leads.edit': 'leads', 'leads.delete': 'leads', 'tickets.edit': 'tickets', 'hub.chat': 'hub',
-  'hr.staff': 'hr', 'hr.device': 'hr', 'hr.leave': 'hr', 'hr.rules': 'hr', 'hr.auto': 'hr',
-}
-type SavedRole = { name?: string; perms?: string[]; pages?: string[]; v?: number }
-/** What a role saved before version 17 held, in the old ids, with the permissions it got later. */
-function olderPerms(data: SavedRole): string[] {
-  const v = typeof data.v === 'number' ? data.v : 1
-  const had = data.perms ?? []
-  const more = [...ADDED_IN.filter(([n]) => v < n).map(([, q]) => q), ...ADDED_IF.filter(([n, , any]) => v < n && any.some((x) => had.includes(x))).map(([, q]) => q)]
-  return [...new Set([...had, ...more])]
-}
-/** The new permissions of a saved role. */
-export function permsOfSaved(data: SavedRole): Perm[] {
-  const v = typeof data.v === 'number' ? data.v : 1
-  const had = v >= ROLE_VERSION ? (data.perms ?? []) : olderPerms(data)
-  return PERMS.filter((p) => had.includes(p) || had.some((o) => MERGED[o] === p))
-}
-const asRole = (id: string, data: SavedRole | undefined): RoleDef | null => {
+  // Choosing who gets a sent-back design goes to roles saved before it that could send back. The database rules hold the same.
+  [9, 'designs.sendto', ['offers.approve']],
+  // Sending tasks from the Hub goes to roles saved before it that manage people or could already send designs to a member.
+  [10, 'hub.task', ['people', 'designs.sendto']],
+  // Sending ticked products to a member goes to roles saved before it that edit prices or send products to Designer.
+  [12, 'prices.sendto', ['prices.edit', 'prices.designer']],
+  // Managing who is in the Hub goes to roles saved before it that manage people. The database rules hold the same.
+  [14, 'hub.admin', ['people']],
+  // Changing products in Fix goes to roles saved before it that could already change an approved post's products.
+  [16, 'fix.items', ['offers.approve', 'designs.approve', 'offers.manage']]]
+const asRole = (id: string, data: { name?: string; perms?: string[]; pages?: string[]; v?: number } | undefined): RoleDef | null => {
   if (!data) return null
+  const v = typeof data.v === 'number' ? data.v : 1
+  const given = (p: Perm) => Boolean(data.perms?.includes(p)) || ADDED_IN.some(([n, q]) => q === p && v < n)
+    || ADDED_IF.some(([n, q, any]) => q === p && v < n && any.some((x) => Boolean(data.perms?.includes(x))))
   // A role saved before pages existed sees every page.
-  return { id, name: data.name ?? id, perms: permsOfSaved(data), pages: PAGES.filter((p) => !Array.isArray(data.pages) || data.pages.includes(p)) }
-}
-/**
- * Writes every role saved before version 17 again in the new form, when the owner opens the app. Until the new database
- * rules are published it also keeps the old ids, so the rules that are still live see the same role as before.
- */
-export async function upgradeRoles(db: Firestore) {
-  // Once done on this device, it is not read again (the roles stay in the new form).
-  const KEY = `posterpilot.roles.v${ROLE_VERSION}`
-  try { if (localStorage.getItem(KEY)) return } catch { /* no storage: check every time */ }
-  const saved = await getDocs(collection(db, 'roles'))
-  let done = true
-  for (const d of saved.docs) {
-    const data = d.data() as SavedRole
-    if (typeof data.v === 'number' && data.v >= ROLE_VERSION) continue
-    const perms = permsOfSaved(data)
-    const base = { name: data.name ?? d.id, ...(Array.isArray(data.pages) ? { pages: data.pages } : {}), v: ROLE_VERSION }
-    // The new rules refuse the old ids: then the new ones alone.
-    await setDoc(doc(db, 'roles', d.id), { ...base, perms: [...new Set([...perms, ...olderPerms(data)])] })
-      .catch((e) => (denied(e) ? setDoc(doc(db, 'roles', d.id), { ...base, perms }) : Promise.reject(e)))
-      .catch(() => { done = false })
-  }
-  if (done) try { localStorage.setItem(KEY, '1') } catch { /* no storage */ }
+  return { id, name: data.name ?? id, perms: PERMS.filter(given), pages: PAGES.filter((p) => !Array.isArray(data.pages) || data.pages.includes(p)) }
 }
 
 /** What a role may do. A built-in role the owner never saved works as it always did. */
@@ -346,7 +342,12 @@ export async function setRole(db: Firestore, m: Member, role: Role, names: { fro
 }
 
 export async function saveRole(db: Firestore, r: RoleDef) {
+  const old = r.perms.filter((p) => !ADDED_IN.some(([, q]) => q === p))
   await setDoc(doc(db, 'roles', r.id), { name: r.name.trim(), perms: r.perms, pages: r.pages, v: ROLE_VERSION })
+    // Rules published before 'See website prices' existed refuse it and `v`: save as before (the role then keeps seeing website prices).
+    .catch((e) => (denied(e) ? setDoc(doc(db, 'roles', r.id), { name: r.name.trim(), perms: old, pages: r.pages }) : Promise.reject(e)))
+    // Rules published before pages existed refuse the field. A role that hides nothing can still be saved without it.
+    .catch((e) => (denied(e) && r.pages.length === PAGES.length ? setDoc(doc(db, 'roles', r.id), { name: r.name.trim(), perms: old }) : Promise.reject(e)))
   track('people', 'role.saved', { what: r.name.trim(), note: `${r.perms.length} permissions: ${r.perms.join(', ') || '-'} · pages: ${r.pages.join(', ') || '-'}`, ref: r.id })
 }
 export async function deleteRole(db: Firestore, r: { id: string; name: string }) {

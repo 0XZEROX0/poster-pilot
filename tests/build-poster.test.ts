@@ -16,17 +16,21 @@ describe('PC builds sent to Designer', () => {
     expect(autoHero([{ slot: 'gpu', name: 'g', qty: 1 }])).toBe('gpu')
     expect(autoHero([{ slot: 'cpu', name: 'c', qty: 1 }])).toBe('')
   })
-  it('goes with Send to Designer in the Shop group, which members get', () => {
-    expect(PERM_GROUPS.find((g) => g.id === 'prices')?.perms).toContain('prices.designer')
-    expect(BUILT_IN.find((r) => r.id === 'member')?.perms).toContain('prices.designer')
+  it('has its own permission in the Shop group, which members get', () => {
+    expect(PERM_GROUPS.find((g) => g.id === 'prices')?.perms).toContain('prices.builds.send')
+    expect(BUILT_IN.find((r) => r.id === 'member')?.perms).toContain('prices.builds.send')
   })
   it('lists the parts with a photo in the poster builder order, the first of each kind', () => {
     const parts = [{ slot: 'cpu', name: 'Ryzen', qty: 1 }, { slot: 'ram', name: 'RAM A', qty: 1 }, { slot: 'ram', name: 'RAM B', qty: 1 }, { slot: 'case', name: 'Case', qty: 1 }, { slot: 'monitor', name: 'Screen', qty: 1 }]
     expect(posterParts({ parts, hero: '' }).map((p) => p.name)).toEqual(['Case', 'Ryzen', 'RAM A'])
     expect(posterParts({ parts: [parts[0]], hero: '' })).toEqual([])
   })
-  it('lets Fix problems choose photos of PC build parts, which members get', () => {
-    expect(PERM_GROUPS.find((g) => g.id === 'designer')?.perms).toContain('fix')
-    expect(BUILT_IN.find((r) => r.id === 'member')?.perms).toContain('fix')
+  it('gives Choose photos of PC build parts its own tick box, which members get', () => {
+    expect(PERM_GROUPS.find((g) => g.id === 'designer')?.perms).toContain('builds.photos')
+    expect(BUILT_IN.find((r) => r.id === 'member')?.perms).toContain('builds.photos')
+  })
+  it('gives See posters being built its own tick box, which members get', () => {
+    expect(PERM_GROUPS.find((g) => g.id === 'designer')?.perms).toContain('designs.building')
+    expect(BUILT_IN.find((r) => r.id === 'member')?.perms).toContain('designs.building')
   })
 })

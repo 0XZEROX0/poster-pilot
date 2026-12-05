@@ -10,8 +10,9 @@ describe('Quick view of builds and bundles', () => {
     const item = { id: 'b1', name: 'Gaming bundle', in: 900, alone: 1000, kind: 'bundle', parts: [part('Mouse'), part('Pad', 2)] } as unknown as PriceItem
     expect(quickText(item, false, (n) => `Price: ${n}`).split('\n')).toEqual(['Gaming bundle', '- Mouse', '- 2 x Pad', 'Price: 1000'])
   })
-  it('is there for everyone who sees Prices, with no tick box', () => {
-    expect(PERM_GROUPS.flatMap((g) => g.perms)).not.toContain('prices.quick')
+  it('is a tick box in the Shop group that members get', () => {
+    expect(PERM_GROUPS.find((g) => g.id === 'prices')?.perms).toContain('prices.quick')
+    expect(BUILT_IN.find((r) => r.id === 'member')?.perms).toContain('prices.quick')
   })
 })
 
@@ -28,8 +29,8 @@ describe('Bundles in Designer and parts out of stock', () => {
     expect(partsOut(parts, cats)).toEqual([0])
     expect(partsOut(undefined, cats)).toEqual([])
   })
-  it('sends bundles to Designer with Send to Designer, which members get', () => {
-    expect(PERM_GROUPS.find((g) => g.id === 'prices')?.perms).toContain('prices.designer')
-    expect(BUILT_IN.find((r) => r.id === 'member')?.perms).toContain('prices.designer')
+  it('gives Send bundles to Designer to members and the Shop group', () => {
+    expect(PERM_GROUPS.find((g) => g.id === 'prices')?.perms).toContain('prices.bundles.send')
+    expect(BUILT_IN.find((r) => r.id === 'member')?.perms).toContain('prices.bundles.send')
   })
 })

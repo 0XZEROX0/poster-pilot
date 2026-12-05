@@ -330,7 +330,7 @@ export function BuilderView() {
             ) : (
               <div className="bx-links">
                 {seeCost && <CostEye compact />}
-                {(allowed('quotes.all') || allowed('quotes.edit')) && <button className="chip-btn" onClick={() => setWatching(true)}><span className="live-dot" aria-hidden="true" />{t('Live quotes')}</button>}
+                {(allowed('quotes.all') || allowed('quotes.discount') || allowed('quotes.edit')) && <button className="chip-btn" onClick={() => setWatching(true)}><span className="live-dot" aria-hidden="true" />{t('Live quotes')}</button>}
                 <button className="chip-btn" onClick={() => setSaved(true)}><Icon name="clock" size={16} />{t('Saved quotes')}</button>
                 {sure ? (
                   <span className="clear-confirm">
@@ -742,7 +742,7 @@ function GiveDiscount({ uid, whose }: { uid: string; whose: string }) {
     setGrant(g)
     setValue(g ? String(g.amount) : '')
   }), [uid])
-  const can = allowed('quotes.edit')
+  const can = allowed('quotes.discount')
   if (grant === undefined || (!can && !grant)) return null
   const give = async (amount: number) => {
     setBusy(true)

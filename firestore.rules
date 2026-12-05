@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'offers.manage', 'designs.approve', 'designs.redonote', 'fix', 'templates.edit', 'delete', 'schedule', 'brainstorm', 'social.delete', 'people', 'prices.edit', 'prices.web', 'cost', 'prices.designer', 'quotes.all', 'quotes.edit', 'activity.view', 'health.view', 'tickets', 'orders', 'orders.edit', 'orders.delete', 'hr.clock', 'hr', 'hr.fix', 'hr.pen', 'hr.report', 'hr.kpis', 'hr.bonus', 'leads', 'hub', 'hub.task', 'hub.admin'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote', 'fix.items'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -31,7 +31,7 @@ service cloud.firestore {
       return role == 'owner' ? allPerms()
         : exists(rolePath(role)) ? get(rolePath(role)).data.perms
         : role == 'admin' ? allPerms()
-        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'templates.edit', 'delete', 'schedule', 'brainstorm', 'prices.edit', 'prices.web', 'prices.designer', 'tickets', 'hub', 'hub.task']
+        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.comment', 'comment.templates', 'comment.photos', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'fix.items']
         : [];
     }
     // Pages a role is shown. A role only reads the posts that belong to its pages: every post carries
@@ -56,7 +56,7 @@ service cloud.firestore {
     }
     // Someone who may only look (for example 'See offers') cannot change a post in any way.
     function canAct() {
-      return isMember() && permsOf(myRole()).hasAny(['offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'social.delete', 'offers.manage', 'designs.redonote']);
+      return isMember() && permsOf(myRole()).hasAny(['offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'social.delete', 'offers.manage', 'builds.photos', 'designs.redonote', 'fix.items']);
     }
     function can(perm) {
       return isMember() && perm in permsOf(myRole());
@@ -64,6 +64,13 @@ service cloud.firestore {
     // Any one of these permissions: one look at the role instead of one per permission (rules stop after 1000 steps).
     function canAny(list) {
       return isMember() && permsOf(myRole()).hasAny(list);
+    }
+    // A permission that came after roles were first saved (see ROLE_VERSION in src/data/team.ts): a role saved before
+    // version v has it when it has any of `from`, the same as the app shows.
+    function canNew(perm, v, from) {
+      let role = myRole();
+      let p = permsOf(role);
+      return isMember() && (perm in p || (exists(rolePath(role)) && get(rolePath(role)).data.get('v', 1) < v && p.hasAny(from)));
     }
     function isAdmin() {
       return can('people');
@@ -77,19 +84,19 @@ service cloud.firestore {
     function hubLvl(uid) {
       return exists(hubPath()) ? get(hubPath()).data.levels.get(uid, '') : '';
     }
-    function hubSees(perm) {
+    function hubSees(perm, v) {
       let l = hubLvl(request.auth.uid);
-      return l != '' ? l != 'out' : can(perm);
+      return l != '' ? l != 'out' : canNew(perm, v, allPerms());
     }
-    function hubSends(perm) {
+    function hubSends(perm, v, from) {
       let l = hubLvl(request.auth.uid);
-      return l != '' ? l in ['admin', 'send'] : can(perm);
+      return l != '' ? l in ['admin', 'send'] : canNew(perm, v, from);
     }
     function hubOpen(uid) {
       return hubLvl(uid) != 'out';
     }
     function hubManages() {
-      return isOwner() || can('hub.admin') || hubLvl(request.auth.uid) == 'admin';
+      return isOwner() || canNew('hub.admin', 14, ['people']) || hubLvl(request.auth.uid) == 'admin';
     }
     // Who may set which Feedback. Taking a post off the schedule belongs to scheduling. Text, photo and video
     // posts (`custom`) are made and approved in the Planner, by the people who schedule.
@@ -97,13 +104,13 @@ service cloud.firestore {
       return (custom && (('schedule' in p) || ('designs.approve' in p)))
         || (value == 'Cancel' ? ('schedule' in p)
           : (value == 'Done' && was == 'Cancel') ? (('schedule' in p) || ('designs.approve' in p))
-          : value in ['Redo', 'Redo next image'] ? p.hasAny(['designs.approve', 'fix', 'offers.create', 'offers.manage'])
+          : value in ['Redo', 'Redo next image'] ? p.hasAny(['designs.approve', 'fix', 'fix.items', 'offers.create', 'offers.manage'])
           : ('designs.approve' in p));
     }
     // Text, photo and video posts (`kind`): the kind is set when the post is made and never changes; up to 10
     // uploaded files (Drive ids); where it goes. A text post goes to Facebook only.
     // A PC build on a post: up to 20 parts and the part in the middle of its poster. Set when the post is made; its parts
-    // can be changed later only with 'Fix problems' or by someone who approves (see postChangeWith).
+    // can be changed later only with 'Change products in Fix' or by someone who approves (see postChangeWith).
     function buildOk(b) {
       return b is map && b.keys().hasOnly(['parts', 'hero']) && b.get('parts', []) is list && b.get('parts', []).size() >= 1 && b.get('parts', []).size() <= 20
         && b.get('hero', '') in ['', 'case', 'mb', 'gpu'];
@@ -134,10 +141,10 @@ service cloud.firestore {
         && (d.get('postDate', '') == '' && d.get('postTime', '') == '' && d.get('postNow', '') == '' || 'schedule' in p)
         && d.get('postNow', '') in ['', 'yes']
         && (!d.keys().hasAny(['firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'photoComments', 'commentState'])
-          || ('schedule' in p && d.get('firstComment', '') is string && d.get('firstComment', '').size() <= 500 && d.get('commentIg', false) is bool
+          || ('schedule.comment' in p && d.get('firstComment', '') is string && d.get('firstComment', '').size() <= 500 && d.get('commentIg', false) is bool
             && d.get('commentBefore', '') is string && d.get('commentBefore', '').size() <= 1000 && d.get('commentAfter', '') is string && d.get('commentAfter', '').size() <= 1000
             && d.get('commentState', '') in ['asked', '']
-            && (!d.keys().hasAny(['photoComments']) || (d.get('photoComments', []) is list && d.get('photoComments', []).size() <= 10))))
+            && (!d.keys().hasAny(['photoComments']) || ('comment.photos' in p && d.get('photoComments', []) is list && d.get('photoComments', []).size() <= 10))))
         && d.get('commentDue', 0) == 0;
     }
     // A change to a post, field by field. `appEdits` is the copy of the change that the engine
@@ -179,37 +186,37 @@ service cloud.firestore {
         && (!keys.hasAny(['webAdd'])
           || (now.get('webAdd', '') in ['asked', 'remove', '']
             && (('schedule' in p) || (now.get('webAdd', '') == 'asked' && was.get('webAdd', '') in ['working', 'waiting', 'scheduled', 'live', 'failed']))))
-        // "Website link in the first comment" (part of Schedule): the link (and whether Instagram gets it too); so does
+        // "Website link in the first comment": the link (and whether Instagram gets it too) needs its own permission; so does
         // asking the engine to post, change, try again ('asked') or take the comment away ('remove'). commentDue 0 asks the
         // engine to look now, also when someone who may schedule gives the post a new time. The comment ids and note are engine only.
         && (!keys.hasAny(['firstComment', 'commentIg', 'commentBefore', 'commentAfter'])
-          || (('schedule' in p) && now.get('firstComment', '') is string && now.get('firstComment', '').size() <= 500 && now.get('commentIg', false) is bool
+          || (('schedule.comment' in p) && now.get('firstComment', '') is string && now.get('firstComment', '').size() <= 500 && now.get('commentIg', false) is bool
             && now.get('commentBefore', '') is string && now.get('commentBefore', '').size() <= 1000 && now.get('commentAfter', '') is string && now.get('commentAfter', '').size() <= 1000))
-        // An album's own comment on each photo (Facebook): at most one per photo (10).
-        && (!keys.hasAny(['photoComments']) || (('schedule' in p) && now.get('photoComments', []) is list && now.get('photoComments', []).size() <= 10))
-        && (!keys.hasAny(['commentState']) || (('schedule' in p) && now.get('commentState', '') in ['asked', 'remove', '']))
-        && (!keys.hasAny(['commentDue']) || (('schedule' in p) && now.get('commentDue', -1) == 0))
+        // An album's own comment on each photo (Facebook): its own permission, at most one per photo (10).
+        && (!keys.hasAny(['photoComments']) || (('schedule.comment' in p) && ('comment.photos' in p) && now.get('photoComments', []) is list && now.get('photoComments', []).size() <= 10))
+        && (!keys.hasAny(['commentState']) || (('schedule.comment' in p) && now.get('commentState', '') in ['asked', 'remove', '']))
+        && (!keys.hasAny(['commentDue']) || (p.hasAny(['schedule', 'schedule.comment']) && now.get('commentDue', -1) == 0))
         && (!keys.hasAny(['ignoredProblem']) || ('fix' in p))
         // "Ignore" on a missing Price before: the products it was ignored for (a change of products shows it again).
         && (!keys.hasAny(['priceIgnored']) || (p.hasAny(['offers.approve', 'designs.approve', 'fix', 'offers.manage']) && now.get('priceIgnored', '') is string && now.get('priceIgnored', '').size() <= 2000))
         // Asking for the website photos of the items, for the photo picker.
         && (!keys.hasAny(['photoAsk']) || p.hasAny(['offers.create', 'fix', 'designs.approve', 'offers.manage']))
-        && (!keys.hasAny(['items', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details', 'caption', 'captionStyle', 'media', 'places']) || p.hasAny(['offers.create', 'fix', 'designs.approve', 'offers.manage']) || (was.get('kind', '') != '' && ('schedule' in p)))
+        && (!keys.hasAny(['items', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details', 'caption', 'captionStyle', 'media', 'places']) || p.hasAny(['offers.create', 'fix', 'fix.items', 'designs.approve', 'offers.manage']) || (was.get('kind', '') != '' && ('schedule' in p)))
         // The parts of a PC build poster (changed in Fix, or by someone who approves): only on a PC build, still a build.
-        && (!keys.hasAny(['build']) || (p.hasAny(['fix', 'offers.approve', 'designs.approve', 'offers.manage']) && 'build' in was && buildOk(now.get('build', null)) && buildOk(edits.get('build', now.get('build', null)))))
+        && (!keys.hasAny(['build']) || (p.hasAny(['fix.items', 'offers.approve', 'designs.approve', 'offers.manage']) && 'build' in was && buildOk(now.get('build', null)) && buildOk(edits.get('build', now.get('build', null)))))
         && customOk(now) && customOk(edits)
-        // The photos of a PC build's parts (Fix problems), only on a PC build.
-        && (!keys.hasAny(['partPhotos']) || (('fix' in p) && 'build' in was && partPhotosOk(now.partPhotos)))
-        // "Post together" (part of Schedule): a design is put into (or taken out of) a post together.
+        // The photos of a PC build's parts: only with their own permission, and only on a PC build.
+        && (!keys.hasAny(['partPhotos']) || (('builds.photos' in p) && 'build' in was && partPhotosOk(now.partPhotos)))
+        // "Post together": a design is put into (or taken out of) a post together only with its own permission.
         // The list of designs a post together was made from never changes.
-        && (!keys.hasAny(['album']) || (('schedule' in p) && now.get('album', '') is string && now.get('album', '').size() <= 40))
+        && (!keys.hasAny(['album']) || (('schedule.together' in p) && now.get('album', '') is string && now.get('album', '').size() <= 40))
         && !keys.hasAny(['albumOf'])
         // An offer is approved by someone other than the person who made it. The owner always may.
         && (!keys.hasAny(['offer', 'offerNote', 'offerBy'])
           || (('offers.approve' in p) && (isOwner() || isAdmin() || was.get('createdBy', '') != request.auth.uid))
           // Someone who approves designs and sends products to Designer from Prices approves their own new offer at
           // once, so it goes straight to its design (and then to the Planner). Only from waiting to Approved.
-          || (('designs.approve' in p) && ('prices.designer' in p) && was.get('createdBy', '') == request.auth.uid && was.get('offer', '') == ''
+          || (('designs.approve' in p) && p.hasAny(['prices.designer', 'prices.bundles.send', 'prices.builds.send']) && was.get('createdBy', '') == request.auth.uid && was.get('offer', '') == ''
             && now.get('offer', '') == 'Approved' && edits.get('offer', 'Approved') == 'Approved' && now.get('offerNote', '') == '')
           // A redo note on a sent-back design sends it in again (to waiting), and nothing else about the offer.
           || (redo && was.get('offer', '') == 'Rejected' && now.get('offer', '') == '' && edits.get('offer', '') == '' && !keys.hasAny(['offerNote', 'offerBy']))
@@ -250,7 +257,7 @@ service cloud.firestore {
     match /members/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
       // Managing HR needs the list of people, to give them shifts.
-      allow list: if isAdmin() || canAny(['hr', 'hr.fix']);
+      allow list: if isAdmin() || canAny(['hr', 'hr.fix', 'hr.device']);
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'joinedAt'])
         && request.resource.data.email is string
@@ -355,7 +362,7 @@ service cloud.firestore {
       // A new post always starts as an offer waiting for approval: nothing approved, scheduled or posted.
       // Text, photo and video posts (`kind`) are made in the Planner, only by the people who schedule.
       // 'Send products to Designer' and 'Send bundles to Designer' make offers from the price list, with or without 'Create offers'.
-      allow create: if (request.resource.data.get('kind', '') != '' ? can('schedule') : canAny(['offers.create', 'prices.designer']))
+      allow create: if (request.resource.data.get('kind', '') != '' ? can('schedule') : canAny(['offers.create', 'prices.designer', 'prices.bundles.send', 'prices.builds.send']))
         // Always in the maker's own name (so "approved by someone else" cannot be dodged by leaving the name out), and
         // only with the fields the app sends for a new post: nothing the engine or a later step writes.
         && request.resource.data.get('createdBy', '') == request.auth.uid
@@ -364,11 +371,11 @@ service cloud.firestore {
           'story', 'zone', 'createdBy', 'createdByName', 'appNew', 'appDirty', 'appEditedAt', 'albumOf',
           'postNow', 'firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'commentState', 'commentDue', 'photoComments'])
         // "Post together": a photo post made from 2 to 10 approved designs, only with its own permission.
-        && (!('albumOf' in request.resource.data) || (can('schedule') && request.resource.data.get('kind', '') == 'image'
+        && (!('albumOf' in request.resource.data) || (can('schedule.together') && request.resource.data.get('kind', '') == 'image'
           && request.resource.data.albumOf is list && request.resource.data.albumOf.size() >= 2 && request.resource.data.albumOf.size() <= 10))
         && request.resource.data.get('photoStatus', '') == ''
-        // A PC build sent from Prices carries its parts (for its poster): only with 'Send to Designer'.
-        && (!('build' in request.resource.data) || (can('prices.designer') && buildOk(request.resource.data.build)))
+        // A PC build sent from Prices carries its parts (for its poster): only with 'Send PC builds to Designer'.
+        && (!('build' in request.resource.data) || (can('prices.builds.send') && buildOk(request.resource.data.build)))
         && (!('story' in request.resource.data) || can('schedule'))
         && request.resource.data.get('zone', 'offer') == 'offer'
         // A post together is saved in one step with its designs, already approved with its time (or Post now) and its
@@ -415,21 +422,26 @@ service cloud.firestore {
         && (!('note' in d) || (d.note is string && d.note.size() <= 1000))
         && (!('ref' in d) || (d.ref is string && d.ref.size() <= 80))
         && ((d.app == 'builder' && (d.act in ['quote.saved', 'quote.updated', 'quote.deleted']
-              || (d.act in ['quote.discount', 'quote.discount_removed', 'quote.live_edit'] && can('quotes.edit'))))
+              || (d.act in ['quote.discount', 'quote.discount_removed'] && can('quotes.discount'))
+              || (d.act == 'quote.live_edit' && can('quotes.edit'))))
           || (d.app == 'people' && ((d.act in ['join.accepted', 'join.declined', 'member.removed'] && isAdmin())
               || (d.act in ['member.role', 'role.saved', 'role.deleted', 'code.reset'] && isOwner())))
-          || (d.app == 'settings' && ((d.act in ['templates.saved', 'comment.templates'] && can('templates.edit')) || d.act == 'engine.run'))
-          || (d.app == 'tickets' && ((d.act in ['ticket.opened', 'ticket.step', 'ticket.edited'] && can('tickets'))
+          || (d.app == 'settings' && ((d.act == 'templates.saved' && can('templates.edit')) || (d.act == 'comment.templates' && can('comment.templates')) || d.act == 'engine.run'))
+          || (d.app == 'tickets' && ((d.act == 'ticket.opened' && can('tickets')) || (d.act in ['ticket.step', 'ticket.edited'] && can('tickets.edit'))
               || (d.act in ['ticket.deleted', 'ticket.step_removed'] && isOwner())))
-          || (d.app == 'leads' && (d.act in ['lead.added', 'lead.edited', 'lead.step', 'lead.deleted'] && can('leads')))
-          || (d.app == 'orders' && ((d.act in ['order.step', 'order.added', 'order.edited'] && can('orders.edit'))
+          || (d.app == 'leads' && ((d.act in ['lead.added', 'lead.edited', 'lead.step'] && canAny(['leads', 'leads.edit'])) || (d.act == 'lead.deleted' && (isOwner() || can('leads.delete')))))
+          || (d.app == 'orders' && ((d.act in ['order.step', 'order.added', 'order.edited'] && can('orders.edit')) || (d.act == 'order.edited' && can('orders.change'))
               || (d.act == 'order.deleted' && (isOwner() || can('orders.delete'))) || (d.act == 'order.step_removed' && isOwner())))
           || (d.app == 'hr' && d.act == 'hr.fixed' && can('hr.fix'))
           || (d.app == 'hr' && d.act == 'hr.penalty' && can('hr.pen'))
+          || (d.app == 'hr' && d.act == 'hr.device' && canAny(['hr', 'hr.device']))
+          || (d.app == 'hr' && d.act == 'hr.staff' && canAny(['hr', 'hr.staff']))
+          || (d.app == 'hr' && d.act == 'hr.leave_rules' && can('hr.leave'))
           // 'hr.auto_penalties' (the morning's automatic penalties) is written only by the workflow's service account.
+          || (d.app == 'hr' && d.act == 'hr.penalty_rules' && canAny(['hr.rules', 'hr.auto']))
           || (d.app == 'hr' && d.act in ['hr.kpi', 'hr.kpi_setup'] && canAny(['hr', 'hr.kpis']))
           || (d.app == 'hr' && d.act in ['hr.bonus', 'hr.bonus_rules'] && canAny(['hr', 'hr.bonus']))
-          || (d.app == 'hr' && d.act in ['hr.settings', 'hr.shifts', 'hr.fixed', 'hr.penalty', 'hr.penalty_removed', 'hr.file', 'hr.note', 'hr.leave_ok', 'hr.leave_no', 'hr.review', 'hr.device', 'hr.staff', 'hr.leave_rules', 'hr.penalty_rules'] && can('hr')));
+          || (d.app == 'hr' && d.act in ['hr.settings', 'hr.shifts', 'hr.fixed', 'hr.penalty', 'hr.penalty_removed', 'hr.file', 'hr.note', 'hr.leave_ok', 'hr.leave_no', 'hr.review'] && can('hr')));
     }
     match /activity/{id} {
       allow read: if can('activity.view');
@@ -439,23 +451,23 @@ service cloud.firestore {
     // The price list: one document per category (items keyed by product id) and prices/_meta, whose
     // version goes up with every change. Everyone inside reads it; changing it needs 'Edit prices'.
     // Every change comes with a line in priceLog, which nobody can change or remove afterwards.
-    // Categories (part of 'Edit prices'): a new one starts empty, renaming changes only `name` (the id and
+    // Categories ('Manage price categories'): a new one starts empty, renaming changes only `name` (the id and
     // `tab`, the name the engine's product list keeps using, never change), and only an empty one can be deleted.
     match /prices/{cat} {
       allow read: if isMember();
       allow create, update: if cat == '_meta'
-        && can('prices.edit')
+        && canAny(['prices.edit', 'prices.categories'])
         && request.resource.data.keys().hasOnly(['version', 'at']) && request.resource.data.version is int;
-      allow create: if cat != '_meta' && can('prices.edit')
+      allow create: if cat != '_meta' && can('prices.categories')
         && request.resource.data.keys().hasOnly(['name', 'tab', 'order', 'items'])
         && catName(request.resource.data.name) && request.resource.data.tab == request.resource.data.name
         && request.resource.data.order is int && request.resource.data.items == {};
       allow update: if cat != '_meta'
         && request.resource.data.keys().hasOnly(['name', 'tab', 'order', 'items', 'importedAt']) && request.resource.data.items is map
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items', 'name'])
-        && can('prices.edit')
-        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name']) || catName(request.resource.data.name));
-      allow delete: if cat != '_meta' && can('prices.edit') && resource.data.get('items', {}).size() == 0;
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['items']) || can('prices.edit'))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name']) || (can('prices.categories') && catName(request.resource.data.name)));
+      allow delete: if cat != '_meta' && can('prices.categories') && resource.data.get('items', {}).size() == 0;
     }
     function catName(n) {
       return n is string && n.size() > 0 && n.size() <= 40;
@@ -506,7 +518,7 @@ service cloud.firestore {
     // overwritten by the next). The engine answers in the same document with its service account.
     match /photoAsks/{uid} {
       allow read: if signedIn() && request.auth.uid == uid && isMember();
-      allow create, update: if signedIn() && request.auth.uid == uid && canAny(['offers.create', 'fix'])
+      allow create, update: if signedIn() && request.auth.uid == uid && canAny(['offers.create', 'builds.photos'])
         && request.resource.data.keys().hasOnly(['name', 'ask', 'by'])
         && request.resource.data.name is string && request.resource.data.name.size() <= 300
         && request.resource.data.ask is int && request.resource.data.by == uid;
@@ -521,8 +533,12 @@ service cloud.firestore {
     }
     match /priceLog/{id} {
       allow read: if isMember();
-      // Every change to the price list (products, categories, builds and bundles, many at once) is 'Edit prices'.
-      allow create: if can('prices.edit')
+      // Builds and bundles ('Add builds and bundles') are saved from their own window, which needs Edit prices as well.
+      allow create: if (request.resource.data.act in ['cat.add', 'cat.rename', 'cat.remove'] ? can('prices.categories')
+          : request.resource.data.act in ['build.add', 'build.edit'] ? (can('prices.edit') && can('prices.builds'))
+          // Several ticked products changed or deleted together ('Change many products at once').
+          : request.resource.data.act in ['bulk.edit', 'bulk.remove'] ? (can('prices.edit') && can('prices.bulk'))
+          : can('prices.edit'))
         && request.resource.data.keys().hasOnly(['cat', 'pid', 'name', 'act', 'changes', 'at', 'by', 'byName'])
         && request.resource.data.by == request.auth.uid
         && request.resource.data.at == request.time
@@ -555,7 +571,7 @@ service cloud.firestore {
     }
     // The build each person has open (drafts/{their uid}), shared as they work so it can be watched live.
     match /drafts/{uid} {
-      allow read: if isMember() && (uid == request.auth.uid || canAny(['quotes.all', 'quotes.edit']));
+      allow read: if isMember() && (uid == request.auth.uid || can('quotes.all') || can('quotes.discount') || can('quotes.edit'));
       allow create, update: if isMember() && uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['customer', 'sales', 'lines', 'extra', 'grant', 'buildDiscount', 'total', 'at', 'byName'])
         && (!('grant' in request.resource.data) || request.resource.data.grant is number)
@@ -588,16 +604,16 @@ service cloud.firestore {
         && request.resource.data.at == request.time;
       allow delete: if isMember() && (uid == request.auth.uid || can('quotes.edit'));
     }
-    // An extra discount someone with 'Edit live quotes and give extra discount' puts on another person's open quote.
+    // An extra discount someone with 'Give extra discount' puts on another person's open quote.
     match /grants/{uid} {
-      allow read: if isMember() && (uid == request.auth.uid || canAny(['quotes.all', 'quotes.edit']));
-      allow create, update: if can('quotes.edit')
+      allow read: if isMember() && (uid == request.auth.uid || can('quotes.all') || can('quotes.discount'));
+      allow create, update: if can('quotes.discount')
         && request.resource.data.keys().hasOnly(['amount', 'by', 'byName', 'at'])
         && request.resource.data.amount is number && request.resource.data.amount > 0 && request.resource.data.amount <= 1000000
         && request.resource.data.by == request.auth.uid
         && request.resource.data.byName is string && request.resource.data.byName.size() <= 200
         && request.resource.data.at == request.time;
-      allow delete: if isMember() && (uid == request.auth.uid || can('quotes.edit'));
+      allow delete: if isMember() && (uid == request.auth.uid || can('quotes.discount'));
     }
     // Products and styles come from the engine. Roles with 'Edit caption templates' may change the caption templates.
     // Brainstorm: a draft plan of which approved post could go out on which day, one document per week
@@ -615,7 +631,7 @@ service cloud.firestore {
     }
     // Maintenance: warranty and repair tickets, one document each with its whole event log inside
     // (tickets/T<no>). counters/tickets holds the last number; a new ticket must raise it by one in the same write.
-    // 'Maintenance tickets' sees, opens and changes them and adds steps.
+    // 'Open maintenance tickets' sees and opens them; 'Edit maintenance tickets' changes them and adds steps.
     // Steps can only be added; only the owner may take a step out or delete a ticket.
     function ticketOk(d) {
       return d.keys().hasOnly(['no', 'customer', 'phone', 'product', 'productId', 'serial', 'problem', 'items', 'provider', 'providerRef', 'receivedOn', 'dueOn', 'closed', 'createdAt', 'createdBy', 'createdByName', 'updatedAt', 'steps'])
@@ -637,13 +653,13 @@ service cloud.firestore {
         && d.updatedAt == request.time;
     }
     match /tickets/{id} {
-      allow read: if can('tickets');
-      allow create: if can('tickets') && ticketOk(request.resource.data)
+      allow read: if can('tickets') || can('tickets.edit');
+      allow create: if (can('tickets') || can('tickets.edit')) && ticketOk(request.resource.data)
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.createdAt == request.time
         && id == 'T' + string(request.resource.data.no)
         && getAfter(/databases/$(database)/documents/counters/tickets).data.n == request.resource.data.no;
-      allow update: if can('tickets') && ticketOk(request.resource.data)
+      allow update: if can('tickets.edit') && ticketOk(request.resource.data)
         && request.resource.data.no == resource.data.no
         && request.resource.data.createdBy == resource.data.createdBy
         && request.resource.data.createdAt == resource.data.createdAt
@@ -652,7 +668,9 @@ service cloud.firestore {
       allow delete: if isOwner();
     }
     // Leads: customers who asked about a product online, one document each with its whole follow-up log inside
-    // (leads/{auto id}). 'Leads' reads, adds, changes and deletes them and logs follow-ups. The log can only grow.
+    // (leads/{auto id}). 'See and add leads' reads them, adds new ones and logs follow-ups and status changes on any
+    // lead, and changes the details only of the leads they added; 'Edit any lead' changes any lead's details.
+    // The log can only grow. 'Delete leads' (and the owner) delete a lead.
     function leadOk(d) {
       return d.keys().hasOnly(['name', 'phone', 'username', 'chatUrl', 'platform', 'seller', 'sellerId', 'category', 'product', 'productId', 'date', 'status', 'nextOn', 'notes', 'closed', 'createdAt', 'createdBy', 'createdByName', 'updatedAt', 'steps'])
         && d.name is string && d.name.size() <= 120
@@ -675,21 +693,23 @@ service cloud.firestore {
         && d.updatedAt == request.time;
     }
     match /leads/{id} {
-      allow read: if can('leads');
-      allow create: if can('leads') && leadOk(request.resource.data)
+      allow read: if canAny(['leads', 'leads.edit', 'leads.delete']);
+      allow create: if canAny(['leads', 'leads.edit']) && leadOk(request.resource.data)
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.createdAt == request.time
         && request.resource.data.steps.size() <= 2;
-      allow update: if can('leads') && leadOk(request.resource.data)
+      allow update: if canAny(['leads', 'leads.edit']) && leadOk(request.resource.data)
         && request.resource.data.createdBy == resource.data.createdBy
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.createdByName == resource.data.createdByName
-        && (request.resource.data.steps.size() > resource.data.steps.size() || request.resource.data.steps == resource.data.steps);
-      allow delete: if can('leads');
+        && (request.resource.data.steps.size() > resource.data.steps.size() || request.resource.data.steps == resource.data.steps)
+        && (can('leads.edit') || resource.data.createdBy == request.auth.uid
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closed', 'nextOn', 'steps', 'updatedAt']));
+      allow delete: if isOwner() || can('leads.delete');
     }
     // Notifications and tasks (tasks/{auto id}): something one member sends another, shown under their bell and in
-    // their Hub tasks. 'designs' = a post sent with Send to (with 'Approve offers'); 'hub' = a task typed in the
-    // Hub ('Send tasks to a member'), with nothing to open; 'prices' = products ticked in Prices (also 'Send tasks to a
+    // their Hub tasks. 'designs' = a post sent with Send to ('Send designs to a member'); 'hub' = a task typed in the
+    // Hub ('Send tasks to a member'), with nothing to open; 'prices' = products ticked in Prices ('Send products to a
     // member'): `ref` is the first as "category/product", `items` up to 30 of them, `ask` what to do. `due` is an optional day.
     // 'hr' = a penalty or warning (see taskPenOk), read with 'Penalty and warning notifications' too.
     // It is always in the sender's own name and goes to someone else who is inside. Only the person it was sent to
@@ -720,13 +740,13 @@ service cloud.firestore {
         && d.at == request.time && d.read == false && d.done == false;
     }
     match /tasks/{id} {
-      allow read: if isMember() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
+      allow read: if isMember() && ((resource.data.to == request.auth.uid && (canNew('notify', 9, allPerms()) || hubSees('hub', 10) || canNew('hr.mypen', 15, allPerms()))) || resource.data.from == request.auth.uid);
       allow create: if isMember() && taskOk(request.resource.data)
         && exists(memberPath(request.resource.data.to))
-        && ((request.resource.data.app == 'designs' && can('offers.approve')
+        && ((request.resource.data.app == 'designs' && canNew('designs.sendto', 9, ['offers.approve'])
             && exists(/databases/$(database)/documents/posts/$(request.resource.data.ref)))
-          || (request.resource.data.app == 'hub' && hubSends('hub.task') && hubOpen(request.resource.data.to))
-          || (request.resource.data.app == 'prices' && can('hub.task')
+          || (request.resource.data.app == 'hub' && hubSends('hub.task', 10, ['people', 'designs.sendto']) && hubOpen(request.resource.data.to))
+          || (request.resource.data.app == 'prices' && canNew('prices.sendto', 12, ['prices.edit', 'prices.designer'])
             && exists(/databases/$(database)/documents/prices/$(request.resource.data.ref.split('/')[0])))
           || (request.resource.data.app == 'hr' && canAny(['hr', 'hr.pen'])
             && exists(/databases/$(database)/documents/attendance/$(request.resource.data.ref))));
@@ -738,7 +758,7 @@ service cloud.firestore {
         && (!('doingAt' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.doingAt == request.time);
       allow delete: if isOwner();
     }
-    // Messages between two members ('Open the Hub'): chats/{uidA_uidB}, one document per pair (A to Z) holding the
+    // Messages between two members ('Message members'): chats/{uidA_uidB}, one document per pair (A to Z) holding the
     // latest 200 messages. Only the two people read it. A change either adds one message of the writer's own at the end
     // (older ones stay exactly as they were, the oldest may drop off) with the server's time, or only says when the
     // person last looked (seen.<their id>). Nobody can change or remove a message; the owner may delete a whole chat.
@@ -772,11 +792,11 @@ service cloud.firestore {
     }
     match /chats/{id} {
       // A chat not written yet reads as empty for either of its two people (the first message is added in a transaction).
-      allow read: if isMember() && hubSees('hub')
+      allow read: if isMember() && hubSees('hub.chat', 11)
         && (resource == null ? request.auth.uid in id.split('_') : request.auth.uid in resource.data.users);
       // Starting a conversation needs 'send' in the Hub; someone who only receives can still answer.
-      allow create: if isMember() && hubSends('hub') && chatNewOk(id, request.resource.data);
-      allow update: if isMember() && request.auth.uid in resource.data.users && hubSees('hub')
+      allow create: if isMember() && hubSends('hub.chat', 11, allPerms()) && chatNewOk(id, request.resource.data);
+      allow update: if isMember() && request.auth.uid in resource.data.users && hubSees('hub.chat', 11)
         && (chatSendOk(request.resource.data, resource.data) || chatSeenOk(request.resource.data, resource.data));
       allow delete: if isOwner();
     }
@@ -802,7 +822,7 @@ service cloud.firestore {
     }
     // Orders added by hand in the app (WhatsApp, phone, in the shop): orders/M<random>, same shape as a website
     // order, with source set and no website part (wooId 0, webStatus and want always empty: never sent anywhere).
-    // People with 'Handle orders' add them and change them later (with an "edited" step).
+    // People with 'Handle website orders' add them; 'Change order details' changes them later (with an "edited" step).
     function manualOrderOk(d) {
       return d.source in ['whatsapp', 'phone', 'callcenter', 'facebook', 'instagram', 'store', 'site', 'other']
         && orderTagsOk(d)
@@ -810,7 +830,7 @@ service cloud.firestore {
         && d.number is string && d.number.size() <= 40
         && orderDetailsOk(d);
     }
-    // The details anyone with 'Handle orders' may change on any order (website orders: marked local and push).
+    // The details anyone with 'Change order details' may change on any order (website orders: marked local and push).
     function orderDetailsOk(d) {
       return d.customer is string && d.customer.size() <= 200
         && d.phone is string && d.phone.size() <= 40
@@ -838,7 +858,7 @@ service cloud.firestore {
         'delivery', 'shipping', 'payMethod', 'items', 'webTotal', 'agreed', 'customerNote', 'date', 'time', 'webError', 'updatedAt', 'steps'];
     }
     match /orders/{id} {
-      allow read: if canAny(['orders', 'orders.edit', 'orders.delete']);
+      allow read: if can('orders') || can('orders.edit') || can('orders.change') || can('orders.delete');
       allow create: if can('orders.edit')
         && id.matches('M[A-Za-z0-9]{8,40}')
         && request.resource.data.keys().hasOnly(manualOrderKeys().concat(['rep', 'category']))
@@ -857,15 +877,18 @@ service cloud.firestore {
         && request.resource.data.steps[0].kind == 'placed'
         && request.resource.data.steps[0].by == request.auth.uid
         && request.resource.data.steps[0].note is string && request.resource.data.steps[0].note.size() <= 1000;
-      // 'Handle orders' moves an order on (status, date, price, payments, steps), or changes what it holds (items,
-      // delivery, address, name, phone...) without its status; a website order changed that way is
+      // 'Handle website orders' moves an order on (status, date, price, payments, steps). 'Change order details' changes
+      // what it holds (items, delivery, address, name, phone...), never its status; a website order changed that way is
       // marked local (the engine stops bringing the website's details over it) and push (the engine sends them to the website).
-      allow update: if orderTagsOk(request.resource.data) && can('orders.edit')
-        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'want', 'closed', 'agreed', 'date', 'time', 'steps', 'updatedAt', 'rep', 'category'])
-          || (resource.data.get('source', 'website') in ['whatsapp', 'phone', 'callcenter', 'facebook', 'instagram', 'store', 'site', 'other']
+      allow update: if orderTagsOk(request.resource.data)
+        && ((can('orders.edit')
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'want', 'closed', 'agreed', 'date', 'time', 'steps', 'updatedAt', 'rep', 'category']))
+          || (can('orders.change')
+            && resource.data.get('source', 'website') in ['whatsapp', 'phone', 'callcenter', 'facebook', 'instagram', 'store', 'site', 'other']
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['agreed', 'date', 'time', 'steps', 'updatedAt', 'rep', 'category', 'source'].concat(orderDetailKeys()))
             && manualOrderOk(request.resource.data))
-          || (resource.data.get('source', 'website') == 'website'
+          || (can('orders.change')
+            && resource.data.get('source', 'website') == 'website'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['agreed', 'date', 'time', 'steps', 'updatedAt', 'rep', 'category', 'local', 'push'].concat(orderDetailKeys()))
             && request.resource.data.local == true
             && request.resource.data.get('push', false) == true
@@ -889,6 +912,11 @@ service cloud.firestore {
     // (maxAcc, meters) and the grace minutes; hr/shifts holds everyone's shifts. Everyone who clocks in reads
     // both; only 'Manage HR' changes them.
     // Only roles the owner ticked 'Clock in and out' (or 'Manage HR') for. HR is off for everyone else.
+    function staffOk(people, id) {
+      let p = people[id];
+      return id is string && id.matches('staff_[a-z0-9]{6,20}') && p.keys().hasOnly(['name', 'plans', 'dates', 'noAccount'])
+        && p.name is string && p.name.size() > 0 && p.name.size() <= 200 && p.noAccount == true;
+    }
     function bankOk(v) {
       return v is int && v >= 0 && v <= 365;
     }
@@ -924,7 +952,7 @@ service cloud.firestore {
     }
     match /hr/{id} {
       // hr/kpis holds everyone's targets: only 'KPIs and targets' and Manage HR read it.
-      allow read: if (id != 'kpis' && (canClock() || canAny(['hr', 'hr.fix', 'hr.report', 'hr.bonus', 'hr.pen'])))
+      allow read: if (id != 'kpis' && (canClock() || canAny(['hr', 'hr.fix', 'hr.device', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.bonus', 'hr.pen'])))
         || (id == 'kpis' && canAny(['hr', 'hr.kpis']));
       // hr/kpis: the measures (Sales...) and each person's usual monthly targets.
       allow create, update: if id == 'kpis' && canAny(['hr', 'hr.kpis'])
@@ -939,17 +967,29 @@ service cloud.firestore {
         && request.resource.data.att.on is bool && request.resource.data.att.amount is number && request.resource.data.att.amount >= 0
         && request.resource.data.att.unit in ['EGP', 'hours', 'days'];
       // hr/penalties: the penalty rules (violations, what each costs the 1st to 4th time, how long repeats count, the
-      // monthly cap) and the automatic ones. Everyone who clocks in reads it; Manage HR changes it. hr/autopen (the last
-      // day judged) is written only by the workflow.
-      allow create, update: if id == 'penalties' && can('hr') && penaltyRulesOk(request.resource.data);
+      // monthly cap). Everyone who clocks in reads it; only 'Penalty rules' changes it.
+      // 'Automatic penalties' changes the auto part and the rules; 'Penalty rules' changes everything but the auto part. hr/autopen (the last day
+      // judged) is written only by the workflow.
+      allow create, update: if id == 'penalties' && penaltyRulesOk(request.resource.data)
+        && ((can('hr.rules') && (resource == null ? !('auto' in request.resource.data) : !request.resource.data.diff(resource.data).affectedKeys().hasAny(['auto'])))
+          // 'Automatic penalties' also adds, changes and removes rules (the automatic ones, in the app), not the window or cap.
+          || (can('hr.auto') && (resource == null ? request.resource.data.keys().hasOnly(['auto', 'list']) : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['auto', 'list']))));
       // hr/leave: yearly annual/casual/sick days, notice for casual and annual, when the leave year starts, and
-      // anyone's own numbers. Manage HR changes it.
-      allow create, update: if id == 'leave' && can('hr') && leaveRulesOk(request.resource.data);
+      // anyone's own numbers. Only 'Leave balances and rules' changes it.
+      allow create, update: if id == 'leave' && can('hr.leave') && leaveRulesOk(request.resource.data);
       // hr/device: the attendance machine's users, sync status (both written by n8n) and which employee each one is (`map`,
-      // set in the app by 'Manage HR'). The app changes only `map`.
-      allow create, update: if id == 'device' && can('hr')
+      // set in the app by 'Attendance device' or 'Manage HR'). The app changes only `map`.
+      allow create, update: if id == 'device' && canAny(['hr', 'hr.device'])
         && (resource == null ? request.resource.data.keys().hasOnly(['map']) : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['map']))
         && request.resource.data.map is map && request.resource.data.map.size() <= 300;
+      // 'Add employees without an account': one new person in hr/shifts, nobody else changed; the id is staff_…
+      // The app names the new id in `lastStaff` (rules cannot pick an element out of a set).
+      allow update: if id == 'shifts' && can('hr.staff')
+        && request.resource.data.keys().hasOnly(['people', 'lastStaff'])
+        && request.resource.data.people.diff(resource.data.people).changedKeys().size() == 0
+        && request.resource.data.people.diff(resource.data.people).removedKeys().size() == 0
+        && request.resource.data.people.diff(resource.data.people).addedKeys() == [request.resource.data.lastStaff].toSet()
+        && staffOk(request.resource.data.people, request.resource.data.lastStaff);
       allow create, update: if can('hr') && (
         (id == 'settings'
           && request.resource.data.keys().hasOnly(['places', 'maxAcc', 'grace', 'inFrom', 'inTo', 'outFrom', 'outTo'])
@@ -966,9 +1006,9 @@ service cloud.firestore {
       return m is list && m.size() <= 10;
     }
     // KPIs: kpi/{uid}_{YYYY-MM} { uid, month, measures, rows: { [measureId]: { target, actual? } }, note, at, byName }.
-    // 'KPIs and targets' (and Manage HR) types targets and the real numbers; whoever clocks in reads their own month.
+    // 'KPIs and targets' (and Manage HR) types targets and the real numbers; 'See my KPIs' reads one's own month.
     match /kpi/{id} {
-      allow read: if canAny(['hr', 'hr.kpis', 'hr.report']) || (canClock() && id.matches(request.auth.uid + '_[0-9]{4}-[0-9]{2}'));
+      allow read: if canAny(['hr', 'hr.kpis', 'hr.report']) || (can('hr.mykpi') && id.matches(request.auth.uid + '_[0-9]{4}-[0-9]{2}'));
       allow create, update: if canAny(['hr', 'hr.kpis'])
         && request.resource.data.keys().hasOnly(['uid', 'month', 'measures', 'rows', 'note', 'at', 'byName'])
         && request.resource.data.uid is string && request.resource.data.month is string
@@ -1115,7 +1155,7 @@ service cloud.firestore {
     // A person who clocks in asks for days off for themselves (pending) and can cancel while it waits.
     // 'Manage HR' sees everyone's and accepts or declines (or cancels an accepted one), and may count it as
     // another kind when accepting. Nobody sets it back to waiting.
-    // Notice (hr/leave, set by Manage HR): casual and unpaid need casualNotice days, annual needs
+    // Notice (hr/leave, set by 'Leave balances and rules'): casual and unpaid need casualNotice days, annual needs
     // annualNotice days, sick needs none and can cover the last 7 days. Balances are checked in the app.
     function dateOk(v) {
       return v is string && v.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
@@ -1166,8 +1206,8 @@ service cloud.firestore {
       allow delete: if isOwner();
     }
     match /counters/tickets {
-      allow read: if can('tickets');
-      allow create, update: if can('tickets')
+      allow read: if can('tickets') || can('tickets.edit');
+      allow create, update: if (can('tickets') || can('tickets.edit'))
         && request.resource.data.keys().hasOnly(['n'])
         && request.resource.data.n == (resource == null ? 0 : resource.data.n) + 1
         && existsAfter(/databases/$(database)/documents/tickets/$('T' + string(request.resource.data.n)))
@@ -1181,7 +1221,7 @@ service cloud.firestore {
         && request.resource.data.items is list && request.resource.data.items.size() <= 50)
         // catalog/commentTemplates: ready texts for the first comment (before and after the website link).
         || (id == 'commentTemplates'
-        && can('templates.edit')
+        && can('comment.templates')
         && request.resource.data.keys().hasOnly(['items', 'appEditedAt'])
         && request.resource.data.items is list && request.resource.data.items.size() <= 50)
         // catalog/shops: the competitor shops the price checks compare with (Prices > Competitor shops).
