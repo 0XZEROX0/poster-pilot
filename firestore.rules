@@ -726,7 +726,7 @@ service cloud.firestore {
         && d.date is string && d.date.size() <= 10
         && d.status in ['new', 'contacted', 'followup', 'won', 'lost']
         && d.closed == (d.status in ['won', 'lost'])
-        && d.reason in ['', 'price', 'budget', 'thinking', 'stock', 'store', 'elsewhere', 'noanswer', 'other']
+        && d.reason in ['', 'price', 'budget', 'thinking', 'stock', 'product', 'store', 'elsewhere', 'noanswer', 'other']
         && d.otherPrice is number && d.otherPrice >= 0 && d.otherPrice <= 10000000
         && d.otherShop is string && d.otherShop.size() <= 120
         && d.nextOn is string && d.nextOn.size() <= 10

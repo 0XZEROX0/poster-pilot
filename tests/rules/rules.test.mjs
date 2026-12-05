@@ -709,7 +709,7 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   await no('Store reads follow-ups', getDocs(collection(store, 'followups')))
   await ok('Caller reads open follow-ups', getDocs(query(collection(caller, 'followups'), where('closed', '==', false))))
   await ok('Caller logs a call and the reason', updateDoc(doc(caller, 'followups/F1'), { steps: [first, { at: 2, by: 'u-fc', byName: 'C', kind: 'called', note: '' }], reason: 'price', otherPrice: 90, otherShop: 'Sigma', nextOn: '2026-12-08', updatedAt: serverTimestamp() }))
-  await ok('Caller marks it did not buy', updateDoc(doc(caller, 'followups/F1'), { status: 'lost', closed: true, nextOn: '', updatedAt: serverTimestamp() }))
+  await ok('Caller marks it did not buy with the reason', updateDoc(doc(caller, 'followups/F1'), { status: 'lost', closed: true, nextOn: '', reason: 'product', otherPrice: 0, otherShop: '', updatedAt: serverTimestamp() }))
   await no('Caller leaves a bought one open', updateDoc(doc(caller, 'followups/F2'), { status: 'won', updatedAt: serverTimestamp() }))
   await no('Caller changes the phone', updateDoc(doc(caller, 'followups/F2'), { phone: '0111', updatedAt: serverTimestamp() }))
   await no('Caller changes the quotation total', updateDoc(doc(caller, 'followups/F2'), { total: 1, updatedAt: serverTimestamp() }))

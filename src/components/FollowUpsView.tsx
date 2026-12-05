@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { track } from '../data/activity'
 import { totals } from '../data/builder'
 import {
-  asksPrice, followUpDue, followups, isClosed, matchesFollowUp, phoneOk, priceGap, quietDays, REASON_LABEL, REASONS, reasonText, STATUS_LABEL, STATUSES, STEP_TITLE, stepBy, waNumber,
+  asksPrice, followUpDue, followups, isClosed, lostPatch, matchesFollowUp, phoneOk, priceGap, quietDays, REASON_LABEL, REASONS, reasonText, STATUS_LABEL, STATUSES, STEP_TITLE, stepBy, waNumber,
   type DetailFields, type FollowStatus, type FollowUp, type Reason, type StepKind,
 } from '../data/followups'
 import { addDays, cairoNow } from '../data/logic'
@@ -163,6 +163,7 @@ function FollowDetail({ f, today, onEdit, onDeleted, onClosed }: { f: FollowUp; 
   const [next, setNext] = useState(f.nextOn)
   const [busy, setBusy] = useState(false)
   const [why, setWhy] = useState<{ reason: Reason; otherPrice: string; otherShop: string }>({ reason: f.reason, otherPrice: f.otherPrice ? String(f.otherPrice) : '', otherShop: f.otherShop })
+  const [asking, setAsking] = useState(false)
   const canFollow = mayFollow()
   const sum = totals(f.lines, f.extra, f.buildDiscount)
   const whyChanged = why.reason !== f.reason || (asksPrice(why.reason) && ((parseMoney(why.otherPrice) ?? 0) !== f.otherPrice || why.otherShop.trim() !== f.otherShop))
@@ -181,6 +182,8 @@ function FollowDetail({ f, today, onEdit, onDeleted, onClosed }: { f: FollowUp; 
   }
   async function move(status: FollowStatus) {
     if (status === f.status) return
+    // Did not buy always asks why, right away.
+    if (status === 'lost') return setAsking(true)
     setBusy(true)
     const step = stepBy('status', '', status)
     try {
@@ -196,6 +199,16 @@ function FollowDetail({ f, today, onEdit, onDeleted, onClosed }: { f: FollowUp; 
     try {
       await followups.setReason(f, r)
       track('followups', 'followup.step', { what: label(f), note: `${t('Reason')}: ${reasonText(r)}`, ref: f.id })
+    } catch (e) { refused(e) }
+    setBusy(false)
+  }
+  async function lost(r: { reason: Reason; otherPrice: number; otherShop: string }, said: string) {
+    setBusy(true)
+    try {
+      await followups.notBought(f, r, said)
+      track('followups', 'followup.step', { what: label(f), note: `${t('Status')}: ${t(STATUS_LABEL.lost)} · ${reasonText(r)}`, ref: f.id })
+      setAsking(false)
+      onClosed({ ...f, ...lostPatch(f, r, said), updatedAt: Date.now() })
     } catch (e) { refused(e) }
     setBusy(false)
   }
@@ -225,6 +238,7 @@ function FollowDetail({ f, today, onEdit, onDeleted, onClosed }: { f: FollowUp; 
           {mayDelete() && <button className="btn btn-sm mt-del" onClick={remove} aria-label={t('Delete')}><Icon name="trash" size={18} /></button>}
         </div>
       </div>
+      {asking && <LostSheet f={f} busy={busy} onSave={lost} onClose={() => setAsking(false)} />}
       <dl className="mt-kv">
         <dt>{t('Number')}</dt><dd dir="ltr">{f.phone || '—'}</dd>
         <dt>{t('Sales man')}</dt><dd dir="auto">{f.sales || '—'}</dd>
@@ -322,6 +336,37 @@ function FollowDetail({ f, today, onEdit, onDeleted, onClosed }: { f: FollowUp; 
         </ol>
       </div>
     </div>
+  )
+}
+
+/** Choosing Did not buy: why (required), the price and shop they found, and what they said. */
+function LostSheet({ f, busy, onSave, onClose }: { f: FollowUp; busy: boolean; onSave: (r: { reason: Reason; otherPrice: number; otherShop: string }, said: string) => void; onClose: () => void }) {
+  const [reason, setReason] = useState<Reason>(f.reason)
+  const [price, setPrice] = useState(f.otherPrice ? String(f.otherPrice) : '')
+  const [shop, setShop] = useState(f.otherShop)
+  const [said, setSaid] = useState('')
+  const otherPrice = parseMoney(price) ?? 0
+  const ok = reason !== '' && parseMoney(price) !== undefined
+  return (
+    <Sheet title={t('Why did they not buy?')} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn btn-primary" disabled={!ok || busy} onClick={() => onSave({ reason, otherPrice: asksPrice(reason) ? otherPrice : 0, otherShop: asksPrice(reason) ? shop : '' }, said)}>{t('Save as Did not buy')}</button></>}>
+      <div className="form">
+        <div className="fu-reasons" role="radiogroup" aria-label={t('Reason')}>
+          {REASONS.filter((r) => r !== '').map((r) => (
+            <button key={r} type="button" role="radio" aria-checked={reason === r} className={reason === r ? 'on' : ''} onClick={() => setReason(r)}>{t(REASON_LABEL[r])}</button>
+          ))}
+        </div>
+        {asksPrice(reason) && (
+          <div className="form-row two">
+            <label><span>{t('Price they found (EGP)')}</span><input inputMode="numeric" dir="ltr" value={price} placeholder="0" onChange={(e) => setPrice(e.target.value)} /></label>
+            <label><span>{t('Which shop')}</span><input dir="auto" value={shop} onChange={(e) => setShop(e.target.value)} /></label>
+          </div>
+        )}
+        {asksPrice(reason) && otherPrice > 0 && <p className="hint"><GapText f={{ ...f, otherPrice }} /></p>}
+        <label><span>{t(reason === 'store' ? 'What went wrong in the store?' : reason === 'product' ? 'What were they looking for?' : 'What did the customer say? (optional)')}</span>
+          <textarea rows={3} dir="auto" value={said} onChange={(e) => setSaid(e.target.value)} /></label>
+      </div>
+    </Sheet>
   )
 }
 

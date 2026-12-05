@@ -1262,6 +1262,9 @@ main > .mt, main > .hr { padding-inline: 0; }
 .fu-total { border-top: 1px solid var(--border); padding-top: 6px; font-weight: 700; }
 .fu-total b { font-size: 1.05rem; }
 .fu-why { display: grid; gap: 8px; }
+.fu-reasons { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.fu-reasons button { text-align: start; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 600; font-size: 0.9rem; }
+.fu-reasons button.on { border-color: var(--accent); background: var(--accent-soft, var(--surface-2)); color: var(--accent); }
 /* Leads (Online sales) reuse the Maintenance list and detail. */
 .leads-due { text-align: start; width: 100%; background: var(--warn-soft); color: var(--warn); font-weight: 600; }
 .leads-due b { margin-inline-start: 6px; text-decoration: underline; }
