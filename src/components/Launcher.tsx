@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import { cairoNow } from '../data/logic'
 import { locale, t } from '../i18n'
-import { Avatar, Icon } from './ui'
+import { Avatar, Icon, NavLink } from './ui'
 
 export type LauncherItem = { id: string; label: string; icon: string }
 
@@ -66,15 +66,18 @@ export function Launcher({ items, counts, alerts = [], name, uid, photo, onGo, o
   const first = name.split(/[\s@]/)[0]
   const hour = Number(cairoNow().time.slice(0, 2))
   const hello = hour < 12 ? t('Good morning') : hour < 18 ? t('Good afternoon') : t('Good evening')
-  const tile = (x: LauncherItem, onClick: () => void) => (
-    <button key={x.id} className="launch-tile" onClick={onClick}>
+  const tile = (x: LauncherItem, onClick: () => void, link = true) => {
+    const inner = (<>
       <span className="launch-icon">
         <AppIcon id={x.id} icon={x.icon} />
         {counts[x.id] ? <i className={x.id === 'fix' ? 'badge badge-bad' : 'badge'}>{counts[x.id]}</i> : alerts.includes(x.id) ? <i className="badge badge-bad badge-dot" aria-label={t('Needs a look')}>!</i> : null}
       </span>
       <span className="launch-label">{t(x.label)}</span>
-    </button>
-  )
+    </>)
+    return link
+      ? <NavLink key={x.id} to={x.id} className="launch-tile" onGo={onClick}>{inner}</NavLink>
+      : <button key={x.id} className="launch-tile" onClick={onClick}>{inner}</button>
+  }
   return (
     <div className="launcher">
       <header className="launch-head">
@@ -86,7 +89,7 @@ export function Launcher({ items, counts, alerts = [], name, uid, photo, onGo, o
       </header>
       <nav className="launch-grid" aria-label={t('Apps')}>
         {list.map((x) => tile(x, () => onGo(x.id)))}
-        {tile({ id: 'settings', label: 'Settings', icon: 'settings' }, onSettings)}
+        {tile({ id: 'settings', label: 'Settings', icon: 'settings' }, onSettings, false)}
       </nav>
     </div>
   )
