@@ -47,7 +47,7 @@ for (let i = 0; i < reqs.length; i++) {
     if (f.layer === 'front' || f.layer === 'back') o.layer = f.layer; else delete o.layer;
     if (p.build && f.turn === true) o.r = 1; else delete o.r;
     // cutAt: when the cut changed. A saved cut-out older than that is not reused (Match Items Folder Photo), so the photo is cut again.
-    if (f.photo_cut === 'whole' && o.cut !== 'whole') { o.cut = 'whole'; o.cutAt = now; recut[f.key] = true; }
+    if ((f.photo_cut === 'whole' || f.photo_cut === 'main') && o.cut !== f.photo_cut) { o.cut = f.photo_cut; o.cutAt = now; recut[f.key] = true; }
     else if (f.photo_cut === 'normal' && o.cut) { delete o.cut; o.cutAt = now; recut[f.key] = true; }
     if (f.next_photo === true) next[f.key] = true;
     if (Object.keys(o).length) parts[f.key] = o; else delete parts[f.key];

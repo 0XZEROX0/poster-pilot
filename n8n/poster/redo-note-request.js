@@ -10,7 +10,7 @@ const DESCR = {
   move_y: 'move up or down: positive = up, as a fraction of the REF height (about -0.4 to 0.4; 0 = no move). Products stand on the podium: only move one up if the note asks for it',
   layer: "'front' = in front of the others, 'back' = behind the others, 'auto' = the poster decides",
   turn: 'true = turn the part a quarter (upright <-> flat); PC builds only, mostly for the graphics card',
-  photo_cut: "how the product is cut out of its photo: 'whole' = keep EVERYTHING in the photo except its plain background (use it when the cut-out lost part of the product, for example a case sold together with its power supply where only one of them is left, or a missing cable / stand / box that belongs to it); 'normal' = the usual AI cut-out; 'keep' = no change",
+  photo_cut: "how the product is cut out of its photo: 'whole' = keep EVERYTHING in the photo except its plain background (use it when the cut-out lost part of the product, for example a case sold together with its power supply where only one of them is left, or a missing cable / stand / box that belongs to it); 'main' = keep ONLY the biggest object in the photo and drop the smaller separate things next to it (use it when the note wants something removed from a product's picture, for example a case photo that also shows its power supply, a box, a remote or a cable, and only the case should stay); 'normal' = back to the usual AI cut-out (only to undo an earlier 'whole' or 'main'); 'keep' = no change. Look at the picture: something the note wants removed that is NOT its own entry in the list above is part of another product's photo, so use 'main' on that product",
   next_photo: 'true = use the next photo of this product from the website (when the note says the photo itself is wrong: wrong product, wrong colour, a box instead of the product...)'
 };
 for (let i = 0; i < prep.length; i++) {
@@ -52,7 +52,7 @@ for (let i = 0; i < prep.length; i++) {
       cannot: { type: 'string' },
       parts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['key', 'size', 'move_x', 'move_y', 'layer', 'turn', 'photo_cut', 'next_photo'],
         properties: { key: { type: 'string', enum: keys }, size: { type: 'number' }, move_x: { type: 'number' }, move_y: { type: 'number' },
-          layer: { type: 'string', enum: ['auto', 'front', 'back'] }, turn: { type: 'boolean' }, photo_cut: { type: 'string', enum: ['keep', 'whole', 'normal'] }, next_photo: { type: 'boolean' } } } }
+          layer: { type: 'string', enum: ['auto', 'front', 'back'] }, turn: { type: 'boolean' }, photo_cut: { type: 'string', enum: ['keep', 'whole', 'main', 'normal'] }, next_photo: { type: 'boolean' } } } }
     }
   };
   const content = [];

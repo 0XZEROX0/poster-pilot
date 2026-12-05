@@ -60,3 +60,6 @@ At the start of each run (after `List Background Files`):
 5. `Redo note: Apply to layout` (`redo-note-layout.js`, after `Multi Item Layout`) applies size / move / layer to the page;
    for PC builds it merges with the AI check's fixes. Missing anchors are listed in `redo_layout_note`.
 6. `AI Check: Prepare` tells the checker about the note so it does not undo it.
+7. Photo cut `main` (2026-12-05): "remove the power supply from the case photo". The whole photo is used (`RAM: Keep Whole
+   Photo`) and the page's cut keeps only the biggest object of that product's photo (`onlyBig` in `Redo note: Apply to layout`).
+   Works when the other thing stands apart from the product in the photo on a plain background.
