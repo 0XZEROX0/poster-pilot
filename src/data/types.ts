@@ -75,7 +75,7 @@ export type Post = {
   /** With variants: the product name shown once on the poster and in the caption. */
   title?: string
   /**
-   * A PC build sent from Prices (perm 'prices.builds.send'): its parts, so the poster shows every part around one
+   * A PC build sent from Prices (perm 'prices.designer'): its parts, so the poster shows every part around one
    * hero part (case, motherboard or graphics card) with the spec list in a text block. The only item is the build itself.
    */
   build?: PostBuild
@@ -192,7 +192,7 @@ export type Post = {
   commentNote?: string
   /**
    * Posts made from designs posted together (an album): a first comment of its own on each photo of the Facebook album
-   * ('comment.photos'), by the photo's Drive id (media[].id). Facebook only: an Instagram carousel takes comments on the
+   * (with 'schedule'), by the photo's Drive id (media[].id). Facebook only: an Instagram carousel takes comments on the
    * whole post, not on one photo. Uses commentState and commentDue with the post's own first comment. App only.
    */
   photoComments?: PhotoComment[]

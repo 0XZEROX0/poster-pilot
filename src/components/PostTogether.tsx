@@ -14,7 +14,7 @@ import { dayLabel, Icon, showToast, timeLabel } from './ui'
 const NOTICE_MIN = 20
 
 /** True when this person may post several designs together ('schedule.together', with Schedule). */
-export const mayPostTogether = () => allowed('schedule') && allowed('schedule.together')
+export const mayPostTogether = () => allowed('schedule')
 
 /** The picked designs that can go together, in the order they were picked, at most 10. */
 export function togetherPick(data: Data, ids: string[]): Post[] {
@@ -38,8 +38,8 @@ export function PostTogetherSheet({ data, ids, day, time, onClose, onDone }: { d
   const skipped = ids.length - order.length
   const photos = order.flatMap(photosOf).slice(0, MAX_TOGETHER)
   // The first comment, set before posting: the album's own (Facebook, and Instagram if ticked) and one on each photo.
-  const mayComment = allowed('schedule.comment')
-  const mayPhotos = mayComment && allowed('comment.photos')
+  const mayComment = allowed('schedule')
+  const mayPhotos = mayComment
   const [comment, setComment] = useState<Partial<Post>>(() => ({
     // Designs that had their own first comment keep it, on their photo of the album.
     photoComments: mayPhotos ? cleanPhotoComments(order.map((p) => {

@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { allowed } from '../data/store'
 import { bulkPatches, newProductId, parseMoney, prices, TAG_LABEL, tagOf, type PriceTag, type ItemPatch, type ManyStep, type PriceCategory, type PriceItem } from '../data/prices'
 import { costKey, costs, type CostMap } from '../data/costs'
 import { t, tn } from '../i18n'
@@ -245,7 +244,7 @@ export function PriceSendSheet({ list, onClose, onSent }: { list: Ticked[]; onCl
               <li key={`${cat.id}/${item.id}`}>
                 <span dir="auto">{item.name}</span>
                 <span className="send-tags">
-                  {allowed('prices.tags') && tagOf(item) && <span className={`ptag ptag-${tagOf(item)}`}>{t(TAG_LABEL[tagOf(item) as PriceTag])}</span>}
+                  {tagOf(item) && <span className={`ptag ptag-${tagOf(item)}`}>{t(TAG_LABEL[tagOf(item) as PriceTag])}</span>}
                   {!item.web && <span className="chip chip-warn">{t('Not on the website')}</span>}
                 </span>
               </li>
