@@ -372,6 +372,13 @@ await ok('build-send role sends a PC build with its parts', setDoc(doc(pricer, '
 await no('build-send role sends a build with a strange middle part', setDoc(doc(pricer, 'posts/pb2'), { items: [], createdBy: 'u-hr2', zone: 'offer', build: buildOf('ram') }))
 await no('build-send role sends a build without parts', setDoc(doc(pricer, 'posts/pb3'), { items: [], createdBy: 'u-hr2', zone: 'offer', build: { parts: [], hero: '' } }))
 await no('build-send role changes the parts later', updateDoc(doc(pricer, 'posts/pb1'), { build: buildOf('case') }))
+// Change products in Fix: the parts of a PC build (and the products of a post) with their own permission.
+await ok('owner gives a role Change products in Fix', setDoc(doc(boss, 'roles/pricer'), { name: 'Pricer', perms: ['prices.builds.send', 'fix.items'] }))
+await ok('a part of a PC build is changed', updateDoc(doc(pricer, 'posts/pb1'), { build: { parts: [{ slot: 'case', name: 'Case Z', qty: 1 }, { slot: 'cpu', name: 'CPU Y', qty: 1 }], hero: 'mb' }, feedback: 'Redo', 'appEdits.build': { parts: [{ slot: 'case', name: 'Case Z', qty: 1 }, { slot: 'cpu', name: 'CPU Y', qty: 1 }], hero: 'mb' } }))
+await no('a PC build left with no parts', updateDoc(doc(pricer, 'posts/pb1'), { build: { parts: [], hero: '' } }))
+await no('a build put on a post that is not a PC build', updateDoc(doc(pricer, 'posts/sb1'), { build: buildOf() }))
+await ok('the products of a post are changed in Fix', updateDoc(doc(pricer, 'posts/sb1'), { items: [{ category: 'CPU', name: 'CPU Y', manualPhoto: '', nextPhoto: false, slot: 1 }] }))
+await ok('owner takes Change products in Fix away again', setDoc(doc(boss, 'roles/pricer'), { name: 'Pricer', perms: ['prices.builds.send'] }))
 await no('build-send role chooses part photos (no Choose photos of PC build parts)', updateDoc(doc(pricer, 'posts/pb1'), { partPhotos: { case: 'https://x/c.png' } }))
 await ok('owner gives the build sender Choose photos of PC build parts', setDoc(doc(boss, 'roles/pricer'), { name: 'Pricer', perms: ['prices.builds.send', 'builds.photos'] }))
 await ok('part photos are chosen for a build', updateDoc(doc(pricer, 'posts/pb1'), { partPhotos: { case: 'https://x/c.png', cpu: 'https://x/p.png' } }))
