@@ -23,6 +23,7 @@ export const ACTIVITY_ACTS = {
   settings: ['templates.saved', 'engine.run', 'comment.templates'],
   tickets: ['ticket.opened', 'ticket.step', 'ticket.edited', 'ticket.deleted', 'ticket.step_removed'],
   leads: ['lead.added', 'lead.edited', 'lead.step', 'lead.deleted'],
+  followups: ['followup.saved', 'followup.edited', 'followup.step', 'followup.deleted'],
   orders: ['order.added', 'order.edited', 'order.step', 'order.step_removed', 'order.deleted'],
   hr: ['hr.settings', 'hr.shifts', 'hr.fixed', 'hr.penalty', 'hr.penalty_removed', 'hr.file', 'hr.note', 'hr.leave_ok', 'hr.leave_no', 'hr.review', 'hr.device', 'hr.staff', 'hr.leave_rules', 'hr.penalty_rules', 'hr.auto_penalties', 'hr.kpi', 'hr.kpi_setup', 'hr.bonus', 'hr.bonus_rules'],
 } as const
@@ -30,10 +31,10 @@ type AppWrites = typeof ACTIVITY_ACTS
 export type WriteApp = keyof AppWrites
 
 /** The apps the Activity page filters by. Engine and website lines carry their own app. */
-export const APPS = ['posters', 'prices', 'builder', 'orders', 'leads', 'tickets', 'hr', 'people', 'settings', 'website', 'engine'] as const
+export const APPS = ['posters', 'prices', 'builder', 'orders', 'leads', 'followups', 'tickets', 'hr', 'people', 'settings', 'website', 'engine'] as const
 export type ActivityApp = (typeof APPS)[number]
 export const APP_LABEL: Record<ActivityApp, string> = {
-  posters: 'Offers and posters', prices: 'Prices', builder: 'Builder', orders: 'Orders', leads: 'Leads', tickets: 'Maintenance', hr: 'HR', people: 'People', settings: 'Settings', website: 'Website', engine: 'Engine',
+  posters: 'Offers and posters', prices: 'Prices', builder: 'Builder', orders: 'Orders', leads: 'Leads', followups: 'Store follow-up', tickets: 'Maintenance', hr: 'HR', people: 'People', settings: 'Settings', website: 'Website', engine: 'Engine',
 }
 
 /** English text for each kind of line that is not a post's history line (those are in history.ts). */
@@ -63,6 +64,10 @@ export const ACTIVITY_TEXT: Record<string, string> = {
   'lead.edited': 'Lead details changed',
   'lead.step': 'Lead follow-up added',
   'lead.deleted': 'Lead deleted',
+  'followup.saved': 'Quote saved for follow-up',
+  'followup.edited': 'Follow-up details changed',
+  'followup.step': 'Follow-up call logged',
+  'followup.deleted': 'Follow-up deleted',
   'order.added': 'Order added by hand',
   'order.edited': 'Order details changed',
   'order.step': 'Order step added',

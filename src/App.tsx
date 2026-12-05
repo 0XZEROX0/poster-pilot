@@ -32,6 +32,7 @@ const LOADERS = {
   health: () => import('./components/HealthView').then((m) => ({ default: m.HealthView })),
   maintenance: () => import('./components/MaintenanceView').then((m) => ({ default: m.MaintenanceView })),
   leads: () => import('./components/LeadsView').then((m) => ({ default: m.LeadsView })),
+  followups: () => import('./components/FollowUpsView').then((m) => ({ default: m.FollowUpsView })),
   hub: () => import('./components/HubView').then((m) => ({ default: m.HubView })),
   orders: () => import('./components/OrdersView').then((m) => ({ default: m.OrdersView })),
   prices: () => import('./components/PricesView').then((m) => ({ default: m.PricesView })),
@@ -51,6 +52,7 @@ const ActivityView = lazy(LOADERS.activity)
 const HealthView = lazy(LOADERS.health)
 const MaintenanceView = lazy(LOADERS.maintenance)
 const LeadsView = lazy(LOADERS.leads)
+const FollowUpsView = lazy(LOADERS.followups)
 const HubView = lazy(LOADERS.hub)
 const OrdersView = lazy(LOADERS.orders)
 const PricesView = lazy(LOADERS.prices)
@@ -89,6 +91,7 @@ const ALL_TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'builder', label: 'Builder', icon: 'builder' },
   { id: 'orders', label: 'Orders', icon: 'cart' },
   { id: 'leads', label: 'Leads', icon: 'user' },
+  { id: 'followups', label: 'Store follow-up', icon: 'phone' },
   { id: 'calendar', label: 'Planner', icon: 'calendar' },
   { id: 'brainstorm', label: 'Brainstorm', icon: 'idea' },
   { id: 'posted', label: 'Posted', icon: 'posted' },
@@ -131,7 +134,7 @@ export default function App() {
   const [wanted, setTab] = useState<Tab>(tabFromHash)
   // The app grid (default) or the older sidebar layout, chosen in Settings.
   const solo = useLayout() === 'grid'
-  const TABS = ALL_TABS.filter((x) => (x.id === 'dashboard' ? solo : true)).filter((x) => x.id === 'home' || x.id === 'dashboard' || x.id === 'hub' || x.id === 'activity' || x.id === 'health' || x.id === 'brainstorm' || x.id === 'maintenance' || x.id === 'orders' || x.id === 'leads' || x.id === 'hr' || x.id === 'offers' || seesPage(x.id)).filter((x) => (x.id === 'hr' ? allowed('hr.clock') || allowed('hr.fix') || allowed('hr') || allowed('hr.device') || allowed('hr.staff') || allowed('hr.leave') || allowed('hr.pen') : x.id === 'maintenance' ? allowed('tickets') || allowed('tickets.edit') : x.id === 'leads' ? allowed('leads') || allowed('leads.edit') || allowed('leads.delete') : x.id === 'orders' ? allowed('orders') || allowed('orders.edit') || allowed('orders.change') || allowed('orders.delete') : x.id === 'offers' ? seesDesigner() : x.id === 'hub' ? seesHub() : !NEEDS[x.id] || allowed(NEEDS[x.id]!)))
+  const TABS = ALL_TABS.filter((x) => (x.id === 'dashboard' ? solo : true)).filter((x) => x.id === 'home' || x.id === 'dashboard' || x.id === 'hub' || x.id === 'activity' || x.id === 'health' || x.id === 'brainstorm' || x.id === 'maintenance' || x.id === 'orders' || x.id === 'leads' || x.id === 'followups' || x.id === 'hr' || x.id === 'offers' || seesPage(x.id)).filter((x) => (x.id === 'hr' ? allowed('hr.clock') || allowed('hr.fix') || allowed('hr') || allowed('hr.device') || allowed('hr.staff') || allowed('hr.leave') || allowed('hr.pen') : x.id === 'maintenance' ? allowed('tickets') || allowed('tickets.edit') : x.id === 'leads' ? allowed('leads') || allowed('leads.edit') || allowed('leads.delete') : x.id === 'followups' ? allowed('followups') || allowed('followups.edit') || allowed('followups.delete') : x.id === 'orders' ? allowed('orders') || allowed('orders.edit') || allowed('orders.change') || allowed('orders.delete') : x.id === 'offers' ? seesDesigner() : x.id === 'hub' ? seesHub() : !NEEDS[x.id] || allowed(NEEDS[x.id]!)))
   const tab = TABS.some((x) => x.id === wanted) ? wanted : 'home'
   const canAdd = allowed('offers.create')
   const [overlay, setOverlay] = useState<Overlay>(null)
@@ -295,6 +298,8 @@ export default function App() {
     <MaintenanceView />
   ) : tab === 'leads' ? (
     <LeadsView />
+  ) : tab === 'followups' ? (
+    <FollowUpsView />
   ) : tab === 'hub' ? (
     <HubView onOpenTask={openTask} />
   ) : tab === 'orders' ? (

@@ -1099,7 +1099,7 @@ button.stock:hover { filter: brightness(1.15); }
 .bx-more:hover { background: var(--accent-soft); }
 .bx-part .bl-qty { background: var(--surface-2); border-radius: 999px; padding: 2px; }
 @media (max-width: 560px) { .bx-more { margin-inline-start: 56px; } }
-.bx-head .builder-who { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bx-head .builder-who { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .bx-head .builder-who label { min-width: 0; }
 .bx-links { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .bx-links .chip-btn { flex: none; white-space: nowrap; }
@@ -1250,7 +1250,18 @@ button.stock:hover { filter: brightness(1.15); }
 .mt { display: flex; flex-direction: column; gap: 14px; padding: 4px 16px 110px; min-width: 0; }
 /* On the phone the page already has its 16px side margin: no second one. */
 main > .mt, main > .hr { padding-inline: 0; }
-.page-maintenance .mt, .page-leads .mt { padding: 0; }
+.page-maintenance .mt, .page-leads .mt, .page-followups .mt { padding: 0; }
+/* Store follow-up: the quotation the customer got, and why they did not buy. */
+.fu-quote { background: var(--surface-2); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; }
+.fu-quote .mt-h3 { margin: 0; }
+.fu-quote ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 0.88rem; }
+.fu-quote li, .fu-sub, .fu-total { display: flex; justify-content: space-between; gap: 12px; }
+.fu-quote li span { min-width: 0; overflow-wrap: anywhere; }
+.fu-quote li b, .fu-sub b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fu-sub { color: var(--good); font-size: 0.88rem; }
+.fu-total { border-top: 1px solid var(--border); padding-top: 6px; font-weight: 700; }
+.fu-total b { font-size: 1.05rem; }
+.fu-why { display: grid; gap: 8px; }
 /* Leads (Online sales) reuse the Maintenance list and detail. */
 .leads-due { text-align: start; width: 100%; background: var(--warn-soft); color: var(--warn); font-weight: 600; }
 .leads-due b { margin-inline-start: 6px; text-decoration: underline; }
