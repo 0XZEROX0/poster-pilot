@@ -40,10 +40,10 @@ describe('order steps', () => {
     expect(leftOf(o)).toBe(4700)
     o = { ...o, ...applyStep(o, st('date', { date: '2026-11-18', time: '17:00' })) }
     expect([o.date, o.time]).toEqual(['2026-11-18', '17:00'])
-    expect(progressOf(o)).toEqual([true, false, false, false, false])
+    expect(progressOf(o)).toEqual([true, false, false, false])
     o = { ...o, ...applyStep(o, st('paid', { amount: 4700, method: 'Cash' })) }
     expect(leftOf(o)).toBe(0)
-    expect(progressOf(o)).toEqual([true, false, true, false, false])
+    expect(progressOf(o)).toEqual([true, false, false, false])
   })
   it('taking out the price step goes back to the earlier price', () => {
     const o = { ...base, steps: [st('placed'), st('price', { amount: 5100 }), st('price', { amount: 5000 })], agreed: 5000 }
@@ -353,5 +353,42 @@ describe('sales insights', () => {
     expect(t.buckets.map((b) => b.sums.sales)).toEqual([0, 500, 0])
     expect(timeline([], null, { from: '2026-01-01', to: '2026-11-30' }).buckets).toHaveLength(11)
     expect(timeline([], null, { from: '2026-09-01', to: '2026-11-30' }).buckets.at(-1)!.to).toBe('2026-11-30')
+  })
+})
+
+import { byTimeToComplete, inFilter, progressSteps, quickSteps, stepButton } from '../src/data/orders'
+describe('pickup and delivery steps', () => {
+  const dl = { ...base, delivery: 'delivery' as const }
+  it('has four marks for pickup and five for delivery', () => {
+    expect(progressSteps(base)).toEqual(['Placed', 'Confirmed', 'Ready', 'Completed'])
+    expect(progressSteps(dl)).toEqual(['Placed', 'Confirmed', 'Ready for shipping', 'Out for delivery', 'Delivered'])
+    const p = { ...base, ...applyStep(base, st('confirmed')) }
+    expect(progressOf({ ...p, ...applyStep(p, st('ready')) })).toEqual([true, true, true, false])
+    const d = { ...dl, ...applyStep(dl, st('confirmed')) }
+    expect(progressOf({ ...d, ...applyStep(d, st('out')) })).toEqual([true, true, true, true, false])
+    expect(progressOf({ ...d, ...applyStep(d, st('delivered')) })).toEqual([true, true, true, true, true])
+  })
+  it('offers the buttons that fit, each until done', () => {
+    expect(quickSteps(base)).toEqual(['called', 'confirmed', 'date', 'paid', 'price', 'ready', 'delivered', 'cancelled', 'note'])
+    const d = { ...dl, ...applyStep(dl, st('confirmed')) }
+    expect(quickSteps(d)).toEqual(['called', 'date', 'paid', 'price', 'ready', 'out', 'delivered', 'cancelled', 'note'])
+    expect(quickSteps({ ...d, steps: [...d.steps, st('ready')] })).toEqual(['called', 'date', 'paid', 'price', 'out', 'delivered', 'cancelled', 'note'])
+    expect(stepButton('ready', 'pickup')).toBe('Ready (held in store)')
+    expect(stepButton('ready', 'delivery')).toBe('Ready for shipping')
+  })
+  it('sorts the status filter: new, open, confirmed, out for delivery', () => {
+    expect(inFilter(base, 'new')).toBe(true)
+    const called = { ...base, steps: [...base.steps, st('called')] }
+    expect([inFilter(called, 'new'), inFilter(called, 'open')]).toEqual([false, true])
+    const conf = { ...dl, status: 'confirmed' as const }
+    expect([inFilter(conf, 'confirmed'), inFilter(conf, 'out'), inFilter({ ...conf, delivery: 'pickup' as const }, 'out')]).toEqual([true, true, false])
+    expect(inFilter({ ...base, status: 'refunded' as const }, 'cancelled')).toBe(true)
+  })
+  it('puts pickups with a day first for time to complete', () => {
+    const a = { delivery: 'pickup' as const, date: '2026-12-09', time: '', placedAt: 1 }
+    const b = { delivery: 'pickup' as const, date: '2026-12-08', time: '18:00', placedAt: 2 }
+    const c = { delivery: 'delivery' as const, date: '2026-12-01', time: '', placedAt: 3 }
+    const d = { delivery: 'pickup' as const, date: '', time: '', placedAt: 4 }
+    expect([a, b, c, d].sort(byTimeToComplete).map((x) => x.placedAt)).toEqual([2, 1, 4, 3])
   })
 })

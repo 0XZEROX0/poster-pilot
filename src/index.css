@@ -2489,3 +2489,43 @@ a.nav-link { text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .hub-manage { border-top: 1px solid var(--line, #e5e7eb); padding-top: 10px; align-items: center; }
 .hub-manage select { min-width: 150px; }
 .hub-edit { border-top: 1px solid var(--line, #e5e7eb); padding-top: 10px; }
+
+/* ---- Orders > Sales: the sales breakdown (OrderStats Breakdown) ----
+   One calm card: a drop-down picks how the sales are split, then one row per name, biggest first, with a thin share bar.
+   Desktop lines the numbers up in columns under quiet headings; a phone stacks each row (name and sales on top). */
+.os-bd { display: grid; gap: 0; padding: 16px 18px; margin-top: 18px; }
+.os-bd-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 16px; padding-bottom: 12px; }
+.os-bd-head h3 { margin: 0; font-size: 1.02rem; }
+.os-bd-head .ff { min-width: 220px; }
+.os-bd-list { list-style: none; margin: 0; padding: 0; }
+.os-bd-cols, .os-bd-row { display: grid; grid-template-columns: minmax(120px, 1.3fr) minmax(110px, 1fr) 70px 86px 130px; gap: 6px 16px; align-items: center; }
+.os-bd.cost .os-bd-cols, .os-bd.cost .os-bd-row { grid-template-columns: minmax(120px, 1.3fr) minmax(110px, 1fr) 70px 86px 120px 130px; }
+.os-bd-cols { font-size: 0.74rem; font-weight: 600; color: var(--muted); padding: 8px 0; border-bottom: 1px solid var(--border); }
+.os-bd-row { padding: 11px 0; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.os-bd-list .os-bd-row:last-child { border-bottom: 0; }
+.os-bd .num { text-align: end; white-space: nowrap; }
+.os-bd-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.os-bd-share { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.os-bd-share small { color: var(--muted); font-size: 0.78rem; min-width: 34px; text-align: end; }
+.os-bd-bar { flex: 1; height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.os-bd-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); opacity: 0.85; }
+.os-bd-meta { display: contents; }
+.os-bd-n { color: var(--text-2); font-size: 0.92rem; }
+.os-bd-n small { display: none; }
+.os-bd-sales { font-size: 0.98rem; }
+.os-bd-total { border-top: 1px solid var(--border); margin-top: 2px; padding: 12px 0 0; border-bottom: 0; }
+.os-bd-total .os-bd-name { color: var(--muted); }
+@media (max-width: 760px) {
+  .os-bd { padding: 14px; }
+  .os-bd-head .ff { min-width: 0; flex: 1 1 100%; }
+  .os-bd-cols { display: none; }
+  .os-bd-row, .os-bd.cost .os-bd-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name sales' 'share share' 'meta meta'; gap: 6px 12px; }
+  .os-bd-name { grid-area: name; }
+  .os-bd-sales { grid-area: sales; }
+  .os-bd-share { grid-area: share; }
+  .os-bd-total .os-bd-share { display: none; }
+  /* The small numbers sit on one quiet line under the bar, each with its own word. */
+  .os-bd-meta { grid-area: meta; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .os-bd-n { font-size: 0.8rem; }
+  .os-bd-n small { display: inline; color: var(--muted); }
+}
