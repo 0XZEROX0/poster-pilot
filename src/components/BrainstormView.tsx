@@ -61,7 +61,9 @@ export function BrainstormView({ data, onOpen }: { data: Data; onOpen: (id: stri
   const dayOf = new Map<string, string>()
   for (const [d, ids] of Object.entries(plan)) for (const id of ids) dayOf.set(id, d)
   // Designs that went into a "Post together" post are posted with it, not on their own.
-  const allTray = data.posts.filter((p) => plannable(p) && !inAlbum(p, data.posts))
+  // A post that already has a date and time is scheduled, so it leaves the list; "Cancel schedule" brings it back.
+  // A post Facebook or Instagram refused keeps its time but stays, so it can be planned again.
+  const allTray = data.posts.filter((p) => plannable(p) && !inAlbum(p, data.posts) && (!whenOf(p) || Boolean(problemOf(p))))
   const tray = allTray
     .filter((p) => (!styleOn(allTray, style) || p.style === style) && (!categoryOn(allTray, category) || categoryOf(p) === category) && matchesSearch(p, query))
     .sort(byWhen)
