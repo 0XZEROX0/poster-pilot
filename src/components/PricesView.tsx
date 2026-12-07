@@ -129,9 +129,11 @@ export function PricesView({ data }: { data: Data }) {
   // A build or bundle with a part that is out of stock in the price list is marked, and so is that part.
   const outOf = (item: PriceItem) => (item.kind ? partsOut(item.parts, cats).length : 0)
   const openItem = (c: PriceCategory, item: PriceItem) => (item.kind && canBuilds ? setBundle({ cat: c.id, item }) : setOpen({ cat: c.id, item }))
-  // Ticking products: to change or delete many at once ('prices.bulk'), or send them to Designer ('prices.designer').
+  // Ticking products: to change or delete many at once ('prices.bulk'), or send them to Designer. Everyone who may send
+  // to Designer can tick: 'Send products to Designer', 'Send bundles/PC builds to Designer', or 'Create offers' (who can
+  // add offers in Designer itself). Without 'prices.bulk' the bar shows only the send buttons, never Edit or Delete.
   const canMany = canEdit && allowed('prices.bulk')
-  const canSend = allowed('prices.designer')
+  const canSend = allowed('prices.designer') || allowed('offers.create') || canBundleSend || canBuildSend
   // 'Send products to a member': ticked products go to someone's tasks, with what to do and a note.
   const canSendTo = allowed('prices.sendto')
   const canTick = canMany || canSend || canSendTo
