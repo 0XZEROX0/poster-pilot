@@ -17,11 +17,13 @@ import { VersionPicker, type PickedVersion } from './VersionPicker'
 // become one offer each (each with its own prices) or, up to 3, one offer with all of them.
 // A PC build ('Send PC builds to Designer') comes with `startBuild`: its parts go on the post, and the person picks
 // which part stands in the middle of the poster.
-export function NewPostSheet({ data, onClose, start, startPrices, startBuild }: { data: Data; onClose: () => void; start?: Product[]; startPrices?: { before: string; after: string }; startBuild?: PostBuild }) {
+// A bundle ('Send bundles to Designer') comes with `startBundle`: its products are the items, one offer with all of them,
+// each with its own photo, name and place on the poster, like a design made by adding the products (up to 4).
+export function NewPostSheet({ data, onClose, start, startPrices, startBuild, startBundle }: { data: Data; onClose: () => void; start?: Product[]; startPrices?: { before: string; after: string }; startBuild?: PostBuild; startBundle?: boolean }) {
   const [picked, setPicked] = useState<Product[]>(start ?? [])
   const fromPrices = Boolean(start)
   // One offer for each ticked product, or one offer with them all (only up to 3).
-  const [each, setEach] = useState((start?.length ?? 0) > 1)
+  const [each, setEach] = useState(!startBundle && (start?.length ?? 0) > 1)
   // Each offer's own prices in "one offer each", by product name. Price before starts as the list price.
   const [eachPrice, setEachPrice] = useState<Record<string, { before?: string; after?: string }>>({})
   // Versions of one product (colours, switches...): one name and one price on the poster, up to 4 items.
@@ -29,7 +31,8 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild }: 
   const [title, setTitle] = useState('')
   // Versions tapped on the website photos of the first picked product. When there are any, they are the post's items.
   const [versions, setVersions] = useState<PickedVersion[]>([])
-  const max = maxItems(variants)
+  // A bundle may fill all 4 places on the poster.
+  const max = startBundle ? maxItems(true) : maxItems(variants)
   // A bundle sent from Prices starts with its Before (the parts alone) and After (its own price).
   const [priceAfter, setPriceAfter] = useState(startPrices?.after ?? '')
   const [priceBefore, setPriceBefore] = useState(startPrices?.before ?? '')
@@ -109,7 +112,7 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild }: 
       return
     }
     if (variants && items.length < 2) return setError(t(picked.length === 1 ? 'Tap at least 2 versions on the website photos.' : 'Pick at least 2 versions.'))
-    if (picked.length > max) return setError(t('Up to 3 products. Tick "Versions of one product" for 4.'))
+    if (picked.length > max) return setError(t(startBundle ? 'Up to 4 products on one poster. Remove some.' : 'Up to 3 products. Tick "Versions of one product" for 4.'))
     await send(draft)
     showToast(t(selfApprove ? 'Offer sent to Designer. Its design waits under Designs.' : fromPrices ? 'Offer sent to Designer' : 'Post created'))
     onClose()
@@ -119,7 +122,7 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild }: 
   return (
     <Sheet title={t(fromPrices ? 'Send to Designer' : 'New design')} onClose={onClose} footer={<button className="btn btn-primary" disabled={busy} onClick={create}><Icon name={fromPrices ? 'designer' : 'plus'} size={18} />{createLabel}</button>}>
       <div className="form narrow">
-        {fromPrices && picked.length > 1 && (
+        {fromPrices && !startBundle && picked.length > 1 && (
           <div className="send-mode">
             <div className="seg" role="group" aria-label={t('How to send them')}>
               <button className={each ? 'on' : ''} aria-pressed={each} onClick={() => { setEach(true); setError('') }}>{t('One offer for each')}</button>
@@ -164,11 +167,11 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild }: 
           {picked.length < max && !fromPhotos && !build && <ProductSearch products={data.products} skip={picked.map((p) => p.name)} onPick={add} autoFocus />}
         </label>
         {build ? <BuildParts build={build} onHero={setHero} /> : <>
-        <p className="hint">{error ? <b className="bad">{error}</b> : t(variants ? 'Pick the product, then tap its versions on the website photos. Or add up to 4 products from the list.' : 'Add up to 3 products.')}</p>
-        <label className="check">
+        <p className="hint">{error ? <b className="bad">{error}</b> : t(startBundle ? 'Every product of the bundle is its own item on the poster, with its own photo. Up to 4.' : variants ? 'Pick the product, then tap its versions on the website photos. Or add up to 4 products from the list.' : 'Add up to 3 products.')}</p>
+        {!startBundle && <label className="check">
           <input type="checkbox" checked={variants} onChange={(e) => { setVariants(e.target.checked); setError('') }} />
           <span>{t('Versions of one product (colours, switches…): one name and one price, up to 4')}</span>
-        </label>
+        </label>}
         </>}
         {variants && picked.length > 0 && (picked.length === 1 || fromPhotos) && (
           <VersionPicker product={picked[0].name} max={max} value={versions} onChange={(v) => { setVersions(v); setError('') }} />
