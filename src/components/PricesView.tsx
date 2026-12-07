@@ -14,6 +14,8 @@ import { isCheaperElsewhere, mktOf } from '../data/priceMarket'
 import { Sheet } from './Sheet'
 import { Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
 import { useKept } from '../data/kept'
+import { brandIndex, brandsOf } from '../data/logic'
+import type { Product } from '../data/types'
 import type { Data } from '../data/types'
 import { deleteTicked, ManyEditSheet, PriceBulkBar, PriceSendSheet, TickBox, tickId } from './PriceBulk'
 import { NewPostSheet } from './NewPostSheet'
@@ -93,6 +95,20 @@ export function PricesView({ data }: { data: Data }) {
   const [stock, setStock] = useKept<StockFilter>('prices.stock', '')
   const canTags = allowed('prices.tags')
   const [webF, setWebF] = useKept<WebFilter>('prices.web', '')
+  // 'Brand and price filters': a Brand drop-down (Company column, product lines folded: Asus Prime and Asus Tuf are Asus)
+  // and a Price drop-down in bands of the price on its own. Without the permission neither shows nor filters.
+  const canFilters = allowed('prices.filters')
+  const [brandK, setBrand] = useKept('prices.brand', '')
+  const [priceK, setPrice] = useKept<PriceBand>('prices.price', '')
+  const brand = canFilters ? brandK : ''
+  const band = canFilters ? priceK : ''
+  const brandOf = useMemo(() => {
+    const list = cats.flatMap((c) => c.items.map((i) => ({ company: i.company ?? '', category: c.name, name: i.name }) as Product))
+    const idx = brandIndex(list)
+    const out = new Map<PriceItem, string>()
+    for (const c of cats) for (const i of c.items) out.set(i, brandsOf({ items: [{ name: i.name, category: c.name }] } as never, idx)[0] ?? 'Other')
+    return out
+  }, [cats])
   // Products sent in a task ("category/product"): only they show, whatever the other filters, until cleared.
   const [only, setOnly] = useKept<string[]>('prices.only', [])
   useEffect(() => {
@@ -148,16 +164,17 @@ export function PricesView({ data }: { data: Data }) {
       for (const c of cats) for (const item of c.items) if (only.includes(`${c.id}/${item.id}`)) out.push({ cat: c, item })
       return out
     }
-    for (const c of current ? [current] : cats) for (const item of c.items) if ((hidden || !item.hidden) && stockOk(item, stock) && webOk(item, webF) && matches(item, search)) out.push({ cat: c, item })
+    for (const c of current ? [current] : cats) for (const item of c.items) if ((hidden || !item.hidden) && stockOk(item, stock) && webOk(item, webF) && (!brand || brandOf.get(item) === brand) && bandOk(item, band) && matches(item, search)) out.push({ cat: c, item })
     return out
-  }, [cats, current, search, hidden, stock, webF, only])
+  }, [cats, current, search, hidden, stock, webF, only, brand, band, brandOf])
   // The numbers beside every filter choice count what the other filters leave: with In stock picked,
   // each category counts only its in-stock products, and so on for every filter.
   const counts = useMemo(() => {
-    type Skip = 'cat' | 'stock' | 'web' | 'hidden'
+    type Skip = 'cat' | 'stock' | 'web' | 'hidden' | 'brand' | 'band'
     const keep = (c: PriceCategory, i: PriceItem, skip: Skip) => (skip === 'cat' || !current || c.id === current.id)
       && (skip === 'hidden' || hidden || !i.hidden) && (skip === 'stock' || stockOk(i, stock))
-      && (skip === 'web' || webOk(i, webF)) && matches(i, search)
+      && (skip === 'web' || webOk(i, webF)) && (skip === 'brand' || !brand || brandOf.get(i) === brand)
+      && (skip === 'band' || bandOk(i, band)) && matches(i, search)
     const n = (skip: Skip, test: (i: PriceItem, c: PriceCategory) => boolean) => cats.reduce((sum, c) => sum + c.items.filter((i) => keep(c, i, skip) && test(i, c)).length, 0)
     const byCat = new Map(cats.map((c) => [c.id, c.items.filter((i) => keep(c, i, 'cat')).length]))
     return {
@@ -166,8 +183,19 @@ export function PricesView({ data }: { data: Data }) {
       stock: { '': n('stock', () => true), in: n('stock', (i) => !i.out), out: n('stock', (i) => Boolean(i.out)), new: n('stock', (i) => tagOf(i) === 'new'), back: n('stock', (i) => tagOf(i) === 'back') },
       web: Object.fromEntries((['', 'check', 'names', 'linked', 'none', 'cheaper'] as WebFilter[]).map((f) => [f, n('web', (i) => webOk(i, f))])) as Record<WebFilter, number>,
       hidden: n('hidden', (i) => Boolean(i.hidden)),
+      brands: (() => {
+        const m = new Map<string, number>()
+        for (const c of cats) for (const i of c.items) {
+          const b = brandOf.get(i) ?? 'Other'
+          if (!m.has(b)) m.set(b, 0)
+          if (keep(c, i, 'brand')) m.set(b, m.get(b)! + 1)
+        }
+        return m
+      })(),
+      brandAll: n('brand', () => true),
+      bands: Object.fromEntries(BANDS.map((b) => [b, n('band', (i) => bandOk(i, b))])) as Record<PriceBand, number>,
     }
-  }, [cats, current, search, hidden, stock, webF])
+  }, [cats, current, search, hidden, stock, webF, brand, band, brandOf])
 
   if (!loaded) return <div className="splash">{t('Loading…')}</div>
   if (error) return <p className="banner banner-bad" dir="ltr">{error}</p>
@@ -240,6 +268,12 @@ export function PricesView({ data }: { data: Data }) {
                 { value: 'none', label: t('Not on the website'), count: counts.web.none },
                 ...(canMkt ? [{ value: 'cheaper', label: t('Cheaper at a competitor'), count: counts.web.cheaper }] : []),
               ]} />
+            {canFilters && <FilterPick label={t('Brand')} value={brand} onChange={setBrand}
+              options={[{ value: '', label: t('All brands'), count: counts.brandAll },
+                ...[...counts.brands].sort((a, b) => Number(a[0] === 'Other') - Number(b[0] === 'Other') || a[0].localeCompare(b[0]))
+                  .map(([b, c]) => ({ value: b, label: b === 'Other' ? t('Other') : b, count: c }))]} />}
+            {canFilters && <FilterPick label={t('Price')} value={band} onChange={(v) => setPrice(v as PriceBand)}
+              options={BANDS.map((b) => ({ value: b, label: bandLabel(b), count: counts.bands[b] }))} />}
           </FilterBar>
           {only.length > 0 && (
             <p className="banner banner-link prices-only">
@@ -366,6 +400,25 @@ const webOk = (item: PriceItem, f: WebFilter) =>
   !f || (f === 'cheaper' ? isCheaperElsewhere(item) : f === 'check' ? Boolean(item.web && (!item.web.ok || webNeedsOption(item))) : f === 'names' ? Boolean(item.web?.ok && webNameDiff(item)) : f === 'linked' ? Boolean(item.web?.ok) : !item.web?.ok)
 
 type StockFilter = '' | 'in' | 'out' | 'new' | 'back'
+
+/** Price bands for the Price drop-down, in EGP, on the price on its own (a build or bundle's one price). */
+type PriceBand = '' | '0-1000' | '1000-3000' | '3000-5000' | '5000-10000' | '10000-20000' | '20000-40000' | '40000-' | 'none'
+const BANDS: PriceBand[] = ['', '0-1000', '1000-3000', '3000-5000', '5000-10000', '10000-20000', '20000-40000', '40000-', 'none']
+const priceOfItem = (item: Pick<PriceItem, 'alone' | 'in'>) => item.alone ?? item.in ?? null
+const bandOk = (item: Pick<PriceItem, 'alone' | 'in'>, b: PriceBand) => {
+  if (!b) return true
+  const v = priceOfItem(item)
+  if (b === 'none') return !v
+  if (!v) return false
+  const [lo, hi] = b.split('-').map((x) => (x ? Number(x) : Infinity))
+  return v >= lo && v < hi
+}
+const bandLabel = (b: PriceBand) => {
+  if (!b) return t('All prices')
+  if (b === 'none') return t('No price')
+  const [lo, hi] = b.split('-').map((x) => (x ? Number(x).toLocaleString(locale()) : ''))
+  return lo === '0' ? tn('Under %n', { n: hi }) : !hi ? tn('%n and more', { n: lo }) : tn('%a to %b', { a: lo, b: hi })
+}
 /** In stock, out of stock, or (with the tags) added or back in stock in the last few days. */
 const stockOk = (item: PriceItem, f: StockFilter) => !f || (f === 'new' || f === 'back' ? allowed('prices.tags') && tagOf(item) === f : (f === 'out') === Boolean(item.out))
 

@@ -2575,4 +2575,11 @@ export const ar: Record<string, string> = {
   'What went wrong in the store?': 'إيه اللي حصل في المحل؟',
   'What were they looking for?': 'كان بيدور على إيه؟',
   'What did the customer say? (optional)': 'العميل قال إيه؟ (اختياري)',
+  'All prices': 'كل الأسعار',
+  'No price': 'بدون سعر',
+  'Under %n': 'أقل من %n',
+  '%n and more': '%n فأكثر',
+  '%a to %b': 'من %a إلى %b',
+  'Brand and price filters': 'فلاتر الماركة والسعر',
+  'In Prices, a Brand drop-down (from the Company column, with product lines like Asus Prime and Asus Tuf under Asus) and a Price drop-down with price bands. It only narrows the list, so it also works for people who can only look at prices.': 'في الأسعار، قائمة الماركة (من عمود الشركة، وخطوط المنتجات مثل Asus Prime وAsus Tuf تحت Asus) وقائمة السعر بنطاقات أسعار. تضيّق القائمة فقط، لذلك تناسب من يرى الأسعار فقط.',
 }
