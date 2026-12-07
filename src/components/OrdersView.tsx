@@ -7,8 +7,8 @@ import { PERIOD_LABEL, PERIODS, periodDays, periodRange, type Period } from '../
 import { nudgeEngine } from '../data/nudge'
 import { nameOf } from '../data/profiles'
 import {
-  ADDABLE, applyStep, CATEGORIES, DEFAULT_REPS, groupOf, isManual, leftOf, matchesOrder, orderNo, orders, paidOf, PAY_METHODS, periodSummary, priceOf, switchDraft, progressOf, SOURCE_LABEL, STATUS_LABEL, stepBy, timeLabel, undoOf, moves, waMessage, waNumber, WEB_LABEL, whereNow,
-  type Order, type Step, type StepKind,
+  applyStep, byTimeToComplete, CATEGORIES, contacted, DEFAULT_REPS, inFilter, isManual, LIST_FILTER_LABEL, LIST_FILTERS, progressSteps, quickSteps, saleOf, stepButton, leftOf, matchesOrder, orderNo, orders, paidOf, PAY_METHODS, priceOf, switchDraft, progressOf, SOURCE_LABEL, STATUS_LABEL, stepBy, timeLabel, undoOf, moves, waMessage, waNumber, WEB_LABEL, whereNow,
+  type ListFilter, type Order, type Step, type StepKind,
 } from '../data/orders'
 import { allowed, isOwner } from '../data/store'
 import { locale, t, tn } from '../i18n'
@@ -19,26 +19,23 @@ import { useDesktop } from './useDesktop'
 import { Empty, FilterBar, FilterDate, FilterPick, Icon, SearchBox, showToast } from './ui'
 import { useKept } from '../data/kept'
 
-type Filter = 'all' | 'open' | 'new' | 'confirmed' | 'completed' | 'cancelled'
-const FILTERS: Filter[] = ['all', 'open', 'new', 'confirmed', 'completed', 'cancelled']
-/** The status names in the drop-down, with the website's words for New and Confirmed. */
-const FILTER_LABEL: Record<Filter, string> = { all: 'All', open: 'Open (new + confirmed)', new: 'New (on hold)', confirmed: 'Confirmed (in progress)', completed: 'Completed', cancelled: 'Cancelled' }
-/** Newest placed first (every status mixed), or the soonest pickup / delivery day first. */
+type Filter = ListFilter
+const FILTERS = LIST_FILTERS
+const FILTER_LABEL = LIST_FILTER_LABEL
+/** Newest placed first (every status mixed), or time to complete: store pickups by the customer's pickup day first. */
 type Sort = 'newest' | 'due'
 
 /** Names for each step, in the log and on the buttons that add them. */
 const STEP_TITLE: Record<StepKind, string> = {
   placed: 'Order placed on the website', called: 'Called the customer', confirmed: 'Order confirmed', date: 'Date and time set', price: 'Agreed price changed',
-  paid: 'Payment received', ready: 'Ready for pickup', out: 'Out for delivery', delivered: 'Delivered, order completed', cancelled: 'Order cancelled',
+  paid: 'Payment received', ready: 'Ready', out: 'Out for delivery', delivered: 'Delivered, order completed', cancelled: 'Order cancelled',
   reopened: 'Order opened again', note: 'Note', website: 'Status changed on the website', edited: 'Order details changed', undone: 'Last step undone',
 }
-const STEP_BUTTON: Record<StepKind, string> = {
-  placed: 'Placed', called: 'Called', confirmed: 'Confirm order', date: 'Date and time', price: 'Agreed price', paid: 'Payment', ready: 'Ready for pickup',
-  out: 'Out for delivery', delivered: 'Delivered (complete)', cancelled: 'Cancel order', reopened: 'Open again', note: 'Note', website: 'Website', edited: 'Edit', undone: 'Undo',
-}
+/** A step's name in the log, for this order: pickups are held in the store and picked up, deliveries ship. */
+const stepTitle = (k: StepKind, delivery: Order['delivery']) => k === 'ready' ? (delivery === 'delivery' ? 'Ready for shipping' : 'Ready, held in the store for the customer')
+  : k === 'delivered' && delivery === 'pickup' ? 'Picked up, order completed' : STEP_TITLE[k]
 const STEP_TONE: Partial<Record<StepKind, string>> = { placed: 'b', confirmed: 'b', date: 'b', paid: 'g', ready: 'o', out: 'o', delivered: 'g', cancelled: 'r', called: 'b', website: '' }
 const STEP_ICON: Partial<Record<StepKind, string>> = { placed: 'globe', called: 'whatsapp', date: 'calendar', price: 'prices', paid: 'check', note: 'edit', cancelled: 'close', website: 'globe', out: 'send', reopened: 'redo', edited: 'edit', undone: 'redo' }
-const PROGRESS = ['Placed', 'Confirmed', 'Paid', 'Ready or on the way', 'Delivered']
 
 const money = (n: number) => `${n.toLocaleString('en-US', { maximumFractionDigits: 2 })} EGP`
 const when = (ms: number) => new Date(ms).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' })
@@ -60,14 +57,28 @@ async function loadPlacedCached(from: number, to: number): Promise<Order[]> {
   return list
 }
 const SUM_TILES: { f: Filter; label: string; cls: string }[] = [
-  { f: 'all', label: 'All orders', cls: '' }, { f: 'new', label: 'New', cls: 'warn' }, { f: 'confirmed', label: 'Confirmed', cls: 'info' },
+  { f: 'all', label: 'All orders', cls: '' }, { f: 'new', label: 'New', cls: 'warn' }, { f: 'open', label: 'Open', cls: 'warn' }, { f: 'confirmed', label: 'Confirmed', cls: 'info' },
   { f: 'completed', label: 'Completed', cls: 'good' }, { f: 'cancelled', label: 'Cancelled', cls: 'bad' },
 ]
+/** How many orders each status filter lists, and what they sold (agreed price without delivery). "All" leaves out the cancelled ones' money. */
+function filterSums(list: Order[]): Record<Filter, { n: number; sum: number }> {
+  const out = Object.fromEntries(FILTERS.map((f) => [f, { n: 0, sum: 0 }])) as Record<Filter, { n: number; sum: number }>
+  for (const o of list) {
+    const p = saleOf(o)
+    for (const f of FILTERS) {
+      if (!inFilter(o, f)) continue
+      out[f].n++
+      if (!(f === 'all' && inFilter(o, 'cancelled'))) out[f].sum += p
+    }
+  }
+  return out
+}
 const tellEngine = () => { if (firestore) nudgeEngine(getAuth(firestore.app), ['orders']) }
 
 function StatusChip({ o }: { o: Order }) {
   const cls = o.status === 'completed' ? 'chip-good' : o.status === 'new' ? 'chip-warn' : o.status === 'confirmed' ? 'chip-info' : 'chip-bad'
-  return <span className={`chip ${cls}`}>{t(STATUS_LABEL[o.status])}</span>
+  // A new order someone already spoke to the customer about is "Open" (contacted, waiting for a confirm or cancel).
+  return <span className={`chip ${cls}`}>{t(o.status === 'new' && contacted(o) ? 'Open' : STATUS_LABEL[o.status])}</span>
 }
 
 /** Whether the website has caught up with the app. */
@@ -133,36 +144,26 @@ export function OrdersView() {
     return [...byId.values()]
   }, [open, closed, extra, placed, days?.from, days?.to]) // eslint-disable-line react-hooks/exhaustive-deps
   // Status numbers follow the Pickup or delivery choice, so each one counts what picking it would list.
-  const counts = useMemo(() => {
-    const c: Record<string, number> = { open: 0 }
-    for (const x of open ?? []) { if (how && x.delivery !== how) continue; c[x.status] = (c[x.status] ?? 0) + 1; if (!x.closed) c.open++ }
-    return c
-  }, [open, how])
-  const byStatus = useMemo(() => (days && placed ? periodSummary(how ? all.filter((x) => x.delivery === how) : all) : null), [all, days, placed, how])
+  const counts = useMemo(() => filterSums((open ?? []).filter((x) => !how || x.delivery === how)), [open, how])
+  const byStatus = useMemo(() => (days && placed ? filterSums(how ? all.filter((x) => x.delivery === how) : all) : null), [all, days, placed, how])
   /** Pickup and delivery numbers follow the Status choice (no number until the orders it needs are loaded). */
   const howCount = (h: '' | 'pickup' | 'delivery') => {
     if (!days && (filter === 'all' || filter === 'completed' || filter === 'cancelled') && !closed) return undefined
     if (days && !placed) return undefined
-    return all.filter((x) => (!h || x.delivery === h) && (filter === 'all' || (filter === 'open' ? !x.closed : groupOf(x.status) === filter))).length
+    return all.filter((x) => (!h || x.delivery === h) && inFilter(x, filter)).length
   }
   /** Totals for the picked days (every status), shown above the list. */
-  const summary = useMemo(() => (days && placed ? periodSummary(all) : null), [all, days, placed])
+  const summary = useMemo(() => (days && placed ? filterSums(all) : null), [all, days, placed])
   const today2 = (open ?? []).filter((x) => x.date === today).length
 
   const list = all
     .filter((x) => {
       if (how && x.delivery !== how) return false
       if (search.trim()) return matchesOrder(x, search)
-      if (filter === 'all') return true
-      if (filter === 'open') return !x.closed
-      return groupOf(x.status) === filter
+      return inFilter(x, filter)
     })
-    .sort((a, b) => {
-      // Newest placed first, whatever the status; or the soonest pickup / delivery day first, then the newest without one.
-      if (sort === 'newest') return b.placedAt - a.placedAt
-      const da = a.date || '9999', db = b.date || '9999'
-      return da !== db ? (da < db ? -1 : 1) : (a.time || '99') !== (b.time || '99') ? ((a.time || '99') < (b.time || '99') ? -1 : 1) : b.placedAt - a.placedAt
-    })
+    // Newest placed first, whatever the status; or time to complete (store pickups by the customer's day, then the rest newest first).
+    .sort((a, b) => (sort === 'newest' ? b.placedAt - a.placedAt : byTimeToComplete(a, b)))
   const current = all.find((x) => x.id === selected) ?? (desktop ? list[0] : undefined)
 
   const detail = current && (
@@ -179,7 +180,7 @@ export function OrdersView() {
     <OrderForm
       edit={form.edit}
       onClose={() => setForm(null)}
-      onSaved={(id) => { setForm(null); setView('list'); if (!form.edit) { setFilter('open'); setSearch('') } setSelected(id) }}
+      onSaved={(id) => { setForm(null); setView('list'); if (!form.edit) { setFilter('all'); setSearch('') } setSelected(id) }}
     />
   )
   const top = (
@@ -208,19 +209,18 @@ export function OrdersView() {
       <SearchBox value={search} onChange={setSearch} placeholder={t('Search name, phone, product, order number')} />
       {/* Day, status and pickup/delivery as drop-downs in one row, like every page. Status also follows the tiles below. */}
       <FilterBar>
-        <FilterPick label={t('Day')} value={period} onChange={(v) => setPeriod(v as Period | 'all')}
-          options={[{ value: 'all', label: t('Any day') }, ...PERIODS.map((p) => ({ value: p, label: t(PERIOD_LABEL[p]) }))]} />
+        <FilterPick label={t('Date')} value={period} onChange={(v) => setPeriod(v as Period | 'all')}
+          options={[{ value: 'all', label: t('Any date') }, ...PERIODS.map((p) => ({ value: p, label: t(PERIOD_LABEL[p]) }))]} />
         <FilterPick label={t('Status')} value={filter} onChange={(v) => { setFilter(v as Filter); setSearch('') }}
           options={FILTERS.map((f) => {
             // With days picked, every status shows how many of those days' orders it has.
-            const n = days ? (byStatus ? (f === 'all' ? byStatus.all.n : f === 'open' ? byStatus.new.n + byStatus.confirmed.n : byStatus[f].n) : 0)
-              : (f === 'open' || f === 'new' || f === 'confirmed') ? counts[f] : 0
+            const n = days ? (byStatus ? byStatus[f].n : 0) : (f === 'new' || f === 'open' || f === 'confirmed' || f === 'out') ? counts[f].n : 0
             return { value: f, label: t(FILTER_LABEL[f]), count: n || undefined }
           })} />
         <FilterPick label={t('Pickup or delivery')} value={how} onChange={(v) => setHow(v as '' | 'pickup' | 'delivery')}
           options={[{ value: '', label: t('Both'), count: howCount('') }, { value: 'pickup', label: t('Store pickup'), count: howCount('pickup') }, { value: 'delivery', label: t('Home delivery'), count: howCount('delivery') }]} />
         <FilterPick label={t('Sort')} value={sort} onChange={(v) => setSort(v as Sort)}
-          options={[{ value: 'newest', label: t('Newest first') }, { value: 'due', label: t('Pickup / delivery day') }]} />
+          options={[{ value: 'newest', label: t('Newest first') }, { value: 'due', label: t('Time to complete') }]} />
         {period === 'custom' && (
           <>
             <FilterDate label={t('From')} value={from} max={today} onChange={setFrom} />
@@ -231,7 +231,7 @@ export function OrdersView() {
       {days && (
         <div className="or-sum" aria-live="polite">
           {SUM_TILES.map(({ f, label, cls }) => {
-            const v = summary?.[f === 'all' ? 'all' : (f as keyof typeof summary)]
+            const v = summary?.[f]
             return (
               <button key={f} type="button" className={`or-sum-tile ${cls}${filter === f && !search.trim() ? ' on' : ''}`} onClick={() => { setFilter(f); setSearch('') }}>
                 <small>{t(label)}</small>
@@ -243,12 +243,12 @@ export function OrdersView() {
           {summary && <p className="small t2 or-sum-note">{t('Money is what was sold, at the agreed price, without delivery. "All orders" leaves out cancelled ones.')}</p>}
         </div>
       )}
-      {today2 > 0 && !search.trim() && filter === 'open' && <p className="banner mt-late">{tn(today2 === 1 ? '%n order is due today.' : '%n orders are due today.', { n: today2 })}</p>}
+      {today2 > 0 && !search.trim() && !(['completed', 'cancelled'] as Filter[]).includes(filter) && <p className="banner mt-late">{tn(today2 === 1 ? '%n order is due today.' : '%n orders are due today.', { n: today2 })}</p>}
       {error && <p className="banner banner-bad mt-late" dir="ltr">{/permission/i.test(error) ? t('Your role does not allow this. Make sure the latest rules are published in Firebase.') : error}</p>}
       <div className={desktop ? 'mt-split' : ''}>
         <div className="mt-list">
           {open === null || (days && placed === null) ? <p className="muted">{t('Loading…')}</p>
-            : list.length === 0 ? <Empty icon="cart" text={search.trim() ? t('No order matches the search.') : days ? t('No orders here for these days.') : filter === 'open' || filter === 'all' ? t('No open orders. New website orders show up here by themselves.') : t('No orders here.')} />
+            : list.length === 0 ? <Empty icon="cart" text={search.trim() ? t('No order matches the search.') : days ? t('No orders here for these days.') : filter !== 'completed' && filter !== 'cancelled' ? t('No open orders. New website orders show up here by themselves.') : t('No orders here.')} />
               : list.map((x) => {
                 const now = whereNow(x)
                 const left = leftOf(x)
@@ -258,7 +258,7 @@ export function OrdersView() {
                     <b dir="auto">{x.customer || t('No name')}</b>
                     <span className="t2 or-items" dir="auto">{x.items.map((i) => (i.qty > 1 ? `${i.qty}× ${i.name}` : i.name)).join(' · ')}</span>
                     <span className="mt-row">
-                      <span className="chip chip-info">{t(x.delivery === 'pickup' ? 'Store pickup' : 'Home delivery')}{now ? ` · ${t(STEP_BUTTON[now])}` : ''}</span>
+                      <span className="chip chip-info">{t(x.delivery === 'pickup' ? 'Store pickup' : 'Home delivery')}{now ? ` · ${t(stepButton(now, x.delivery))}` : ''}</span>
                       <small className="muted mt-when">{x.date ? whenLabel(x) : money(priceOf(x))}{!x.closed && left > 0 && paidOf(x) > 0 ? ` · ${tn('%m left', { m: money(left) })}` : ''}</small>
                     </span>
                   </button>
@@ -283,6 +283,7 @@ function OrderDetail({ o, onDeleted, onClosed, onEdit }: { o: Order; onDeleted: 
   const [time, setTime] = useState(o.time)
   const [busy, setBusy] = useState(false)
   const done = progressOf(o)
+  const marks = progressSteps(o)
   const owner = isOwner()
   const canEdit = allowed('orders.edit')
   const canChange = allowed('orders.change')
@@ -330,7 +331,7 @@ function OrderDetail({ o, onDeleted, onClosed, onEdit }: { o: Order; onDeleted: 
   const undid = useMemo(() => moves(o).undid, [o])
   const undoneSteps = useMemo(() => new Set([...undid.values()].map((x) => x.step)), [undid])
   const choices: StepKind[] = o.closed ? (undo ? ['paid', 'note'] : reopenable ? ['reopened', 'paid', 'note'] : ['note'])
-    : ADDABLE.filter((k) => !(k === 'confirmed' && o.status === 'confirmed') && !(k === 'ready' && o.delivery === 'delivery') && !(k === 'out' && o.delivery === 'pickup'))
+    : quickSteps(o)
 
   function pick(k: StepKind) {
     if (kind === k) return setKind(null)
@@ -352,7 +353,7 @@ function OrderDetail({ o, onDeleted, onClosed, onEdit }: { o: Order; onDeleted: 
     try {
       await orders.addStep(o, step)
       const extra = kind === 'paid' ? `${money(step.amount ?? 0)} · ${method}` : kind === 'price' ? money(step.amount ?? 0) : kind === 'date' ? whenLabel({ date, time }) : ''
-      track('orders', 'order.step', { what: `${orderNo(o)} · ${o.customer}`, note: [STEP_TITLE[kind], extra, step.note].filter(Boolean).join(': '), ref: o.id })
+      track('orders', 'order.step', { what: `${orderNo(o)} · ${o.customer}`, note: [stepTitle(kind, o.delivery), extra, step.note].filter(Boolean).join(': '), ref: o.id })
       if (!manual && ['confirmed', 'delivered', 'cancelled', 'reopened'].includes(kind)) tellEngine()
       if (kind === 'delivered' || kind === 'cancelled') onClosed({ ...o, steps: [...o.steps, step], status: kind === 'delivered' ? 'completed' : 'cancelled', closed: true, updatedAt: Date.now() })
       setKind(null)
@@ -363,13 +364,13 @@ function OrderDetail({ o, onDeleted, onClosed, onEdit }: { o: Order; onDeleted: 
   async function undoLast() {
     if (!undo) return
     const back = t(STATUS_LABEL[undo.to])
-    if (!confirm(manual ? tn('Undo %s? The order goes back to %b, as it was before.', { s: t(STEP_BUTTON[undo.kind]), b: back })
-      : tn('Undo %s? The order goes back to %b, as it was before, and so does the website order.', { s: t(STEP_BUTTON[undo.kind]), b: back }))) return
+    if (!confirm(manual ? tn('Undo %s? The order goes back to %b, as it was before.', { s: t(stepButton(undo.kind, o.delivery)), b: back })
+      : tn('Undo %s? The order goes back to %b, as it was before, and so does the website order.', { s: t(stepButton(undo.kind, o.delivery)), b: back }))) return
     setBusy(true)
     const step = stepBy('undone', '')
     try {
       await orders.addStep(o, step)
-      track('orders', 'order.step', { what: `${orderNo(o)} · ${o.customer}`, note: `${t(STEP_TITLE.undone)}: ${t(STEP_TITLE[undo.kind])} → ${back}`, ref: o.id })
+      track('orders', 'order.step', { what: `${orderNo(o)} · ${o.customer}`, note: `${t(STEP_TITLE.undone)}: ${t(stepTitle(undo.kind, o.delivery))} → ${back}`, ref: o.id })
       if (!manual) tellEngine()
       onClosed({ ...o, ...applyStep(o, step), updatedAt: Date.now() })
       setKind(null)
@@ -380,7 +381,7 @@ function OrderDetail({ o, onDeleted, onClosed, onEdit }: { o: Order; onDeleted: 
     if (!confirm(t('Take this step out of the log?'))) return
     try {
       await orders.removeStep(o, i)
-      track('orders', 'order.step_removed', { what: `${orderNo(o)} · ${o.customer}`, note: t(STEP_TITLE[o.steps[i].kind]), ref: o.id })
+      track('orders', 'order.step_removed', { what: `${orderNo(o)} · ${o.customer}`, note: t(stepTitle(o.steps[i].kind, o.delivery)), ref: o.id })
     } catch (e) { refused(e) }
   }
   async function remove() {
@@ -397,7 +398,7 @@ function OrderDetail({ o, onDeleted, onClosed, onEdit }: { o: Order; onDeleted: 
     : s.kind === 'price' ? money(s.amount ?? 0)
       : s.kind === 'date' ? whenLabel({ date: s.date ?? '', time: s.time ?? '' }) || t('No date')
         : s.kind === 'website' && s.web ? t(WEB_LABEL[s.web] ?? s.web)
-          : s.kind === 'undone' && undid.get(i) ? `${t(STEP_TITLE[o.steps[undid.get(i)!.step]?.kind ?? 'note'])} → ${t(STATUS_LABEL[undid.get(i)!.to])}` : ''
+          : s.kind === 'undone' && undid.get(i) ? `${t(stepTitle(o.steps[undid.get(i)!.step]?.kind ?? 'note', o.delivery))} → ${t(STATUS_LABEL[undid.get(i)!.to])}` : ''
   return (
     <div className="mt-detail">
       {/* Stays at the top while the rest scrolls: who, the buttons, and how far the order got. */}
@@ -424,8 +425,8 @@ function OrderDetail({ o, onDeleted, onClosed, onEdit }: { o: Order; onDeleted: 
           : <span className="chip" title={t('Changed in the app and sent to the website. The app keeps these details now.')}>{t('Changed in the app')}</span>)}
       </div>
       <div>
-        <div className="mt-bar">{PROGRESS.map((p, i) => <span key={p} className={done[i] ? 'on' : ''} />)}</div>
-        <div className="mt-stages">{PROGRESS.map((p, i) => <span key={p} className={done[i] ? 'on' : ''}>{t(p)}</span>)}</div>
+        <div className="mt-bar">{marks.map((p, i) => <span key={p} className={done[i] ? 'on' : ''} />)}</div>
+        <div className="mt-stages">{marks.map((p, i) => <span key={p} className={done[i] ? 'on' : ''}>{t(p)}</span>)}</div>
       </div>
       </div>
       {o.webError && <p className="banner banner-bad mt-late" dir="auto">{tn('The website did not take the last change: %e', { e: o.webError })}</p>}
@@ -493,13 +494,13 @@ function OrderDetail({ o, onDeleted, onClosed, onEdit }: { o: Order; onDeleted: 
       {canEdit && <div className="mt-add">
         {undo && (
           <div className="or-undo">
-            <span className="small t2">{tn('Tapped %s by mistake? Undo puts the order back to %b with everything it had.', { s: t(STEP_BUTTON[undo.kind]), b: t(STATUS_LABEL[undo.to]) })}</span>
+            <span className="small t2">{tn('Tapped %s by mistake? Undo puts the order back to %b with everything it had.', { s: t(stepButton(undo.kind, o.delivery)), b: t(STATUS_LABEL[undo.to]) })}</span>
             <button className="btn btn-sm" disabled={busy} onClick={undoLast}><Icon name="redo" size={16} />{t(undo.kind === 'delivered' ? 'Undo complete' : 'Undo cancel')}</button>
           </div>
         )}
         <b>{t('Add a step')}</b>
         <div className="mt-quick">
-          {choices.map((k) => <button key={k} className={`${kind === k ? 'on' : ''}${k === 'cancelled' ? ' or-cancel' : ''}`} onClick={() => pick(k)}>{t(STEP_BUTTON[k])}</button>)}
+          {choices.map((k) => <button key={k} className={`${kind === k ? 'on' : ''}${k === 'cancelled' ? ' or-cancel' : ''}`} onClick={() => pick(k)}>{t(stepButton(k, o.delivery))}</button>)}
         </div>
         {kind && (
           <div className="form">
@@ -535,7 +536,7 @@ function OrderDetail({ o, onDeleted, onClosed, onEdit }: { o: Order; onDeleted: 
               <li key={`${s.at}-${i}`} className={undoneSteps.has(i) ? 'or-undone' : undefined}>
                 <span className={`mt-dot ${STEP_TONE[s.kind] ?? ''}`}><Icon name={STEP_ICON[s.kind] ?? 'check'} size={13} /></span>
                 <div>
-                  <h4>{t(s.kind === 'placed' && manual ? 'Order added in the app' : STEP_TITLE[s.kind])}{extra && <span className="or-extra" dir="auto"> · {extra}</span>}</h4>
+                  <h4>{t(s.kind === 'placed' && manual ? 'Order added in the app' : stepTitle(s.kind, o.delivery))}{extra && <span className="or-extra" dir="auto"> · {extra}</span>}</h4>
                   {s.note && <p dir="auto">{s.note}</p>}
                   <small>{when(s.at)} · {s.by === 'website' ? t('Website') : nameOf(s.by, s.byName) || t('Someone')}</small>
                 </div>

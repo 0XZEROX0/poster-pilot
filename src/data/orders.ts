@@ -139,11 +139,81 @@ export const saleOf = (o: Pick<Order, 'agreed' | 'webTotal' | 'shipping'>) => Ma
 export const paidOf = (o: Pick<Order, 'steps'>) => o.steps.reduce((n, s) => n + (s.kind === 'paid' && typeof s.amount === 'number' ? s.amount : 0), 0)
 export const leftOf = (o: Pick<Order, 'steps' | 'agreed' | 'webTotal'>) => Math.round((priceOf(o) - paidOf(o)) * 100) / 100
 
-/** The five marks on the progress bar, each on or off: placed, confirmed, paid in full, ready or on the way, delivered. */
-export function progressOf(o: Pick<Order, 'steps' | 'status' | 'agreed' | 'webTotal'>): boolean[] {
-  const has = (k: StepKind) => o.steps.some((x) => x.kind === k)
+/** The marks on the progress bar, which differ by how the order reaches the customer.
+ * Store pickup: placed, confirmed (deposit taken), ready (checked in the store and held for the customer), completed.
+ * Home delivery: placed, confirmed, ready for shipping, out for delivery, delivered. */
+export const PROGRESS_PICKUP = ['Placed', 'Confirmed', 'Ready', 'Completed'] as const
+export const PROGRESS_DELIVERY = ['Placed', 'Confirmed', 'Ready for shipping', 'Out for delivery', 'Delivered'] as const
+export const progressSteps = (o: Pick<Order, 'delivery'>): readonly string[] => (o.delivery === 'delivery' ? PROGRESS_DELIVERY : PROGRESS_PICKUP)
+
+/** Steps after the order was last opened again (a reopened order starts its ready / out marks over). */
+function sinceReopen(steps: Step[]): Step[] {
+  let i = -1
+  steps.forEach((s, n) => { if (s.kind === 'reopened') i = n })
+  return steps.slice(i + 1)
+}
+
+/** Each mark of progressSteps(o), on or off. */
+export function progressOf(o: Pick<Order, 'steps' | 'status' | 'delivery'>): boolean[] {
+  const recent = sinceReopen(o.steps)
+  const has = (k: StepKind) => recent.some((x) => x.kind === k)
   const done = o.status === 'completed'
-  return [true, done || o.status === 'confirmed' || has('confirmed'), done || (paidOf(o) > 0 && leftOf(o) <= 0), done || has('ready') || has('out'), done]
+  const confirmed = done || o.status === 'confirmed' || has('confirmed')
+  if (o.delivery === 'delivery') return [true, confirmed, done || has('ready') || has('out'), done || has('out'), done]
+  return [true, confirmed, done || has('ready'), done]
+}
+
+/** The name of a step's button, for this order: "ready" means held in the store for a pickup and ready for shipping for a delivery. */
+export function stepButton(k: StepKind, delivery: Order['delivery']): string {
+  if (k === 'ready') return delivery === 'delivery' ? 'Ready for shipping' : 'Ready (held in store)'
+  if (k === 'delivered') return delivery === 'delivery' ? 'Delivered (complete)' : 'Picked up (complete)'
+  if (k === 'confirmed') return 'Confirm (deposit or fee paid)'
+  return STEP_BUTTON[k]
+}
+export const STEP_BUTTON: Record<StepKind, string> = {
+  placed: 'Placed', called: 'Called', confirmed: 'Confirm order', date: 'Date and time', price: 'Agreed price', paid: 'Payment', ready: 'Ready for pickup',
+  out: 'Out for delivery', delivered: 'Delivered (complete)', cancelled: 'Cancel order', reopened: 'Open again', note: 'Note', website: 'Website', edited: 'Edit', undone: 'Undo',
+}
+/** The quick step buttons an open order offers, in the order the work happens: the ready / out steps that fit how it
+ * reaches the customer, each only until it is done; Confirm only while the order is not confirmed yet. */
+export function quickSteps(o: Pick<Order, 'steps' | 'status' | 'delivery'>): StepKind[] {
+  const recent = sinceReopen(o.steps)
+  const has = (k: StepKind) => recent.some((x) => x.kind === k)
+  return ADDABLE.filter((k) => {
+    if (k === 'confirmed') return o.status !== 'confirmed'
+    if (k === 'ready') return !has('ready') && !has('out')
+    if (k === 'out') return o.delivery === 'delivery' && !has('out')
+    return true
+  })
+}
+
+/** The order list's status filter. New: just arrived, nobody has spoken to the customer yet. Open: the customer was
+ * contacted, but nothing is confirmed or cancelled yet. Confirmed: a deposit or the delivery fee was paid (the website's
+ * Processing). Out for delivery: confirmed orders going to the customer's address (not store pickups). */
+export const LIST_FILTERS = ['all', 'new', 'open', 'confirmed', 'out', 'completed', 'cancelled'] as const
+export type ListFilter = (typeof LIST_FILTERS)[number]
+export const LIST_FILTER_LABEL: Record<ListFilter, string> = {
+  all: 'All', new: 'New (just arrived)', open: 'Open (contacted, waiting)', confirmed: 'Confirmed (deposit paid)', out: 'Out for delivery', completed: 'Completed', cancelled: 'Cancelled',
+}
+/** Someone from the shop already did something with a new order (called, set a date, a note…), so it is no longer just arrived. */
+export function contacted(o: Pick<Order, 'steps'>): boolean {
+  return sinceReopen(o.steps).some((s) => s.kind !== 'placed' && s.kind !== 'website' && s.kind !== 'undone')
+}
+export function inFilter(o: Pick<Order, 'steps' | 'status' | 'delivery'>, f: ListFilter): boolean {
+  switch (f) {
+    case 'all': return true
+    case 'new': return o.status === 'new' && !contacted(o)
+    case 'open': return o.status === 'new' && contacted(o)
+    case 'confirmed': return o.status === 'confirmed'
+    case 'out': return o.status === 'confirmed' && o.delivery === 'delivery'
+    default: return groupOf(o.status) === f
+  }
+}
+/** Time to complete: store pickups by the day (and time) the customer said they will come, soonest first; then every
+ * other order, newest placed first (a delivery day is not known in advance). */
+export function byTimeToComplete(a: Pick<Order, 'delivery' | 'date' | 'time' | 'placedAt'>, b: Pick<Order, 'delivery' | 'date' | 'time' | 'placedAt'>): number {
+  const ka = a.delivery === 'pickup' && a.date ? `${a.date} ${a.time || '99'}` : '~', kb = b.delivery === 'pickup' && b.date ? `${b.date} ${b.time || '99'}` : '~'
+  return ka !== kb ? (ka < kb ? -1 : 1) : b.placedAt - a.placedAt
 }
 
 /** What the order is doing now, in a few words: the last shop step that says where it is. */
@@ -243,6 +313,7 @@ export function waMessage(o: Order): string {
   if (o.status === 'completed') return `${hi}\nشكراً لك، تم تسليم ${ref}.`
   if (o.status === 'cancelled') return `${hi}\nبخصوص ${ref}: تم إلغاء الطلب.`
   const now = whereNow(o)
+  if (now === 'ready' && o.delivery === 'delivery') return `${hi}\n${ref} جاهز للشحن وهيخرج للتوصيل قريب.${money}`
   if (now === 'ready') return `${hi}\n${ref} جاهز للاستلام من المحل${when}.${money}`
   if (now === 'out') return `${hi}\n${ref} خرج للتوصيل${when}.${money}`
   if (o.status === 'confirmed') return `${hi}\nتم تأكيد ${ref}.${o.delivery === 'pickup' ? ` الاستلام من المحل${when}.` : ` التوصيل${when}.`}${money}`

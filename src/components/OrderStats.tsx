@@ -243,10 +243,12 @@ function Body({ list, ctx, days, catOf, onCategory, onOpen, costRole, kit }: { l
       <SalesChart list={list} ctx={ctx} days={days} profit={showProfit} />
       <CategoryBars rows={byCat} onPick={onCategory} />
 
-      <Split title="Where orders came from" rows={[['Website', s.website], ['Added in the app', s.manual], ['All', s.all]]} profit={profit} costRole={costRole} total />
-      <Split title="By where the customer ordered" rows={sumsBy(list, ctx, (o) => SOURCE_LABEL[o.source])} profit={profit} costRole={costRole} />
-      <Split title="By sales rep" rows={sumsBy(list, ctx, (o) => o.rep).map(([k, x]) => [k || 'No sales rep', x] as [string, Sums])} profit={profit} costRole={costRole} />
-      <Split title="By category" rows={byCat} profit={profit} costRole={costRole} />
+      <Breakdown all={s.all} profit={profit} costRole={costRole} rows={{
+        source: () => sumsBy(list, ctx, (o) => SOURCE_LABEL[o.source]),
+        rep: () => sumsBy(list, ctx, (o) => o.rep).map(([k, x]) => [k || 'No sales rep', x] as [string, Sums]),
+        category: () => byCat,
+        app: () => ([['Website', s.website], ['Added in the app', s.manual]] as [string, Sums][]).filter(([, x]) => x.orders > 0).sort((a, b) => b[1].sales - a[1].sales),
+      }} />
 
       {showProfit && kit && s.lines.length > 0 && <CostFix lines={s.lines} kit={kit} />}
 
@@ -269,26 +271,50 @@ function Body({ list, ctx, days, catOf, onCategory, onOpen, costRole, kit }: { l
   )
 }
 
-/** One table of sums: orders, completed, sales and (for cost roles) profit per row. */
-function Split({ title, rows, profit, costRole, total }: { title: string; rows: [string, Sums][]; profit: (x: Sums) => string | null; costRole?: boolean; total?: boolean }) {
-  if (!rows.length) return null
-  // On a phone the money cells drop " EGP" (the column headers carry it), so the table fits the screen.
-  const cell = (v: string | null) => (v?.endsWith(' EGP') ? <>{v.slice(0, -4)}<span className="os-unit"> EGP</span></> : v)
-  const unit = <span className="os-unit-head"> (EGP)</span>
+type SplitBy = 'source' | 'rep' | 'category' | 'app'
+const SPLIT_LABEL: Record<SplitBy, string> = { source: 'Where the customer ordered', rep: 'Sales rep', category: 'Category', app: 'Website or added in the app' }
+
+/** The sales split one way at a time (picked in a drop-down): one calm row per name, biggest sales first, with a thin
+ * bar for its share of the sales, then the orders, completed and (for cost roles) profit in quiet text. */
+function Breakdown({ rows, all, profit, costRole }: { rows: Record<SplitBy, () => [string, Sums][]>; all: Sums; profit: (x: Sums) => string | null; costRole?: boolean }) {
+  const [by, setBy] = useKept<SplitBy>('sales.split', 'source', (v) => typeof v === 'string' && v in SPLIT_LABEL)
+  const list = rows[by]()
+  const top = Math.max(1, ...list.map(([, x]) => x.sales))
+  const share = (x: Sums) => (all.sales > 0 ? Math.round((x.sales / all.sales) * 100) : 0)
   return (
-    <div>
-      <h3 className="mt-h3">{t(title)}</h3>
-      <div className="os-scroll"><table className="or-items-table os-table">
-        <thead><tr><th /><th className="num">{t('Orders')}</th><th className="num">{t('Completed')}</th><th className="num">{t('Sales')}{unit}</th>{costRole && <th className="num">{t('Profit')}{unit}</th>}</tr></thead>
-        <tbody>
-          {rows.map(([label, x], i) => (
-            <tr key={label} className={total && i === rows.length - 1 ? 'sum' : ''}>
-              <td dir="auto">{t(label)}</td><td className="num">{x.orders}</td><td className="num">{x.completed}</td><td className="num" dir="ltr">{cell(money(x.sales))}</td>{costRole && <td className="num" dir="ltr">{cell(profit(x))}</td>}
-            </tr>
-          ))}
-        </tbody>
-      </table></div>
-    </div>
+    <section className={`os-bd card${costRole ? ' cost' : ''}`}>
+      <div className="os-bd-head">
+        <h3>{t('Sales breakdown')}</h3>
+        <FilterPick label={t('Show by')} value={by} onChange={(v) => setBy(v as SplitBy)} options={(Object.keys(SPLIT_LABEL) as SplitBy[]).map((k) => ({ value: k, label: t(SPLIT_LABEL[k]) }))} />
+      </div>
+      <div className="os-bd-cols" aria-hidden="true">
+        <span>{t(SPLIT_LABEL[by])}</span><span>{t('Share of sales')}</span><span className="num">{t('Orders')}</span><span className="num">{t('Completed')}</span>{costRole && <span className="num">{t('Profit')}</span>}<span className="num">{t('Sales')}</span>
+      </div>
+      <ol className="os-bd-list">
+        {list.map(([label, x]) => (
+          <li key={label} className="os-bd-row">
+            <span className="os-bd-name" dir="auto">{t(label)}</span>
+            <span className="os-bd-share"><span className="os-bd-bar"><i style={{ width: `${(x.sales / top) * 100}%` }} /></span><small>{share(x)}%</small></span>
+            <span className="os-bd-meta">
+              <span className="num os-bd-n"><small>{t('Orders')} </small>{x.orders.toLocaleString(locale())}</span>
+              <span className="num os-bd-n"><small>{t('Completed')} </small>{x.completed.toLocaleString(locale())}</span>
+              {costRole && <span className="num os-bd-n os-bd-profit" dir="ltr"><small>{t('Profit')} </small>{profit(x)}</span>}
+            </span>
+            <b className="num os-bd-sales" dir="ltr">{money(x.sales)}</b>
+          </li>
+        ))}
+      </ol>
+      <div className="os-bd-row os-bd-total">
+        <span className="os-bd-name">{t('All orders')}</span>
+        <span className="os-bd-share" />
+            <span className="os-bd-meta">
+              <span className="num os-bd-n"><small>{t('Orders')} </small>{all.orders.toLocaleString(locale())}</span>
+              <span className="num os-bd-n"><small>{t('Completed')} </small>{all.completed.toLocaleString(locale())}</span>
+              {costRole && <span className="num os-bd-n os-bd-profit" dir="ltr"><small>{t('Profit')} </small>{profit(all)}</span>}
+            </span>
+            <b className="num os-bd-sales" dir="ltr">{money(all.sales)}</b>
+      </div>
+    </section>
   )
 }
 
