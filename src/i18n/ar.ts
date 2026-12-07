@@ -182,6 +182,8 @@ export const ar: Record<string, string> = {
   Products: 'المنتجات',
   'Search products…': 'ابحث عن منتج…',
   'Add up to 3 products.': 'أضف حتى ٣ منتجات.',
+  'Every product of the bundle is its own item on the poster, with its own photo. Up to 4.': 'كل منتج في الباندل عنصر مستقل على البوستر بصورته الخاصة. حتى ٤.',
+  'Up to 4 products on one poster. Remove some.': 'حتى ٤ منتجات على بوستر واحد. احذف بعضها.',
   'Add up to 4 versions of the same product, such as its colours.': 'أضف حتى ٤ نسخ من نفس المنتج، مثل ألوانه.',
   'Versions of one product (colours, switches…): one name and one price, up to 4': 'نسخ من منتج واحد (ألوان، سويتشات…): اسم واحد وسعر واحد، حتى ٤',
   'Name on the poster': 'الاسم على البوستر',

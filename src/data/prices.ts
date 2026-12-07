@@ -700,6 +700,24 @@ const TAB_OF: Record<string, string> = { mb: 'MB', cpu: 'CPU', vga: 'VGA', ssd: 
 const cleanName = (s: string) => s.replace(/\s+/g, ' ').trim()
 
 /** A price list product as the offer form's product: the engine's product list entry when there is one, else made the same way. */
+/**
+ * A bundle sent to Designer: every product in it becomes its own offer item (own photo, name and place on the poster),
+ * like a design made by adding the products one by one. The same product twice (qty 2) is one item.
+ */
+export function bundleProducts(item: Pick<PriceItem, 'parts'>, cats: PriceCategory[], products: Product[]): Product[] {
+  const out: Product[] = []
+  for (const part of item.parts ?? []) {
+    if (!part.name.trim() || part.qty === 0) continue
+    const cat = cats.find((c) => c.id === part.cat)
+    const own = cat?.items.find((i) => i.id === part.pid)
+    const p = cat
+      ? productOf(cat, own ?? ({ id: part.pid, name: part.name, in: part.in, alone: part.alone } as PriceItem), products)
+      : (products.find((x) => x.name === cleanName(part.name)) ?? { category: '', name: cleanName(part.name), price: part.alone == null ? '' : part.alone.toLocaleString('en-US'), company: '' })
+    if (!out.some((x) => x.name === p.name)) out.push(p)
+  }
+  return out
+}
+
 export function productOf(cat: PriceCategory, item: PriceItem, products: Product[]): Product {
   const name = cleanName(item.name)
   const category = TAB_OF[cat.id] || cleanName(cat.tab ?? '') || cleanName(cat.name) || cat.id

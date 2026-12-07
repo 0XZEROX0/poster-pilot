@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { nameOf } from '../data/profiles'
-import { bulkPatches, casePsu, productOf, fieldLabel, loadWebProducts, matches, money, newProductId, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, TAG_LABEL, tagOf, usePrices, webNameDiff, webNeedsOption, webPending, type ItemPatch, type PriceCategory, type PriceChange, type PriceItem, type WebOption, type WebProduct } from '../data/prices'
+import { bulkPatches, bundleProducts, casePsu, productOf, fieldLabel, loadWebProducts, matches, money, newProductId, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, TAG_LABEL, tagOf, usePrices, webNameDiff, webNeedsOption, webPending, type ItemPatch, type PriceCategory, type PriceChange, type PriceItem, type WebOption, type WebProduct } from '../data/prices'
 import { costKey, costs, lowestPrice, profitOf, profitText, setCostShown, useCosts, useCostShown, type CostMap } from '../data/costs'
 import { allowed } from '../data/store'
 import { locale, t, tn } from '../i18n'
@@ -123,6 +123,8 @@ export function PricesView({ data }: { data: Data }) {
   const canBundleSend = allowed('prices.bundles.send')
   const canBuildSend = allowed('prices.builds.send')
   const [sendOne, setSendOne] = useState<{ cat: PriceCategory; item: PriceItem } | null>(null)
+  // A bundle goes to Designer as its products, each its own item on the poster (own photo, name and place).
+  const sendBundle = useMemo(() => (sendOne?.item.kind === 'bundle' ? bundleProducts(sendOne.item, cats, data.products) : []), [sendOne, cats, data.products])
   const sendFor = (c: PriceCategory, item: PriceItem) => ((item.kind === 'bundle' && canBundleSend) || (item.kind === 'build' && canBuildSend) ? () => setSendOne({ cat: c, item }) : undefined)
   // A build or bundle with a part that is out of stock in the price list is marked, and so is that part.
   const outOf = (item: PriceItem) => (item.kind ? partsOut(item.parts, cats).length : 0)
@@ -288,7 +290,7 @@ export function PricesView({ data }: { data: Data }) {
         return c && item ? <MarketSheet cat={c} item={item} cell={priceCell} onClose={() => setMkt(null)} /> : null
       })()}
       {quick && <QuickViewSheet cat={quick.cat} item={quick.item} cats={cats} onSend={sendFor(quick.cat, quick.item) && (() => { setSendOne(quick); setQuick(null) })} onClose={() => setQuick(null)} />}
-      {sendOne && <NewPostSheet data={data} start={[productOf(sendOne.cat, sendOne.item, data.products)]} startPrices={{ before: String(bundleBefore(sendOne.item, cats) || ''), after: String(priceOf(sendOne.item) ?? '') }} startBuild={sendOne.item.kind === 'build' ? postBuildOf(sendOne.item) : undefined} onClose={() => setSendOne(null)} />}
+      {sendOne && <NewPostSheet data={data} start={sendBundle.length ? sendBundle : [productOf(sendOne.cat, sendOne.item, data.products)]} startBundle={sendBundle.length > 0} startPrices={{ before: String(bundleBefore(sendOne.item, cats) || ''), after: String(priceOf(sendOne.item) ?? '') }} startBuild={sendOne.item.kind === 'build' ? postBuildOf(sendOne.item) : undefined} onClose={() => setSendOne(null)} />}
       {bundle && <BundleSheet cats={cats} cat={bundle.cat} item={bundle.item} onClose={() => setBundle(null)} onSaved={(c) => { if (cat && cat !== c) setCat(c) }} />}
       {catsOpen && <CategoriesSheet cats={cats} onClose={() => setCatsOpen(false)} onAdded={setCat} />}
       {changes && <ChangesSheet cats={cats} withCost={canCost} onClose={() => setChanges(false)} />}
