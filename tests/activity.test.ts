@@ -1,5 +1,6 @@
 import { describe as group, expect, it } from 'vitest'
-import { ACTIVITY_ACTS, actText, matches, toRow } from '../src/data/activity'
+import { ACTIVITY_ACTS, actText, matches, placeOf, PLACES, sectionOf, sectionsOf, toRow } from '../src/data/activity'
+import { asRole, BUILT_IN, PERM_GROUPS } from '../src/data/team'
 import fs from 'fs'
 
 const ts = (ms: number) => ({ toMillis: () => ms })
@@ -33,5 +34,45 @@ group('activity rows', () => {
   it('allows in the database rules every action the app writes', () => {
     const rules = fs.readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8')
     for (const act of Object.values(ACTIVITY_ACTS).flat()) expect(rules).toContain(`'${act}'`)
+  })
+})
+
+group('activity by place', () => {
+  it('splits post lines between Designer, Planner and Website', () => {
+    expect(placeOf({ app: 'posters', act: 'offer.approved' })).toBe('designer')
+    expect(placeOf({ app: 'posters', act: 'poster.built' })).toBe('designer')
+    expect(placeOf({ app: 'posters', act: 'fb.published' })).toBe('planner')
+    expect(sectionOf({ app: 'posters', act: 'fb.published' })).toBe('Posting')
+    expect(sectionOf({ app: 'posters', act: 'story.ig' })).toBe('Stories')
+    expect(placeOf({ app: 'posters', act: 'website.live' })).toBe('website')
+  })
+  it('puts the competitor price check under Prices and hand-started runs under Engine', () => {
+    expect(placeOf({ app: 'engine', act: 'prices.checked' })).toBe('prices')
+    expect(sectionOf({ app: 'engine', act: 'prices.checked' })).toBe('Competitor prices')
+    expect(placeOf({ app: 'settings', act: 'engine.run' })).toBe('engine')
+    expect(sectionOf({ app: 'prices', act: 'price.cat.rename' })).toBe('Categories')
+    expect(sectionOf({ app: 'prices', act: 'price.bulk.edit' })).toBe('Changed together')
+    expect(sectionOf({ app: 'hr', act: 'hr.penalty_removed' })).toBe('Penalties')
+  })
+  it('gives every action the app writes a place, and a section where the place has sections', () => {
+    for (const [app, acts] of Object.entries(ACTIVITY_ACTS)) for (const act of acts) {
+      const place = placeOf({ app: app as never, act })
+      expect(PLACES).toContain(place)
+      if (sectionsOf(place).length) expect(sectionOf({ app: app as never, act }), act).not.toBe('')
+    }
+  })
+  it('filters by place and section', () => {
+    const r = toRow('costLog', 'x', { by: 'u1', byName: 'Ali', name: 'i5', at: ts(1) })
+    const f = { who: '', app: '', act: '', search: '' }
+    expect(matches(r, { ...f, place: 'prices' })).toBe(true)
+    expect(matches(r, { ...f, place: 'prices', section: 'Costs' })).toBe(true)
+    expect(matches(r, { ...f, place: 'prices', section: 'Categories' })).toBe(false)
+    expect(matches(r, { ...f, place: 'hr' })).toBe(false)
+  })
+  it('is its own permission, in People and system, given to older roles that could open the log', () => {
+    expect(PERM_GROUPS.find((g) => g.id === 'people')?.perms).toContain('activity.where')
+    expect(BUILT_IN.find((r) => r.id === 'member')?.perms).not.toContain('activity.where')
+    expect(asRole('r1', { name: 'Old', perms: ['activity.view'], v: 20 })?.perms).toContain('activity.where')
+    expect(asRole('r2', { name: 'Old', perms: ['offers.view'], v: 20 })?.perms).not.toContain('activity.where')
   })
 })

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { nameOf, useProfiles } from '../data/profiles'
-import { ActivityFeed, actText, APP_LABEL, APPS, matches, type ActivityRow } from '../data/activity'
+import { ActivityFeed, actText, APP_LABEL, APPS, matches, PLACE_ICON, PLACE_LABEL, placeOf, PLACES, sectionOf, sectionsOf, type ActivityRow, type Place } from '../data/activity'
 import { addDays, cairoNow } from '../data/logic'
 import type { Data } from '../data/types'
 import { locale, t, tn, useLang } from '../i18n'
@@ -21,6 +21,14 @@ const RANGES = [
   { id: 'custom', label: 'Dates', days: -1 },
 ] as const
 type Range = (typeof RANGES)[number]['id']
+/** How the lines are listed: under each day, each place, or each person. */
+const SHOW_BY = [
+  { id: 'day', label: 'Day' },
+  { id: 'place', label: 'Where it happened' },
+  { id: 'person', label: 'Person' },
+] as const
+type ShowBy = (typeof SHOW_BY)[number]['id']
+type Group = { key: string; title: string; icon?: string; uid?: string; list: ActivityRow[] }
 
 /** Midnight in Cairo at the start of a yyyy-mm-dd day, as a moment. */
 function cairoMidnight(date: string): number {
@@ -31,6 +39,7 @@ function cairoMidnight(date: string): number {
 }
 const cairoDay = (ms: number) => cairoNow(new Date(ms)).date
 const dayTitle = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+const shortDay = (ms: number) => new Intl.DateTimeFormat(locale(), { timeZone: 'Africa/Cairo', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(ms))
 const clock = (ms: number) => new Intl.DateTimeFormat(locale(), { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' }).format(new Date(ms))
 
 const tone = (act: string) =>
@@ -47,6 +56,16 @@ export function ActivityView({ data, onOpen }: { data: Data; onOpen: (id: string
   const [app, setApp] = useKept('activity.app', '')
   const [act, setAct] = useKept('activity.act', '')
   const [search, setSearch] = useKept('activity.search', '')
+  const [placeKept, setPlace] = useKept('activity.place', '')
+  const [sectionKept, setSection] = useKept('activity.section', '')
+  const [showByKept, setShowBy] = useKept<ShowBy>('activity.showBy', 'day')
+  const [folded, setFolded] = useState<Set<string>>(() => new Set())
+  // 'Activity by place': the Where and Section drop-downs and Show by. Without it the page keeps the App drop-down.
+  const canWhere = allowed('activity.where')
+  const place = canWhere && (PLACES as readonly string[]).includes(placeKept) ? placeKept : ''
+  const section = place && sectionsOf(place).includes(sectionKept) ? sectionKept : ''
+  const showBy: ShowBy = canWhere ? showByKept : 'day'
+  const appPick = canWhere ? '' : app
   const [rows, setRows] = useState<ActivityRow[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
@@ -93,19 +112,50 @@ export function ActivityView({ data, onOpen }: { data: Data; onOpen: (id: string
     }).finally(() => feed.current === f && setBusy(false))
   }
 
-  const all = rows ?? []
+  const all = useMemo(() => rows ?? [], [rows])
   const profiles = useProfiles()
   const people = useMemo(() => [...new Map(all.filter((r) => r.kind === 'person').map((r) => [r.by, nameOf(r.by, r.who)])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [all, profiles])
   const kinds = useMemo(() => (['system', 'website', 'sheet'] as const).filter((k) => all.some((r) => r.kind === k)), [all])
-  const acts = useMemo(() => [...new Set(all.filter((r) => !app || r.app === app).map((r) => r.act))].sort((a, b) => t(actText(a)).localeCompare(t(actText(b)))), [all, app])
-  const shown = all.filter((r) => matches(r, { who, app, act, search }))
-  const filtered = Boolean(who || app || act || search.trim())
-  const days = shown.reduce<{ day: string; list: ActivityRow[] }[]>((out, r) => {
-    const day = cairoDay(r.at)
-    if (out[out.length - 1]?.day === day) out[out.length - 1].list.push(r)
-    else out.push({ day, list: [r] })
-    return out
-  }, [])
+  const acts = useMemo(() => [...new Set(all.filter((r) => (!appPick || r.app === appPick) && (!place || placeOf(r) === place) && (!section || sectionOf(r) === section)).map((r) => r.act))]
+    .sort((a, b) => t(actText(a)).localeCompare(t(actText(b)))), [all, appPick, place, section])
+  const shown = all.filter((r) => matches(r, { who, app: appPick, act, search, place, section }))
+  const filtered = Boolean(who || appPick || place || act || search.trim())
+  // The Where numbers follow the other filters, so a place at 0 still shows it has nothing here.
+  const placeCounts = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const r of all) if (matches(r, { who, app: '', act: '', search })) n.set(placeOf(r), (n.get(placeOf(r)) ?? 0) + 1)
+    return n
+  }, [all, who, search])
+  const sectionCounts = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const r of all) if (place && matches(r, { who, app: '', act: '', search, place })) n.set(sectionOf(r), (n.get(sectionOf(r)) ?? 0) + 1)
+    return n
+  }, [all, who, search, place])
+  const groups = (() => {
+    const byKey = new Map<string, Group>()
+    for (const r of shown) {
+      const key = showBy === 'place' ? placeOf(r) : showBy === 'person' ? (r.kind === 'person' ? r.by : `kind:${r.kind}`) : cairoDay(r.at)
+      let g = byKey.get(key)
+      if (!g) {
+        g = showBy === 'place' ? { key, title: t(PLACE_LABEL[key as Place]), icon: PLACE_ICON[key as Place], list: [] }
+          : showBy === 'person' ? { key, title: r.kind === 'person' ? nameOf(r.by, r.who) : t(r.who), uid: r.kind === 'person' ? r.by : undefined, icon: r.kind === 'person' ? undefined : r.kind === 'website' ? 'globe' : 'engine', list: [] }
+            : { key, title: dayTitle(key), list: [] }
+        byKey.set(key, g)
+      }
+      g.list.push(r)
+    }
+    const list = [...byKey.values()]
+    // Days stay newest first; places follow the home screen order; people go busiest first.
+    if (showBy === 'place') list.sort((a, b) => PLACES.indexOf(a.key as Place) - PLACES.indexOf(b.key as Place))
+    if (showBy === 'person') list.sort((a, b) => b.list.length - a.list.length || a.title.localeCompare(b.title))
+    return list
+  })()
+  const fold = (key: string) => setFolded((old) => {
+    const next = new Set(old)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    return next
+  })
   const postOf = (id?: string) => (id ? data.posts.find((p) => p.id === id) : undefined)
   const missingNew = errors.some((e) => e.startsWith('activity:'))
   const done = feed.current?.done ?? true
@@ -126,8 +176,20 @@ export function ActivityView({ data, onOpen }: { data: Data; onOpen: (id: string
         )}
         <FilterPick label={t('Who')} value={who} onChange={setWho}
           options={[{ value: '', label: t('Everyone') }, ...people.map(([id, name]) => ({ value: id, label: name })), ...kinds.map((k) => ({ value: `kind:${k}`, label: t(k === 'system' ? 'System' : k === 'website' ? 'Website' : 'Sheet') }))]} />
-        <FilterPick label={t('App')} value={app} onChange={(v) => { setApp(v); setAct('') }} options={[{ value: '', label: t('All apps') }, ...APPS.map((a) => ({ value: a, label: t(APP_LABEL[a]) }))]} />
+        {canWhere ? (
+          <>
+            <FilterPick label={t('Where')} value={place} onChange={(v) => { setPlace(v); setSection(''); setAct('') }}
+              options={[{ value: '', label: t('Everywhere'), count: [...placeCounts.values()].reduce((a, b) => a + b, 0) }, ...PLACES.filter((p) => placeCounts.has(p) || p === place).map((p) => ({ value: p, label: t(PLACE_LABEL[p]), count: placeCounts.get(p) ?? 0 }))]} />
+            {place && sectionsOf(place).length > 0 && (
+              <FilterPick label={t('Section')} value={section} onChange={(v) => { setSection(v); setAct('') }}
+                options={[{ value: '', label: t('All sections'), count: placeCounts.get(place) ?? 0 }, ...sectionsOf(place).map((s) => ({ value: s, label: t(s), count: sectionCounts.get(s) ?? 0 }))]} />
+            )}
+          </>
+        ) : (
+          <FilterPick label={t('App')} value={app} onChange={(v) => { setApp(v); setAct('') }} options={[{ value: '', label: t('All apps') }, ...APPS.map((a) => ({ value: a, label: t(APP_LABEL[a]) }))]} />
+        )}
         <FilterPick label={t('Action')} value={act} onChange={setAct} options={[{ value: '', label: t('All actions') }, ...acts.map((a) => ({ value: a, label: t(actText(a)) }))]} />
+        {canWhere && <FilterPick label={t('Show by')} value={showBy} onChange={(v) => setShowBy(v as ShowBy)} options={SHOW_BY.map((o) => ({ value: o.id, label: t(o.label) }))} />}
       </FilterBar>
       <p className="hint">
         {rows === null ? t('Loading…') : filtered ? tn('%shown of %n loaded lines match.', { shown: shown.length, n: all.length }) : tn('%n lines loaded.', { n: all.length })}
@@ -138,39 +200,60 @@ export function ActivityView({ data, onOpen }: { data: Data; onOpen: (id: string
 
       {rows !== null && !shown.length ? (
         <Empty icon="clock" text={t(filtered && !done ? 'Nothing matches in the lines loaded so far. Load more to look further back.' : 'Nothing recorded in these dates.')} />
-      ) : days.map((d) => (
-        <section key={d.day} className="act-day">
-          <h3 className="act-day-title">{dayTitle(d.day)} <span className="muted small">{d.list.length}</span></h3>
-          <ol className="log">
-            {d.list.map((r) => {
-              const post = postOf(r.postId)
-              return (
-                <li key={r.id} className={`log-line ${tone(r.act)}`}>
-                  <div className="log-head">
-                    <b>{t(actText(r.act))}</b>
-                    <span className="act-meta">
-                      {r.kind === 'person' && <Avatar uid={r.by} name={nameOf(r.by, r.who)} size={22} />}
-                      <Chip tone={r.kind === 'person' ? 'neutral' : 'info'}>{r.kind === 'person' ? nameOf(r.by, r.who) : t(r.who)}</Chip>
-                      <span className="muted small">{t(APP_LABEL[r.app])}</span>
-                      <time className="muted small" dateTime={new Date(r.at).toISOString()}>{clock(r.at)}</time>
-                    </span>
-                  </div>
-                  {(r.what || post) && (
-                    post ? <button className="link act-what" onClick={() => onOpen(post.id)} dir="auto">{r.what || post.items.map((i) => i.name).join(' + ')}<Icon name="right" size={14} /></button>
-                      : <span className="act-what" dir="auto">{r.what}</span>
-                  )}
-                  {r.note && <p className="small" dir="auto">{r.note}</p>}
-                  {r.changes?.filter((c) => seeWeb || r.app !== 'prices' || !WEB_LABELS.includes(c.f)).map((c, i) => (
-                    <p key={i} className="small log-change" dir="auto">
-                      <span className="muted">{t(c.f)}:</span> {r.act === 'cost.edit' && !costOn ? <span>{t('Hidden. Press the eye to see it.')}</span> : <>{c.from && <><s dir="auto">{c.from}</s> → </>}<span dir="auto">{c.to || '-'}</span></>}
-                    </p>
-                  ))}
-                </li>
-              )
-            })}
-          </ol>
-        </section>
-      ))}
+      ) : groups.map((g) => {
+        const open = !folded.has(g.key)
+        return (
+          <section key={g.key} className="act-day">
+            <h3 className="act-day-title">
+              <button className="act-group" aria-expanded={open} onClick={() => fold(g.key)}>
+                <span className={`act-caret${open ? ' open' : ''}`}><Icon name="right" size={14} /></span>
+                {g.uid ? <Avatar uid={g.uid} name={g.title} size={22} /> : g.icon && <Icon name={g.icon} size={16} />}
+                <span dir="auto">{g.title}</span>
+                <span className="muted small">{g.list.length.toLocaleString(locale())}</span>
+              </button>
+            </h3>
+            {open && (
+              <ol className="log">
+                {g.list.map((r) => {
+                  const post = postOf(r.postId)
+                  const where = placeOf(r)
+                  const part = sectionOf(r)
+                  return (
+                    <li key={r.id} className={`log-line ${tone(r.act)}`}>
+                      <div className="log-head">
+                        <b>{t(actText(r.act))}</b>
+                        <span className="act-meta">
+                          {showBy !== 'person' && r.kind === 'person' && <Avatar uid={r.by} name={nameOf(r.by, r.who)} size={22} />}
+                          {showBy !== 'person' && <Chip tone={r.kind === 'person' ? 'neutral' : 'info'}>{r.kind === 'person' ? nameOf(r.by, r.who) : t(r.who)}</Chip>}
+                          {canWhere ? (
+                            (showBy !== 'place' || part) && (
+                              <span className="act-place muted small">
+                                {showBy !== 'place' && <Icon name={PLACE_ICON[where]} size={13} />}
+                                {[showBy !== 'place' && t(PLACE_LABEL[where]), part && t(part)].filter(Boolean).join(' · ')}
+                              </span>
+                            )
+                          ) : <span className="muted small">{t(APP_LABEL[r.app])}</span>}
+                          <time className="muted small" dateTime={new Date(r.at).toISOString()}>{showBy === 'day' ? clock(r.at) : `${shortDay(r.at)}, ${clock(r.at)}`}</time>
+                        </span>
+                      </div>
+                      {(r.what || post) && (
+                        post ? <button className="link act-what" onClick={() => onOpen(post.id)} dir="auto">{r.what || post.items.map((i) => i.name).join(' + ')}<Icon name="right" size={14} /></button>
+                          : <span className="act-what" dir="auto">{r.what}</span>
+                      )}
+                      {r.note && <p className="small" dir="auto">{r.note}</p>}
+                      {r.changes?.filter((c) => seeWeb || r.app !== 'prices' || !WEB_LABELS.includes(c.f)).map((c, i) => (
+                        <p key={i} className="small log-change" dir="auto">
+                          <span className="muted">{t(c.f)}:</span> {r.act === 'cost.edit' && !costOn ? <span>{t('Hidden. Press the eye to see it.')}</span> : <>{c.from && <><s dir="auto">{c.from}</s> → </>}<span dir="auto">{c.to || '-'}</span></>}
+                        </p>
+                      ))}
+                    </li>
+                  )
+                })}
+              </ol>
+            )}
+          </section>
+        )
+      })}
       {rows !== null && !done && (
         <button className="btn act-more" disabled={busy} onClick={loadMore}>{busy ? t('Loading…') : t('Load older lines')}</button>
       )}

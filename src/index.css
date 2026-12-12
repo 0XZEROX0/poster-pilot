@@ -1185,6 +1185,11 @@ button.stock:hover { filter: brightness(1.15); }
 .act-meta { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .act-what { font-weight: 600; font-size: 0.875rem; overflow-wrap: anywhere; text-align: start; }
 .act-more { align-self: center; }
+.act-group { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 4px 0; color: inherit; font: inherit; cursor: pointer; text-align: start; }
+.act-caret { display: inline-flex; transition: transform 0.15s; }
+.act-caret.open { transform: rotate(90deg); }
+[dir='rtl'] .act-caret:not(.open) { transform: rotate(180deg); }
+.act-place { display: inline-flex; align-items: center; gap: 4px; }
 
 /* Cost: only for roles that may edit prices, and only after the eye is pressed. */
 .cost-eye { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font-weight: 600; font-size: 0.875rem; cursor: pointer; }

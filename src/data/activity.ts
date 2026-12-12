@@ -278,12 +278,99 @@ export class ActivityFeed {
 }
 
 /** Whether a row passes the page's filters. */
-export function matches(r: ActivityRow, f: { who: string; app: string; act: string; search: string }) {
+export function matches(r: ActivityRow, f: { who: string; app: string; act: string; search: string; place?: string; section?: string }) {
   if (f.who && (f.who.startsWith('kind:') ? r.kind !== f.who.slice(5) : r.by !== f.who)) return false
   if (f.app && r.app !== f.app) return false
+  if (f.place && placeOf(r) !== f.place) return false
+  if (f.section && sectionOf(r) !== f.section) return false
   if (f.act && r.act !== f.act) return false
   const words = f.search.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return true
-  const text = [r.who, actText(r.act), r.what, r.note ?? '', ...(r.changes ?? []).flatMap((c) => [c.f, c.from, c.to])].join(' ').toLowerCase()
+  const text = [r.who, actText(r.act), PLACE_LABEL[placeOf(r)] ?? '', sectionOf(r), r.what, r.note ?? '', ...(r.changes ?? []).flatMap((c) => [c.f, c.from, c.to])].join(' ').toLowerCase()
   return words.every((w) => text.includes(w))
 }
+
+// ---------- Where it happened ----------
+
+/**
+ * Where a line happened, named as the apps are named on the home screen. Post lines are split between
+ * Designer (offers and posters) and Planner (dates, Facebook, Instagram, stories, first comments), and
+ * the engine's competitor price check counts as Prices. Worked out from the line itself, so old lines
+ * need no change in the database.
+ */
+export const PLACES = ['designer', 'planner', 'prices', 'builder', 'orders', 'leads', 'followups', 'tickets', 'hr', 'people', 'settings', 'website', 'engine'] as const
+export type Place = (typeof PLACES)[number]
+export const PLACE_LABEL: Record<Place, string> = {
+  designer: 'Designer', planner: 'Planner and posting', prices: 'Prices', builder: 'Builder', orders: 'Orders', leads: 'Leads', followups: 'Store follow-up',
+  tickets: 'Maintenance', hr: 'HR', people: 'People and roles', settings: 'Settings', website: 'Website', engine: 'Engine and health',
+}
+export const PLACE_ICON: Record<Place, string> = {
+  designer: 'designer', planner: 'calendar', prices: 'prices', builder: 'builder', orders: 'cart', leads: 'phone', followups: 'phone',
+  tickets: 'wrench', hr: 'clock', people: 'users', settings: 'settings', website: 'globe', engine: 'engine',
+}
+
+/** Sections inside a place, each with the actions that belong to it (a trailing * matches the start). */
+const SECTIONS: Partial<Record<Place, [string, string[]][]>> = {
+  designer: [
+    ['Offers', ['created', 'edited', 'offer.*']],
+    ['Designs and posters', ['design.*', 'poster.*', 'problem.ignored', 'prices.recheck']],
+    ['Deleting', ['deleted', 'delete.refused']],
+    ['Old sheet', ['sheet.added', 'removed', 'cleared']],
+  ],
+  planner: [
+    ['Dates and schedule', ['schedule.set', 'schedule.cleared', 'schedule.cancel', 'fb.scheduled', 'fb.cancelled']],
+    ['Posting', ['schedule.postnow', 'fb.published', 'ig.published', 'fb.error', 'ig.error']],
+    ['Stories', ['story.*']],
+    ['First comments', ['comment.*']],
+    ['Taking down', ['social.delete', 'fb.removed', 'ig.removed', 'takedown.error']],
+  ],
+  prices: [
+    ['Price list', ['price.edit', 'price.add', 'price.remove']],
+    ['Changed together', ['price.bulk*']],
+    ['Categories', ['price.cat.*']],
+    ['Builds and bundles', ['price.build.*']],
+    ['Costs', ['cost.edit']],
+    ['Competitor prices', ['prices.checked']],
+  ],
+  builder: [
+    ['Quotes', ['quote.saved', 'quote.updated', 'quote.deleted']],
+    ['Discounts', ['quote.discount*']],
+    ['Live quotes', ['quote.live_edit']],
+  ],
+  hr: [
+    ['Attendance and shifts', ['hr.settings', 'hr.shifts', 'hr.fixed', 'hr.device', 'hr.staff']],
+    ['Days off', ['hr.leave_ok', 'hr.leave_no', 'hr.leave_rules']],
+    ['Penalties', ['hr.penalty*', 'hr.auto_penalties']],
+    ['Employee files', ['hr.file', 'hr.note', 'hr.review']],
+    ['KPIs and bonuses', ['hr.kpi*', 'hr.bonus*']],
+  ],
+  people: [
+    ['Joining', ['join.*', 'code.reset']],
+    ['Members', ['member.*']],
+    ['Roles', ['role.*']],
+  ],
+  website: [
+    ['Offers on the website', ['website.add', 'website.remove', 'website.scheduled', 'website.live', 'website.hidden']],
+    ['Price list sync', ['website.sent', 'website.error']],
+  ],
+}
+const fits = (act: string, pattern: string) => (pattern.endsWith('*') ? act.startsWith(pattern.slice(0, -1)) : act === pattern)
+
+/** The place a line happened in. */
+export function placeOf(r: Pick<ActivityRow, 'app' | 'act'>): Place {
+  if (r.app === 'posters') {
+    if (r.act.startsWith('website.')) return 'website'
+    return SECTIONS.planner!.some(([, acts]) => acts.some((a) => fits(r.act, a))) ? 'planner' : 'designer'
+  }
+  if (r.app === 'engine') return r.act === 'prices.checked' ? 'prices' : 'engine'
+  if (r.app === 'settings' && r.act === 'engine.run') return 'engine'
+  return r.app as Place
+}
+
+/** The section inside its place ('' when the place has no sections or the action is new). */
+export function sectionOf(r: Pick<ActivityRow, 'app' | 'act'>): string {
+  return SECTIONS[placeOf(r)]?.find(([, acts]) => acts.some((a) => fits(r.act, a)))?.[0] ?? ''
+}
+
+/** The sections a place has, in order. */
+export const sectionsOf = (place: string): string[] => (SECTIONS[place as Place] ?? []).map(([s]) => s)
