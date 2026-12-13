@@ -43,6 +43,8 @@ export type PriceItem = {
   out?: boolean
   /** The product on static-eg.com this one is linked to. Only a confirmed link (ok) is kept in step with the website. */
   web?: WebLink
+  /** Someone said this product is not on the website (or unlinked it): the engine stops suggesting a link for it. */
+  webNo?: boolean
   /** When the product was first added to the price list (ms). Products from before this existed have none. */
   newAt?: number
   /** When it last came back in stock after being out of stock (ms), in the app or from the website. */
@@ -94,7 +96,21 @@ export type WebLink = {
   triedAt?: string
   /** The product's photo on the website (optional; normally looked up in web/products by id). */
   img?: string
+  /** Made by the engine from the name (confirmed on its own when ok, otherwise waiting for a person). */
+  auto?: boolean
+  /** Needs review: why the engine is not sure (suggested link), or why a confirmed link looks wrong. */
+  check?: string
+  /** Other close website products a person can pick instead (suggested links). */
+  alts?: WebAlt[]
+  /** A person kept this confirmed link although the engine thought it looked wrong. */
+  keep?: boolean
 }
+
+/** Another close website product the engine found, to pick with one tap. */
+export type WebAlt = { id: number; name: string; score?: number; variation?: number; option?: string }
+
+/** The link waits for a person: a suggestion not confirmed yet, or a confirmed link that looks wrong. */
+export const webNeedsReview = (item: Pick<PriceItem, 'web'>) => Boolean(item.web && (!item.web.ok || (item.web.check && !item.web.keep)))
 
 /** Website photos by website product id, from web/products (one read, at most every 30 minutes, only where photos show). */
 let photoMap = new Map<number, string>()
@@ -198,7 +214,7 @@ export function casePsu(item: PriceItem | undefined): string {
 export const specChips = (item: PriceItem): string[] =>
   Object.entries(item.specs ?? {}).flatMap(([k, v]) => (!v ? [] : k === 'psu' ? (NO.test(v) ? [] : [`PSU ${v}`]) : [v]))
 
-const FIELD_LABEL: Record<string, string> = { category: 'Category', cost: 'Cost', in: 'In build', alone: 'Alone', online: 'Price before', onlineSale: 'Price after', web: 'Website product', warranty: 'Warranty', name: 'Name', company: 'Company', group: 'Group', hidden: 'Hidden', out: 'Stock', specs: 'Specs', parts: 'Parts', kind: 'Type' }
+const FIELD_LABEL: Record<string, string> = { category: 'Category', cost: 'Cost', in: 'In build', alone: 'Alone', online: 'Price before', onlineSale: 'Price after', web: 'Website product', webNo: 'Not on the website', warranty: 'Warranty', name: 'Name', company: 'Company', group: 'Group', hidden: 'Hidden', out: 'Stock', specs: 'Specs', parts: 'Parts', kind: 'Type' }
 export const fieldLabel = (f: string) => FIELD_LABEL[f] ?? SPEC_LABEL[f.replace(/^specs\./, '')] ?? f
 
 /** "5,500", or a dash when there is no price. Western digits in both languages, like the price list. */
@@ -249,6 +265,10 @@ export function diff(before: PriceItem | null, patch: ItemPatch): FieldChange[] 
     if (k === 'kind') {
       const label = (x: unknown) => (x === 'build' ? 'PC build' : x === 'bundle' ? 'Bundle' : '')
       if (label(was) !== label(v)) out.push({ f: k, from: label(was), to: label(v) })
+      continue
+    }
+    if (k === 'webNo') {
+      if (Boolean(was) !== Boolean(v)) out.push({ f: k, from: was ? 'Yes' : '', to: v ? 'Yes' : '' })
       continue
     }
     if (k === 'out') {
@@ -302,10 +322,16 @@ export function bulkPatches(items: PriceItem[], percent: number, which: 'both' |
 export const newProductId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
 
 const num = (v: unknown) => (typeof v === 'number' && !Number.isNaN(v) ? v : null)
+const altsOf = (v: unknown): WebAlt[] | undefined => {
+  if (!Array.isArray(v)) return undefined
+  const out = (v as Record<string, unknown>[]).filter((a) => a && typeof a === 'object' && typeof a.id === 'number').slice(0, 5)
+    .map((a) => ({ id: a.id as number, name: String(a.name ?? ''), score: typeof a.score === 'number' ? a.score : undefined, variation: typeof a.variation === 'number' ? a.variation : undefined, option: a.option ? String(a.option) : undefined }))
+  return out.length ? out : undefined
+}
 const webOf = (v: unknown): WebLink | undefined => {
   const w = v as Record<string, unknown> | null | undefined
   if (!w || typeof w !== 'object' || typeof w.id !== 'number') return undefined
-  return { id: w.id, name: String(w.name ?? ''), ok: w.ok === true, url: w.url ? String(w.url) : undefined, type: w.type ? String(w.type) : undefined, score: typeof w.score === 'number' ? w.score : undefined, price: num(w.price), sale: num(w.sale), stock: w.stock ? String(w.stock) : undefined, sentAt: w.sentAt ? String(w.sentAt) : undefined, error: w.error ? String(w.error) : undefined, rename: w.rename ? String(w.rename) : undefined, variation: typeof w.variation === 'number' ? w.variation : undefined, option: w.option ? String(w.option) : undefined, triedAt: w.triedAt ? String(w.triedAt) : undefined, img: w.img ? String(w.img) : undefined }
+  return { id: w.id, name: String(w.name ?? ''), ok: w.ok === true, url: w.url ? String(w.url) : undefined, type: w.type ? String(w.type) : undefined, score: typeof w.score === 'number' ? w.score : undefined, price: num(w.price), sale: num(w.sale), stock: w.stock ? String(w.stock) : undefined, sentAt: w.sentAt ? String(w.sentAt) : undefined, error: w.error ? String(w.error) : undefined, rename: w.rename ? String(w.rename) : undefined, variation: typeof w.variation === 'number' ? w.variation : undefined, option: w.option ? String(w.option) : undefined, triedAt: w.triedAt ? String(w.triedAt) : undefined, img: w.img ? String(w.img) : undefined, auto: w.auto === true || undefined, check: w.check ? String(w.check) : undefined, alts: altsOf(w.alts), keep: w.keep === true || undefined }
 }
 
 /** Every product on the website, for picking a link by hand. Read once when asked (one document). */
@@ -333,7 +359,7 @@ export function categoryOf(id: string, d: DocumentData): PriceCategory {
   const raw = (d.items ?? {}) as Record<string, DocumentData>
   const items = Object.entries(raw)
     .filter(([, v]) => v && typeof v === 'object')
-    .map(([pid, v]) => ({ n: typeof v.n === 'number' ? v.n : Number.MAX_SAFE_INTEGER, at: millis(v.at), item: { id: pid, name: String(v.name ?? ''), in: num(v.in), alone: num(v.alone), online: num(v.online) ?? undefined, onlineSale: num(v.onlineSale) ?? undefined, web: webOf(v.web), warranty: num(v.warranty), company: String(v.company ?? ''), group: v.group ? String(v.group) : undefined, specs: v.specs ?? undefined, hidden: v.hidden === true || undefined, out: v.out === true || undefined, at: millis(v.at) || undefined, byName: v.byName || undefined, newAt: millis(v.newAt) || undefined, backAt: millis(v.backAt) || undefined, mkt: mktFrom(v.mkt), mktAsk: typeof v.mktAsk === 'number' ? v.mktAsk : undefined, mktIgnore: ignoreFrom(v.mktIgnore), kind: v.kind === 'build' || v.kind === 'bundle' ? v.kind : undefined, parts: partsOf(v.parts) } as PriceItem }))
+    .map(([pid, v]) => ({ n: typeof v.n === 'number' ? v.n : Number.MAX_SAFE_INTEGER, at: millis(v.at), item: { id: pid, name: String(v.name ?? ''), in: num(v.in), alone: num(v.alone), online: num(v.online) ?? undefined, onlineSale: num(v.onlineSale) ?? undefined, web: webOf(v.web), webNo: v.webNo === true || undefined, warranty: num(v.warranty), company: String(v.company ?? ''), group: v.group ? String(v.group) : undefined, specs: v.specs ?? undefined, hidden: v.hidden === true || undefined, out: v.out === true || undefined, at: millis(v.at) || undefined, byName: v.byName || undefined, newAt: millis(v.newAt) || undefined, backAt: millis(v.backAt) || undefined, mkt: mktFrom(v.mkt), mktAsk: typeof v.mktAsk === 'number' ? v.mktAsk : undefined, mktIgnore: ignoreFrom(v.mktIgnore), kind: v.kind === 'build' || v.kind === 'bundle' ? v.kind : undefined, parts: partsOf(v.parts) } as PriceItem }))
     .sort((a, b) => a.n - b.n || a.at - b.at || a.item.name.localeCompare(b.item.name))
     .map((x) => x.item)
   return { id, name: String(d.name ?? id), order: typeof d.order === 'number' ? d.order : 99, items, ...(d.tab ? { tab: String(d.tab) } : {}) }
