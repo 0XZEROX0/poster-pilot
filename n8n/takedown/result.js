@@ -21,7 +21,9 @@ const errText = a => {
   const m = raw.match(/"message"\s*:\s*"((?:[^"\\]|\\.)+)"/);
   return (m ? m[1] : raw).replace(/\s+/g, ' ').slice(0, 300);
 };
-const gone = t => /does not exist|cannot be loaded|unsupported delete request|nonexisting/i.test(t) && !/permission/i.test(t);
+// Facebook answers a post that is already deleted with "Unsupported delete request. Object with ID '...' does not exist,
+// cannot be loaded due to missing permissions, or does not support this operation": that counts as gone too.
+const gone = t => (/does not exist|cannot be loaded|unsupported delete request|nonexisting/i.test(t) && !/permission/i.test(t)) || /unsupported delete request.*does not exist/i.test(t);
 const noRight = t => /\(#10\)|\(#200\)|\(#3\)|permission|not authorized|instagram_manage_contents/i.test(t);
 const outcome = (ans, has) => {
   if (!has) return { ok: true, state: 'none' };
