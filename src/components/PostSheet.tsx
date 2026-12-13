@@ -244,6 +244,8 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   // The engine finds the post by its Facebook post; a post that went to Instagram only is not taken down from here.
   const mayTakeDown = posted && allowed('social.delete') && !removing && !removed && post.fbStatus.trim() === 'Published'
   const confirmWord = /^(delete|حذف)$/i.test(typed.trim())
+  // Back with the approved posts after a delete, but Instagram could not remove its post.
+  const stillOnIg = /still on Instagram/i.test(post.takeDownNote ?? '') && /^(published|posted)/i.test(post.igStatus.trim())
 
   const footer = redo.form ? redo.form : posted ? (
     <>
@@ -516,13 +518,21 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
               {post.takeDownBy && <p className="muted small">{t('Asked by')} {post.takeDownBy}</p>}
             </div>
           )}
+          {!posted && !post.takeDown && post.takeDownNote && (
+            // Taken off Facebook (and Instagram) and back with the approved posts; the note says what happened.
+            <div className={stillOnIg ? 'alert' : 'note-box'} role="status">
+              <b><Icon name={stillOnIg ? 'fix' : 'check'} size={18} />{t(stillOnIg ? 'Taken off Facebook, still on Instagram' : 'Taken off Facebook and Instagram')}</b>
+              <p className="small" dir="ltr">{post.takeDownNote}</p>
+              {stillOnIg && <p className="small">{t('Delete it in the Instagram app. It will not be posted on Instagram again from here.')}</p>}
+            </div>
+          )}
           <PostHistory postId={post.id} />
           {mayTakeDown && (
             <div className="danger danger-social">
               {confirmTakeDown ? (
                 <div className="confirm-takedown" role="alertdialog" aria-labelledby="confirm-takedown-q">
                   <p id="confirm-takedown-q"><b>{t('Delete this post from Facebook and Instagram?')}</b></p>
-                  <p className="small">{t('It is removed from the Facebook Page and from Instagram for good, with its likes and comments. This cannot be undone. The post stays here in the app.')}</p>
+                  <p className="small">{t('It is removed from the Facebook Page and from Instagram for good, with its likes and comments. This cannot be undone. The post stays here in the app and goes back to the approved posts, so it can get a new time or be deleted.')}</p>
                   <label>
                     <span>{t('Type DELETE to confirm')}</span>
                     <input dir="ltr" autoComplete="off" autoCapitalize="characters" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="DELETE" />

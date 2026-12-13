@@ -41,6 +41,11 @@ for (const j of $input.all().map(i => i.json)) {
     igStatus: igs,
     q: Array.isArray(f.q) ? f.q : [],
     by: clean(f.takeDownBy),
+    // What the Result node needs to put the post back with the approved posts once Facebook no longer has it.
+    kind: clean(f.kind),
+    poster: /\/d\//.test(str(f.posterUrl)),
+    hasItems: (Array.isArray(f.items) ? f.items : []).some(it => it && clean(it.name)),
+    comment: !!clean(f.firstComment) || (Array.isArray(f.photoComments) && f.photoComments.length > 0),
   });
   writes.push({
     update: { name: d.name, fields: { takeDown: { stringValue: 'working' }, takeDownTry: { integerValue: String(now) } } },

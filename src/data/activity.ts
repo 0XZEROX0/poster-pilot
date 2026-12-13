@@ -322,7 +322,7 @@ const SECTIONS: Partial<Record<Place, [string, string[]][]>> = {
     ['Posting', ['schedule.postnow', 'fb.published', 'ig.published', 'fb.error', 'ig.error']],
     ['Stories', ['story.*']],
     ['First comments', ['comment.*']],
-    ['Taking down', ['social.delete', 'fb.removed', 'ig.removed', 'takedown.error']],
+    ['Taking down', ['social.delete', 'fb.removed', 'ig.removed', 'takedown.error', 'takedown.back']],
   ],
   prices: [
     ['Price list', ['price.edit', 'price.add', 'price.remove']],
