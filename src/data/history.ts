@@ -40,6 +40,7 @@ export const ACT_TEXT: Record<string, string> = {
   'fb.removed': 'Removed from Facebook',
   'ig.removed': 'Removed from Instagram',
   'takedown.error': 'Could not remove from Facebook or Instagram',
+  'takedown.back': 'Back with the approved posts',
   'comment.set': 'Website link for the first comment set',
   'comment.remove': 'Website link for the first comment removed',
   'comment.posted': 'First comment posted',

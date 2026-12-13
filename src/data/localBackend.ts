@@ -99,9 +99,16 @@ export function createLocalBackend(): Backend {
       if (p.takeDown === 'asked') {
         // Delete from Facebook and Instagram: gone from both.
         const now = cairoNow()
-        patchPost(id, { takeDown: 'done', takeDownNote: `Facebook: removed. Instagram: removed. ${now.date} ${now.time}`, igStatus: `Removed from Instagram ${now.date} ${now.time}` })
+        // Gone from both, then back with the approved posts with no time (like the engine).
+        patchPost(id, {
+          takeDown: '', takeDownNote: `Facebook: removed. Instagram: removed. Back with the approved posts, with no time. ${now.date} ${now.time}`,
+          fbStatus: p.kind ? '' : 'Waiting for Post date and Post time', fbPostId: '', scheduledFor: '', postDate: '', postTime: '', postNow: '',
+          feedback: 'Done', igStatus: '', commentId: '', commentIgId: '', photoCommentIds: {}, photoCommentSent: {},
+          ...(p.firstComment || p.photoComments?.length ? { commentState: 'waiting' as const } : {}),
+        })
         system(id, 'fb.removed')
         system(id, 'ig.removed')
+        system(id, 'takedown.back')
         return
       }
       if (!p.kind && (p.feedback === 'Redo' || !p.posterUrl || !p.photoStatus)) {
