@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { nameOf } from '../data/profiles'
-import { bulkPatches, bundleProducts, casePsu, productOf, fieldLabel, loadWebProducts, matches, money, newProductId, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, TAG_LABEL, tagOf, usePrices, webNameDiff, webNeedsOption, webPending, type ItemPatch, type PriceCategory, type PriceChange, type PriceItem, type WebOption, type WebProduct } from '../data/prices'
+import { bulkPatches, bundleProducts, casePsu, productOf, fieldLabel, loadWebProducts, matches, money, newProductId, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, TAG_LABEL, tagOf, usePrices, webNameDiff, webNeedsOption, webNeedsReview, webPending, type ItemPatch, type PriceCategory, type PriceChange, type PriceItem, type WebAlt, type WebOption, type WebProduct } from '../data/prices'
 import { costKey, costs, lowestPrice, profitOf, profitText, setCostShown, useCosts, useCostShown, type CostMap } from '../data/costs'
 import { allowed } from '../data/store'
 import { locale, t, tn } from '../i18n'
@@ -73,6 +73,8 @@ export function PricesView({ data }: { data: Data }) {
   const canEdit = allowed('prices.edit')
   // Competitor prices are compared with the website price, so they show to people who may edit prices and see website prices.
   const canMkt = canEdit && seeWeb()
+  // Confirming, picking and unlinking website links (perm 'prices.weblink', with Edit prices).
+  const canLinks = canEdit && allowed('prices.weblink')
   // What each product costs: only for roles with 'See and edit cost' (the database refuses everyone else), and
   // only on screen after the eye is pressed.
   const { costs: costMap } = useCosts()
@@ -94,7 +96,9 @@ export function PricesView({ data }: { data: Data }) {
   const [hidden, setHidden] = useKept('prices.hidden', false)
   const [stock, setStock] = useKept<StockFilter>('prices.stock', '')
   const canTags = allowed('prices.tags')
-  const [webF, setWebF] = useKept<WebFilter>('prices.web', '')
+  const [webKept, setWebF] = useKept<WebFilter>('prices.web', '')
+  // Needs review and Linked automatically are for people who review website links.
+  const webF: WebFilter = !canLinks && (webKept === 'check' || webKept === 'auto') ? '' : webKept
   // 'Brand and price filters': a Brand drop-down (Company column, product lines folded: Asus Prime and Asus Tuf are Asus)
   // and a Price drop-down in bands of the price on its own. Without the permission neither shows nor filters.
   const canFilters = allowed('prices.filters')
@@ -181,7 +185,7 @@ export function PricesView({ data }: { data: Data }) {
       byCat,
       total: [...byCat.values()].reduce((a, b) => a + b, 0),
       stock: { '': n('stock', () => true), in: n('stock', (i) => !i.out), out: n('stock', (i) => Boolean(i.out)), new: n('stock', (i) => tagOf(i) === 'new'), back: n('stock', (i) => tagOf(i) === 'back') },
-      web: Object.fromEntries((['', 'check', 'names', 'linked', 'none', 'cheaper'] as WebFilter[]).map((f) => [f, n('web', (i) => webOk(i, f))])) as Record<WebFilter, number>,
+      web: Object.fromEntries((['', 'check', 'auto', 'names', 'linked', 'none', 'cheaper'] as WebFilter[]).map((f) => [f, n('web', (i) => webOk(i, f))])) as Record<WebFilter, number>,
       hidden: n('hidden', (i) => Boolean(i.hidden)),
       brands: (() => {
         const m = new Map<string, number>()
@@ -262,7 +266,7 @@ export function PricesView({ data }: { data: Data }) {
             <FilterPick label={t('Website')} value={webF} onChange={(v) => setWebF(v as typeof webF)}
               options={[
                 { value: '', label: t('All'), count: counts.web[''] },
-                { value: 'check', label: t('Website link to check'), count: counts.web.check },
+                ...(canLinks ? [{ value: 'check', label: t('Needs review'), count: counts.web.check }, { value: 'auto', label: t('Linked automatically'), count: counts.web.auto }] : []),
                 { value: 'names', label: t('Name differs on the website'), count: counts.web.names },
                 { value: 'linked', label: t('On the website'), count: counts.web.linked },
                 { value: 'none', label: t('Not on the website'), count: counts.web.none },
@@ -395,9 +399,10 @@ function CostCell({ cat, item, cost, withProfit }: { cat: PriceCategory; item: P
 
 const specsOf = (item: PriceItem) => specChips(item)
 
-type WebFilter = '' | 'check' | 'names' | 'linked' | 'none' | 'cheaper'
+type WebFilter = '' | 'check' | 'auto' | 'names' | 'linked' | 'none' | 'cheaper'
 const webOk = (item: PriceItem, f: WebFilter) =>
-  !f || (f === 'cheaper' ? isCheaperElsewhere(item) : f === 'check' ? Boolean(item.web && (!item.web.ok || webNeedsOption(item))) : f === 'names' ? Boolean(item.web?.ok && webNameDiff(item)) : f === 'linked' ? Boolean(item.web?.ok) : !item.web?.ok)
+  !f || (f === 'cheaper' ? isCheaperElsewhere(item) : f === 'check' ? webNeedsReview(item) || webNeedsOption(item) : f === 'auto' ? Boolean(item.web?.ok && item.web.auto)
+    : f === 'names' ? Boolean(item.web?.ok && webNameDiff(item)) : f === 'linked' ? Boolean(item.web?.ok) : !item.web?.ok)
 
 type StockFilter = '' | 'in' | 'out' | 'new' | 'back'
 
@@ -440,7 +445,7 @@ function KindChip({ item }: { item: PriceItem }) {
 function WebChip({ item }: { item: PriceItem }) {
   const w = item.web
   if (!w) return null
-  if (!w.ok) return <Chip tone="warn">{t('Check website link')}</Chip>
+  if (webNeedsReview(item)) return <Chip tone="warn">{t('Needs review')}</Chip>
   if (webNeedsOption(item)) return <Chip tone="warn">{t('Choose website option')}</Chip>
   if (w.error) return <Chip tone="bad">{t('Website error')}</Chip>
   if (webPending(item).length) return <Chip tone="info">{t('Sending to website…')}</Chip>
@@ -676,7 +681,7 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, cos
         // Moving to another category: add it there, then take it out of the old one. Its cost follows.
         const keep = live(cats, startCat, item)
         const id = newProductId()
-        await prices.save(cat, id, { online: keep.online, onlineSale: keep.onlineSale, web: keep.web && (JSON.parse(JSON.stringify(keep.web)) as typeof keep.web), kind: keep.kind, parts: keep.parts, ...patch }, null)
+        await prices.save(cat, id, { online: keep.online, onlineSale: keep.onlineSale, web: keep.web && (JSON.parse(JSON.stringify(keep.web)) as typeof keep.web), webNo: keep.webNo, kind: keep.kind, parts: keep.parts, ...patch }, null)
         await prices.remove(startCat, item)
         if (cost0 !== null) await costs.move({ cat: startCat, pid: item.id }, { cat, pid: id }, cost0)
         if (canCost && costNow !== cost0) await costs.save(cat, id, patch.name!, costNow, cost0)
@@ -801,11 +806,14 @@ function WebSection({ cat, item, canEdit, onName }: { cat: string; item: PriceIt
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
   const w = item.web
-  const save = async (web: PriceItem['web']) => {
+  // Confirming, picking, keeping and unlinking need 'Review website links' too.
+  const canLink = canEdit && allowed('prices.weblink')
+  const save = async (web: PriceItem['web'], notOnWeb = false) => {
     setBusy(true)
     try {
       // Firestore takes no undefined inside a map, so the link is copied without empty fields.
-      const patch: ItemPatch = { web: web && (JSON.parse(JSON.stringify(web)) as typeof web) }
+      // A product unlinked (or said not to be on the website) is no longer matched by the engine; linking it again lifts that.
+      const patch: ItemPatch = { web: web && (JSON.parse(JSON.stringify(web)) as typeof web), webNo: notOnWeb || undefined }
       // Online prices still empty start from what the website has, so linking never wipes a website price or sale.
       if (web && (item.online === undefined || item.online === null) && web.price != null) patch.online = web.price
       if (web && (item.onlineSale === undefined || item.onlineSale === null) && web.sale != null) patch.onlineSale = web.sale
@@ -829,6 +837,17 @@ function WebSection({ cat, item, canEdit, onName }: { cat: string; item: PriceIt
     return () => { live = false }
   }, [wid])
   const choose = (o: WebOption) => w && save({ ...w, variation: o.id, option: o.name, price: o.price, sale: o.sale, stock: o.stock, error: undefined })
+  // Another close website product the engine found: picked with one tap (its details come from the website list).
+  const pickAlt = async (a: WebAlt) => {
+    setBusy(true)
+    const list = await loadWebProducts().catch(() => [] as WebProduct[])
+    setBusy(false)
+    const p = list.find((x) => x.id === a.id)
+    if (!p) return showToast(t('This website product is no longer on the website.'))
+    const o = a.variation ? p.options?.find((x) => x.id === a.variation) : undefined
+    return pick(p, o)
+  }
+  const review = webNeedsReview(item)
   const pending = webPending(item)
   // What confirming would change on the website (the app's prices and stock win).
   const onConfirm = w && !w.ok ? webPending({ ...item, online: item.online ?? w.price, onlineSale: item.onlineSale ?? w.sale }, true) : []
@@ -836,10 +855,11 @@ function WebSection({ cat, item, canEdit, onName }: { cat: string; item: PriceIt
   return (
     <section className="web-link">
       <h3>{t('Website')}</h3>
-      {!w ? <p className="muted">{t('Not linked to a website product. Nothing is sent to the website for it.')}</p> : (
+      {!w ? <p className="muted">{item.webNo ? t('Marked as not on the website. It is not matched with the website until someone links it or looks for it again.') : t('Not linked to a website product. Nothing is sent to the website for it.')}</p> : (
         <div className="web-card">
           <div className="row-sub">
-            {w.ok ? <Chip tone="good">{t('Linked')}</Chip> : <Chip tone="warn">{tn('Suggested by name (%n% sure)', { n: w.score ?? 0 })}</Chip>}
+            {w.ok ? <Chip tone="good">{w.auto ? t('Linked automatically') : t('Linked')}</Chip> : <Chip tone="warn">{tn('Suggested by name (%n% sure)', { n: w.score ?? 0 })}</Chip>}
+            {review && <Chip tone="warn">{t('Needs review')}</Chip>}
             {w.type === 'variable' && (w.option ? <Chip tone="info">{t('Option')}: {w.option}</Chip> : <Chip tone="warn">{t('Option not chosen')}</Chip>)}
           </div>
           <div dir="auto" className="web-name">{w.url ? <a href={w.url} target="_blank" rel="noreferrer">{w.name}</a> : w.name}</div>
@@ -849,12 +869,23 @@ function WebSection({ cat, item, canEdit, onName }: { cat: string; item: PriceIt
           {w.ok && w.error && <p className="hint bad">{t('Last send failed')}: {w.error}</p>}
           {w.ok && !w.error && pending.length > 0 && <p className="hint">{t('Waiting to send to the website')}: {pending.map(what).join(', ')}</p>}
           {w.ok && w.sentAt && <p className="hint">{t('Last sent')}: {new Date(w.sentAt).toLocaleString(locale())}</p>}
+          {review && w.check && <p className="hint bad">{w.ok ? t('This link looks wrong') : t('Why it was not linked on its own')}: <span dir="auto">{w.check}</span></p>}
           {!w.ok && <p className="hint">{t('Check that this is the same product. Nothing is sent to the website until you confirm.')}</p>}
+          {!w.ok && w.alts && w.alts.length > 0 && (
+            <div className="web-alts">
+              <p className="hint">{t('Other close website products')}:</p>
+              {w.alts.map((a) => (
+                <button key={`${a.id}:${a.variation ?? 0}`} type="button" className="btn btn-ghost web-alt" disabled={!canLink || busy} onClick={() => pickAlt(a)}>
+                  <Icon name="link" size={16} /><span dir="auto">{a.name}{a.option ? ` (${a.option})` : ''}</span>{a.score ? <small className="muted"> {a.score}%</small> : null}
+                </button>
+              ))}
+            </div>
+          )}
           {w.type === 'variable' && (
             <div className="web-options">
               <p className="hint">{w.option ? t('This website page has options. This product is the one marked:') : t('This website page has options. Choose the one this product is:')}</p>
               {opts === null ? <p className="muted">{t('Loading…')}</p> : opts.length === 0 ? <p className="muted">{t('The options of this page have not been read yet.')}</p> : (
-                <OptionList options={opts} current={w.variation} disabled={!canEdit || busy} onPick={choose} />
+                <OptionList options={opts} current={w.variation} disabled={!canLink || busy} onPick={choose} />
               )}
               {opts !== null && opts.length > 0 && !w.variation && <p className="hint">{t('If this product is not one of these options, it is not on the website yet: unlink it.')}</p>}
             </div>
@@ -863,11 +894,14 @@ function WebSection({ cat, item, canEdit, onName }: { cat: string; item: PriceIt
         </div>
       )}
       {w && <NameChoice cat={cat} item={item} canEdit={canEdit} onName={onName} />}
-      {canEdit && (
+      {canLink && (
         <div className="web-actions">
-          {w && !w.ok && <button className="btn btn-primary" disabled={busy} onClick={() => save({ ...w, ok: true, score: undefined })}><Icon name="check" size={18} />{t('Confirm link')}</button>}
+          {w && !w.ok && <button className="btn btn-primary" disabled={busy} onClick={() => save({ ...w, ok: true, score: undefined, check: undefined, alts: undefined })}><Icon name="check" size={18} />{t('Confirm link')}</button>}
+          {w && w.ok && review && <button className="btn btn-primary" disabled={busy} onClick={() => save({ ...w, keep: true, check: undefined })}><Icon name="check" size={18} />{t('Keep this link')}</button>}
           <button className="btn btn-ghost" disabled={busy} onClick={() => setPicking((x) => !x)}><Icon name="link" size={18} />{w ? t('Change') : t('Link to a website product')}</button>
-          {w && <button className="btn btn-ghost" disabled={busy} onClick={() => save(undefined)}><Icon name="close" size={18} />{t('Unlink')}</button>}
+          {w && <button className="btn btn-ghost" disabled={busy} onClick={() => save(undefined, true)}><Icon name="close" size={18} />{w.ok ? t('Unlink') : t('Not on the website')}</button>}
+          {!w && !item.webNo && <button className="btn btn-ghost" disabled={busy} onClick={() => save(undefined, true)}><Icon name="close" size={18} />{t('Not on the website')}</button>}
+          {!w && item.webNo && <button className="btn btn-ghost" disabled={busy} onClick={() => save(undefined)}><Icon name="search" size={18} />{t('Look for it on the website again')}</button>}
         </div>
       )}
       {picking && <WebPicker start={item.name} onPick={pick} />}

@@ -3,7 +3,18 @@
 static-eg.com is WordPress + WooCommerce. n8n reads and writes it with the REST API key in the n8n credential
 "Static website" (`wooCommerceApi`, Read/Write). The app never talks to the website itself.
 
-## Link (n8n `zZJe1FsfFeVkWQy2` "Static OS - Website link", run by hand)
+## Link (n8n `zZJe1FsfFeVkWQy2` "Static OS - Website link", every hour and by hand)
+- Since 2026-12-13 the node is `match.js` (the name rules, `WEBMATCH`) + `link.js`. The WHOLE name is compared: every
+  model number / size of the price list name must be on the website product, Box vs Tray (Tray = TREY/OEM/MPK),
+  colours, Ti/Super/XT/X3D/II/III, combos (case + PSU) must agree; pages with options get the option the name names.
+- Sure matches are linked at once (`web.ok`, `web.auto`, history line by "Website") but only when the price list's
+  Price before / Price after / stock equal the website's (empty ones are filled from it), so it never writes to the
+  website by itself. Everything else is "Needs review" (`web.ok: false`, `web.check` = why, `web.alts` = up to 3 other
+  close products). Confirmed links get `web.check` when the model number, Box/Tray or Ti/II word differs, until a
+  person presses Keep this link (`web.keep`). `item.webNo` = a person said it is not on the website (not matched again).
+  Builds and bundles are skipped. Only changed links are written. `Settings.autoLink` = false only suggests.
+- App: Prices > Website drop-down "Needs review" / "Linked automatically", buttons in the product form; perm
+  `prices.weblink` "Review website links" (with Edit prices).
 - `photos.js` is the "Add photos" Code node after it: puts each product's main photo (from the same read, field `images`) into `web/products` items.<id>.i for the Builder. Live workflow runs hourly with 1.5 s between pages (set by hand; build.cjs still says 15 min / 0.5 s).
 - `link.js` is the "Match website products" Code node; `node n8n/website/build.cjs` prints the workflow.
 - Reads every website product (`/wp-json/wc/v3/products`, 100 a page) and the price list, suggests a website product for

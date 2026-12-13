@@ -12,7 +12,7 @@ import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, onSnapsh
 //   roles/{id}       { name, perms, pages }                    the roles the owner made, and what each may do
 
 /** What a role may do. The same list is in firestore.rules, which is what really enforces it. */
-export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote', 'fix.items', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where'] as const
+export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote', 'fix.items', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink'] as const
 export type Perm = (typeof PERMS)[number]
 export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.view': ['See offers', 'See the offers in Designer and their price comparison, without approving or changing anything.'],
@@ -45,6 +45,7 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   'prices.builds.send': ['Send PC builds to Designer', 'A Send to Designer button on PC builds in Prices (and in their Quick view). The build goes to Designer as an offer, and its poster shows every part around one part in the middle (the case, the motherboard or the graphics card) with the spec list and the price. With Approve designs too, the offer skips offer approval and goes straight to its design.'],
   'prices.filters': ['Brand and price filters', 'In Prices, a Brand drop-down (from the Company column, with product lines like Asus Prime and Asus Tuf under Asus) and a Price drop-down with price bands. It only narrows the list, so it also works for people who can only look at prices.'],
   'prices.quick': ['Quick view of builds and bundles', 'See a Quick view button on PC builds and bundles in Prices that opens a large window with all their parts and prices, and copy the list. It changes nothing, so it also works for people who can only look at prices.'],
+  'prices.weblink': ['Review website links', 'Products are linked to static-eg.com on their own when the whole name matches (Box or Tray, colour, size and model all the same). This person sees the Needs review list in Prices and can confirm a suggested link, pick another website product, keep a link that looks wrong, or mark a product as not on the website. Needs Edit prices too.'],
   'prices.web': ['See website prices', 'See Price before and Price after (the static-eg.com prices) in Prices, the product form and the price changes. Hidden from everyone else. The owner always sees them.'],
   cost: ['See and edit cost', 'See and change what each product costs the shop, in Prices and in the Builder, with the profit. Hidden from everyone else.'],
   'quotes.all': ["See everyone's quotes", "Watch the quote each person is building, live, and see everyone's saved quotes with who made them. Without it, people see only their own."],
@@ -127,6 +128,7 @@ export const PERM_GROUPS: PermGroup[] = [
   group({ id: 'prices', title: 'Prices and Builder', hint: 'The price list, PC builds and bundles, and quotes.', icon: 'prices', pages: ['prices', 'builder'], sections: [
     { title: 'Price list', perms: ['prices.edit', 'prices.categories', 'prices.bulk', 'prices.builds', 'prices.quick', 'prices.tags', 'prices.filters'] },
     { title: 'Hidden prices', perms: ['prices.web', 'cost'] },
+    { title: 'Website', perms: ['prices.weblink'] },
     { title: 'Send to Designer', perms: ['prices.designer', 'prices.bundles.send', 'prices.builds.send'] },
     { title: 'Send to a member', perms: ['prices.sendto'] },
     { title: 'Quotes', perms: ['quotes.all', 'quotes.discount', 'quotes.edit'] },
@@ -207,7 +209,7 @@ export function newCode(): string {
 
 const out = (access: Access): Standing => ({ access, role: '', roleName: '', perms: [], pages: [] })
 /** Permissions that came after roles were first saved. A role saved before one existed (no `v`, or a lower one) keeps seeing it, so nothing disappears. */
-const ROLE_VERSION = 21
+const ROLE_VERSION = 22
 // HR is off unless the owner ticks it for a role (they test it with some people first), so 'hr.clock' is not given to older roles.
 // Quick view of builds and bundles only shows what the role already sees, so roles saved before it get it too.
 // Everyone already in gets the bell (notifications), the Hub (their own tasks), messages, the New arrival / Back in stock tags
@@ -235,7 +237,9 @@ const ADDED_IF: [number, Perm, Perm[]][] = [[5, 'prices.bundles.send', ['designs
   // Changing, moving along and deleting anyone's tasks goes to roles saved before it that manage people. The rules hold the same.
   [18, 'hub.edit', ['people']], [18, 'hub.progress', ['people']], [18, 'hub.delete', ['people']],
   // Looking at the activity log by place goes to roles saved before it that could already open the log.
-  [21, 'activity.where', ['activity.view']]]
+  [21, 'activity.where', ['activity.view']],
+  // Reviewing website links goes to roles saved before it that edit prices (they could confirm and change links before).
+  [22, 'prices.weblink', ['prices.edit']]]
 export const asRole = (id: string, data: { name?: string; perms?: string[]; pages?: string[]; v?: number } | undefined): RoleDef | null => {
   if (!data) return null
   const v = typeof data.v === 'number' ? data.v : 1

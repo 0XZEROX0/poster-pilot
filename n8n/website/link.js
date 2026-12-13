@@ -1,21 +1,22 @@
-// "Match website products" Code node of n8n workflow "Static OS - Website link".
-// Reads every product of static-eg.com (WooCommerce REST API, read only) and the app's price list, and for each app
-// product suggests the website product with the same name. It saves:
-//   web/products                      every website product, for the app's "Website product" picker
-//   prices/{cat}.items.<pid>.web      the suggested link { id, name, ok: false, score, price, sale, stock, type, at }
-//   prices/{cat}.items.<pid>.online   the website's current regular price, only when Online price is empty
-//   prices/{cat}.items.<pid>.onlineSale  the website's current sale price, only when Online sale is empty
-// A link is used by the sync only after someone confirms it in the app (ok: true). Links already confirmed are kept.
-// Settings.pullStock = true also copies the website's stock into the app (in stock / out of stock) for confident
-// links (80% or more, or confirmed), with a line in the price history by "Website".
-// Products with options (Box/Tray, colours) are read option by option: each app product is linked to the option its
-// name names (web.variation, web.option), with that option's price, sale and stock. web/products lists the options.
-// Settings.renames ("websiteId=New name; ...") puts a new name on the website products listed (sent by the sync once
-// the link is confirmed in the app).
-// Settings.dryRun = true only reports. Nothing is ever written to the website here.
-// Every 15 minutes (schedule) it runs on its own in a light mode: web/products is refreshed (new or removed pages and
-// options, prices, stock) and confirmed links follow their page (moved pages, removed options). No new suggestions are
-// made and dryRun does not apply, so the app's picker always shows what the website has now.
+// "Match website products" Code node of n8n workflow "Static OS - Website link". build.cjs puts match.js (the name
+// rules, WEBMATCH) in front of this file.
+// Reads every product of static-eg.com (WooCommerce REST API, read only) and the app's price list, and links each price
+// list product to its website product by its WHOLE name (see match.js: numbers, Box/Tray, colours, Ti/Super/X3D...).
+//   - Sure matches are linked at once (web.ok = true, web.auto = true), with a line in the price history by "Website".
+//     They are only made when nothing would change: the website's prices and stock are the same as the price list's
+//     (empty Price before / Price after are filled from the website), so linking never writes to the website by itself.
+//   - Other matches are saved as "Needs review" (web.ok = false, web.check = why, web.alts = up to 3 other close
+//     website products) for a person to confirm, pick another, or say it is not on the website (item.webNo).
+//   - Confirmed links are never changed; one whose website product has another model number, Box/Tray or Ti/Super/II
+//     word gets web.check (the app shows it under Needs review) until someone keeps it (web.keep) or changes it.
+//   - PC builds and bundles are left to people.
+// This runs every hour (timer) and by hand, so new price list products are linked within the hour.
+// It also saves web/products (every website product, with options) for the app's picker, and keeps confirmed links on
+// their page (moved pages, removed options).
+// Settings.autoLink = false: only suggestions, nothing linked without a person. Settings.dryRun = true (runs by hand
+// only) writes nothing and only reports. Settings.pullStock = true (by hand) copies the website's stock into the app for
+// confirmed links. Settings.renames ("websiteId=New name; ...") puts a new name on those website products once linked.
+// Nothing is ever written to the website here.
 const S = $('Settings').first().json;
 const DRY = S.dryRun !== false;
 const AUTO = $execution.mode !== 'manual';
@@ -91,53 +92,107 @@ const prods = [];
 for (const d of docs) {
   const cat = d.name.split('/').pop();
   const f = dv({ mapValue: { fields: d.fields || {} } }) || {};
-  for (const [pid, it] of Object.entries(f.items || {})) prods.push({ cat, catName: f.name || cat, pid, name: String(it.name || ''), out: it.out === true, online: it.online, onlineSale: it.onlineSale, web: it.web || null });
+  for (const [pid, it] of Object.entries(f.items || {})) prods.push({ cat, catName: f.name || cat, pid, name: String(it.name || ''), out: it.out === true, online: it.online, onlineSale: it.onlineSale, web: it.web || null, kind: it.kind || '', webNo: it.webNo === true });
 }
 if (prods.length < 100) throw new Error('Only ' + prods.length + ' app products; stopping.');
 
 // Only pages people can see are linked: a draft (such as a Box or Tray page merged into one page with options) is not.
 const LIVE = W.filter(w => w.status === 'publish');
-// Best website product for each app product; a website product goes to the app product it fits best.
-const cand = [];
+const wById = new Map(W.map(w => [w.id, w]));
+// Linking runs on every run (by hand and on the timer), so a product added to the price list is matched within the hour.
+// Settings.autoLink = false only suggests (every link then waits for a person).
+const AUTOLINK = S.autoLink !== false;
+const blank = v => v === null || v === undefined;
+const same = (a, b) => (blank(a) ? null : a) === (blank(b) ? null : b);
+const stockWord = s => (s === 'outofstock' ? 'out of stock' : 'in stock');
+// A simple website product already confirmed for one price list product is not offered to another.
+const keyOf = (id, variation) => id + ':' + (variation || 0);
+const owner = new Map();
+for (const p of prods) if (p.web && p.web.ok) owner.set(keyOf(p.web.id, p.web.variation), p);
+const FREE = LIVE.filter(w => w.type === 'variable' || !owner.has(keyOf(w.id, 0)));
+const links = [];       // { p, r }: the best website product for p
+const drops = [];       // old suggestions that no longer fit anything
+const checks = [];      // confirmed links that look wrong: { p, check }
 for (const p of prods) {
-  if (p.web && p.web.ok) continue; // confirmed by a person: kept as it is
-  let best = null, bs = 0;
-  for (const w of LIVE) { const s = score(p.name, w); if (s > bs) { bs = s; best = w; } }
-  if (best) cand.push({ p, w: best, s: bs });
+  // PC builds and bundles have made-up names; they are linked by hand.
+  if (p.kind === 'build' || p.kind === 'bundle') continue;
+  if (p.web && p.web.ok) {
+    // Confirmed: never changed here, only marked when the linked product looks like a different one.
+    const w = wById.get(Number(p.web.id));
+    const why = w && !p.web.keep ? WEBMATCH.conflict(p.name, w, p.web.option) : '';
+    if ((why || '') !== (p.web.check || '')) checks.push({ p, check: why });
+    continue;
+  }
+  // Someone said it is not on the website (or unlinked it): left alone until they ask to look again.
+  if (p.webNo) continue;
+  const r = WEBMATCH.best(p.name, FREE);
+  if (!r) { if (p.web) drops.push(p); continue; }
+  links.push({ p, r });
 }
-const taken = new Map();
-// A simple website product goes to one app product only; a product with options can serve several (one per option).
-for (const c of cand.sort((a, b) => b.s - a.s)) { const key = c.w.type === 'variable' ? 'v' + c.p.pid : c.w.id; if (!taken.has(key)) taken.set(key, c); }
-for (const p of prods) if (p.web && p.web.ok) taken.set('ok' + p.pid, null);
-const links = AUTO ? [] : [...taken.values()].filter(Boolean);
+// A website product (or one option of it) is one price list product: two that want the same one both wait for a person,
+// and one already confirmed for another product keeps it.
+const wanted = new Map();
+for (const x of links) { const k = keyOf(x.r.w.id, x.r.option && x.r.option.id); wanted.set(k, (wanted.get(k) || 0) + 1); }
+const out = [];
+for (const { p, r } of links) {
+  const { w, option: o } = r;
+  const k = keyOf(w.id, o && o.id);
+  const doubts = [...r.doubts];
+  if (owner.has(k)) doubts.push('Already linked to ' + owner.get(k).name);
+  if (wanted.get(k) > 1) doubts.push('Another price list product fits this website product too');
+  const v = o || (w.type === 'variable' ? { price: null, sale: null, stock: '' } : w);
+  const same0 = doubts.length;
+  // Linking on its own never changes the website and never replaces a price someone typed: when the price list's
+  // website prices or stock differ from the website, a person decides.
+  if (!blank(p.online) && !blank(v.price) && !same(p.online, v.price)) doubts.push('Price before differs (price list ' + p.online + ', website ' + v.price + ')');
+  const sale = !blank(v.sale) && !blank(v.price) && v.sale >= v.price ? null : v.sale;
+  if (!blank(p.onlineSale) && !same(p.onlineSale, sale)) doubts.push('Price after differs (price list ' + p.onlineSale + ', website ' + (blank(sale) ? 'none' : sale) + ')');
+  if (v.stock && p.out !== (v.stock === 'outofstock')) doubts.push('Stock differs (price list ' + (p.out ? 'out of stock' : 'in stock') + ', website ' + stockWord(v.stock) + ')');
+  const sure = AUTOLINK && !doubts.length;
+  const link = { id: w.id, name: w.name, ok: sure, auto: true, score: r.score, price: v.price, sale: v.sale, stock: v.stock || undefined, type: w.type, url: w.url, at: NOW };
+  if (o) { link.variation = o.id; link.option = o.name; }
+  if (!sure) {
+    // Only prices or stock differ: the app then shows what confirming would change on the website.
+    link.check = doubts.length > same0 ? (same0 ? doubts.slice(0, same0).join('. ') : 'Same product, but the website has other prices or stock') : (doubts.join('. ') || 'Check that this is the same product');
+    const alts = r.alts.filter(a => !owner.has(keyOf(a.w.id, a.option && a.option.id))).map(a => ({ id: a.w.id, name: a.w.name, score: a.score, variation: a.option ? a.option.id : undefined, option: a.option ? a.option.name : undefined }));
+    if (alts.length) link.alts = alts;
+  }
+  if (RENAME[w.id] && RENAME[w.id] !== w.name) link.rename = RENAME[w.id];
+  // Nothing new: no write (every write makes everyone's open price list read the category again).
+  const was = p.web;
+  const fill = {};
+  if (blank(p.online) && !blank(v.price)) fill.online = v.price;
+  if (blank(p.onlineSale) && !blank(sale)) fill.onlineSale = sale;
+  if (was && !Object.keys(fill).length && was.id === link.id && (was.variation || 0) === (link.variation || 0) && !!was.ok === link.ok
+    && (was.check || '') === (link.check || '') && same(was.price, link.price) && same(was.sale, link.sale) && (was.stock || '') === (link.stock || '')
+    && JSON.stringify((was.alts || []).map(a => a.id + ':' + (a.variation || 0))) === JSON.stringify((link.alts || []).map(a => a.id + ':' + (a.variation || 0)))) continue;
+  out.push({ p, w, s: r.score, link, fill, sure });
+}
 
 // ---------- stock from the website (Settings.pullStock) ----------
 const stockSet = [];
 if (PULL) {
-  const wById = new Map(W.map(w => [w.id, w]));
-  for (const c of links) if (c.s >= 80) stockSet.push({ p: c.p, w: c.w });
   for (const p of prods) if (p.web && p.web.ok && wById.has(Number(p.web.id))) stockSet.push({ p, w: wById.get(Number(p.web.id)) });
 }
 const stockChanges = stockSet.filter(x => x.p.out !== (x.w.stock === 'outofstock'));
 
 // ---------- writes ----------
 const byCat = {};
-for (const c of links) {
-  const { p, w } = c;
-  const o = optionFor(p.name, w);
-  const v = o || (w.type === 'variable' ? { price: null, sale: null, stock: '' } : w);
-  const link = { id: w.id, name: w.name, ok: false, score: c.s, price: v.price, sale: v.sale, stock: v.stock || undefined, type: w.type, url: w.url, at: NOW };
-  if (o) { link.variation = o.id; link.option = o.name; }
-  if (RENAME[w.id] && RENAME[w.id] !== w.name) link.rename = RENAME[w.id];
-  // Copied once so the app starts with what the website shows; a price someone already typed is never replaced.
-  const fields = { web: link };
-  const paths = [`items.${p.pid}.web`];
-  if ((p.online === null || p.online === undefined) && v.price !== null) { fields.online = v.price; paths.push(`items.${p.pid}.online`); }
-  if ((p.onlineSale === null || p.onlineSale === undefined) && v.sale !== null) { fields.onlineSale = v.sale; paths.push(`items.${p.pid}.onlineSale`); }
-  (byCat[p.cat] = byCat[p.cat] || { fields: {}, paths: [] });
-  byCat[p.cat].fields[p.pid] = Object.assign(byCat[p.cat].fields[p.pid] || {}, fields);
-  byCat[p.cat].paths.push(...paths);
+const put = (p, fields, paths) => {
+  const b = (byCat[p.cat] = byCat[p.cat] || { fields: {}, paths: [] });
+  b.fields[p.pid] = Object.assign(b.fields[p.pid] || {}, fields);
+  b.paths.push(...paths);
+};
+const logs = [];
+for (const c of out) {
+  const { p, link, fill } = c;
+  put(p, { web: link, ...fill }, [`items.${p.pid}.web`, ...Object.keys(fill).map(k => `items.${p.pid}.${k}`)]);
+  // A link made without a person goes in the price history, by "Website".
+  if (c.sure) logs.push({ p, changes: [{ f: 'web', from: '', to: link.name + (link.option ? ' (' + link.option + ')' : '') + ' ✓ (linked automatically)' }, ...Object.entries(fill).map(([f, v]) => ({ f, from: '', to: String(v) }))] });
 }
+// A field left out of the map but named in the mask is removed: the old suggestion goes.
+for (const p of drops) put(p, {}, [`items.${p.pid}.web`]);
+for (const { p, check } of checks) put(p, { web: check ? { check } : {} }, [`items.${p.pid}.web.check`]);
 // Confirmed links to a product with options get their option (and what the website has for it), and any rename.
 const wById0 = new Map(W.map(w => [w.id, w]));
 const optionSet = [];
@@ -175,7 +230,8 @@ for (const p of prods) {
   if (!AUTO && RENAME[w.id] && RENAME[w.id] !== w.name && !p.web.rename) { f.rename = RENAME[w.id]; paths.push('rename'); }
   if (!paths.length) continue;
   const b = (byCat[p.cat] = byCat[p.cat] || { fields: {}, paths: [] });
-  b.fields[p.pid] = Object.assign(b.fields[p.pid] || {}, { web: f });
+  b.fields[p.pid] = b.fields[p.pid] || {};
+  b.fields[p.pid].web = Object.assign(b.fields[p.pid].web || {}, f);
   b.paths.push(...paths.map(k => `items.${p.pid}.web.${k}`));
 }
 const writes = [];
@@ -190,6 +246,10 @@ for (const { p, w } of stockChanges) {
   writes.push({ update: { name: `${base0}/priceLog/${id}`, fields: { cat: ev(p.cat), pid: ev(p.pid), name: ev(p.name), act: ev('edit'), changes: ev([{ f: 'out', from: p.out ? 'Out of stock' : 'In stock', to: out ? 'Out of stock' : 'In stock' }]), at: { timestampValue: NOW }, by: ev('website'), byName: ev('Website') } }, currentDocument: { exists: false } });
 }
 const base = docs.length ? docs[0].name.replace(/\/prices\/[^/]+$/, '') : '';
+for (const { p, changes } of logs) {
+  const id = 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  writes.push({ update: { name: `${base}/priceLog/${id}`, fields: { cat: ev(p.cat), pid: ev(p.pid), name: ev(p.name), act: ev('edit'), changes: ev(changes), at: { timestampValue: NOW }, by: ev('website'), byName: ev('Website') } }, currentDocument: { exists: false } });
+}
 for (const [cat, b] of Object.entries(byCat)) {
   writes.push({ update: { name: `${base}/prices/${cat}`, fields: { items: ev(b.fields) } }, updateMask: { fieldPaths: b.paths }, currentDocument: { exists: true } });
 }
@@ -197,31 +257,26 @@ const catalog = {};
 for (const w of W) catalog[String(w.id)] = { n: w.name, p: w.price, s: w.sale, st: w.stock, t: w.type, k: w.sku, u: w.url, v: w.status, o: w.type === 'variable' ? w.options.map(o => ({ i: o.id, n: o.name, p: o.price, s: o.sale, st: o.stock })) : undefined };
 writes.push({ update: { name: `${base}/web/products`, fields: { at: { timestampValue: NOW }, count: ev(W.length), items: ev(catalog) } } });
 
-const unlinked = prods.filter(p => !(p.web && p.web.ok) && !links.some(c => c.p.pid === p.pid));
 const report = {
   dryRun: DRY && !AUTO,
   auto: AUTO,
+  autoLink: AUTOLINK,
   websiteProducts: W.length,
   websiteByType: W.reduce((o, w) => (o[w.type] = (o[w.type] || 0) + 1, o), {}),
-  websiteOnSale: W.filter(w => w.sale !== null).length,
-  websiteOutOfStock: W.filter(w => w.stock === 'outofstock').length,
+  websiteOptions: Object.values(optsOf).reduce((n, l) => n + l.length, 0),
   appProducts: prods.length,
-  alreadyConfirmed: prods.filter(p => p.web && p.web.ok).length,
-  suggested: links.length,
-  strong: links.filter(c => c.s >= 80).length,
-  onlineFilled: links.filter(c => (c.p.online === null || c.p.online === undefined) && c.w.price !== null).length,
-  saleFilled: links.filter(c => (c.p.onlineSale === null || c.p.onlineSale === undefined) && c.w.sale !== null).length,
-  linkedOutOfStockOnWebsite: links.filter(c => c.w.stock === 'outofstock').length,
-  websiteWithOptions: W.filter(w => w.type === 'variable').length,
-  optionsRead: Object.values(optsOf).reduce((n, l) => n + l.length, 0),
-  linkedVariable: links.filter(c => c.w.type !== 'simple').map(c => { const o = optionFor(c.p.name, c.w); return c.p.name + ' => ' + c.w.name + ' [' + (o ? o.name : 'NO OPTION FITS: ' + c.w.options.map(x => x.name).join(' / ')) + ']'; }),
+  confirmed: prods.filter(p => p.web && p.web.ok).length,
+  notOnWebsite: prods.filter(p => p.webNo && !(p.web && p.web.ok)).length,
+  linkedNow: out.filter(c => c.sure).map(c => c.p.name + ' => ' + c.w.name + (c.link.option ? ' [' + c.link.option + ']' : '')),
+  needsReview: out.filter(c => !c.sure).map(c => c.p.name + ' => ' + c.w.name + (c.link.option ? ' [' + c.link.option + ']' : '') + ' | ' + c.link.check),
+  unchangedSuggestions: links.length - out.length,
+  suggestionsDropped: drops.map(p => p.name),
+  confirmedLooksWrong: checks.filter(c => c.check).map(c => c.p.name + ' => ' + c.p.web.name + (c.p.web.option ? ' [' + c.p.web.option + ']' : '') + ' | ' + c.check),
+  confirmedCheckCleared: checks.filter(c => !c.check).map(c => c.p.name),
+  noMatch: prods.filter(p => !p.kind && !p.webNo && !(p.web && p.web.ok) && !links.some(c => c.p.pid === p.pid)).map(p => p.catName + ': ' + p.name).slice(0, 120),
   confirmedOptionSet: optionSet,
   renames: Object.entries(RENAME).map(([id, n]) => id + ' -> ' + n),
   stockToOut: stockChanges.filter(x => x.w.stock === 'outofstock').map(x => x.p.name),
   stockToIn: stockChanges.filter(x => x.w.stock !== 'outofstock').map(x => x.p.name),
-  noMatch: unlinked.length,
-  sample: links.filter(c => c.s < 100).slice(0, 60).map(c => `${c.s} | ${c.p.name} => ${c.w.name} | ${c.w.price ?? '-'}${c.w.sale !== null ? ' (sale ' + c.w.sale + ')' : ''} | ${c.w.stock}`),
-  weak: links.filter(c => c.s < 80).slice(0, 40).map(c => `${c.s} | ${c.p.name} => ${c.w.name}`),
-  noMatchNames: unlinked.slice(0, 80).map(p => `${p.catName}: ${p.name}`),
 };
 return [{ json: { report, writes: DRY && !AUTO ? [] : writes, writeCount: writes.length } }];
