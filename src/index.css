@@ -648,6 +648,8 @@ section h2 { font-size: 0.8125rem; font-weight: 600; color: var(--muted); text-t
   .ptable-head .ptable-stock { visibility: hidden; }
   .ptable-stock .stock > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .ptable-stock .stock { padding: 0; width: 30px; justify-content: center; }
+  /* Only the dot shows; the stock drop-down covers it, so a tap opens the phone's own list. */
+  .ptable-stock .stock-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
 }
 
 /* A price: plain text that turns into a box when you click it */
@@ -662,6 +664,11 @@ section h2 { font-size: 0.8125rem; font-weight: 600; color: var(--muted); text-t
 .stock i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
 .stock-in { background: var(--good-soft); color: var(--good); }
 .stock-out { background: var(--bad-soft); color: var(--bad); }
+.stock-soon { background: var(--warn-soft); color: var(--warn); }
+.stock-pick { position: relative; cursor: pointer; padding-inline-end: 6px; }
+.stock-pick select { appearance: auto; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; padding: 0; cursor: pointer; min-height: 0; width: auto; }
+.stock-pick select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.stock-pick:hover { filter: brightness(1.15); }
 button.stock:hover { filter: brightness(1.15); }
 .pcard { position: relative; }
 .pcard-stock { position: absolute; top: 8px; inset-inline-end: 8px; }

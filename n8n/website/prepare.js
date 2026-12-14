@@ -42,7 +42,9 @@ plans.forEach(p => {
   body.sale_price = p.want.sale === null ? '' : String(p.want.sale);
   if (target.manage_stock === true) {
     // The website counts this product's stock; out of stock sets the count to 0, in stock needs a count on the website.
-    if (p.want.stock === 'outofstock') body.stock_quantity = 0;
+    // Coming soon is a count of 0 that takes orders ahead (WooCommerce shows it as on backorder).
+    if (p.want.stock === 'outofstock') { body.stock_quantity = 0; body.backorders = 'no'; }
+    else if (p.want.stock === 'onbackorder') { body.stock_quantity = 0; body.backorders = 'notify'; }
     else if (!(Number(target.stock_quantity) > 0)) return fail('The website counts stock for this product; set how many are in stock on the website');
   } else body.stock_status = p.want.stock;
   // A new name belongs to the product itself; for a product with options that is a second change, to the main product.

@@ -120,7 +120,7 @@ export function BundleSheet({ cats, cat: startCat, item, onClose, onSaved }: { c
       // In build and Alone are both the fixed price; nothing but a person changes them later.
       const fields = { name: finalName, company: item?.company || 'Static', kind, parts: partsOf(live), in: price, alone: price, warranty: w }
       if (moving && item && startCat) {
-        const keep = { online: item.online, onlineSale: item.onlineSale, web: item.web && (JSON.parse(JSON.stringify(item.web)) as typeof item.web), hidden: item.hidden, out: item.out, group: item.group }
+        const keep = { online: item.online, onlineSale: item.onlineSale, web: item.web && (JSON.parse(JSON.stringify(item.web)) as typeof item.web), hidden: item.hidden, out: item.out, soon: item.soon, group: item.group }
         await prices.save(target, id, { ...keep, ...fields }, null, true)
         await prices.remove(startCat, item)
         const was = costMap[costKey(startCat, item.id)]
@@ -231,7 +231,7 @@ export function BundleSheet({ cats, cat: startCat, item, onClose, onSaved }: { c
                             {lv && specChips(lv.item).map((x) => <span key={x} className="spec">{x}</span>)}
                             {bad && <Chip tone="bad">{bad}</Chip>}
                             {line.pid && !lv && <Chip tone="warn">{t('No longer in the price list')}</Chip>}
-                            {lv?.item.out && <Chip tone="warn">{t('Out of stock')}</Chip>}
+                            {lv?.item.out && <Chip tone="warn">{t(lv.item.soon ? 'Coming soon' : 'Out of stock')}</Chip>}
                           </span>
                         </span>
                       </button>

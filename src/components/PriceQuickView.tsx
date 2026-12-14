@@ -59,7 +59,7 @@ export function QuickViewSheet({ cat, item, cats, onSend, onClose }: { cat: Pric
           <span className="quick-tags">
             <Chip tone="info"><Icon name="lock" size={12} /> {tn('%n parts', { n: count })}</Chip>
             {item.warranty ? <Chip>{tn('%n y', { n: item.warranty })}</Chip> : null}
-            {item.out && <Chip tone="bad">{t('Out of stock')}</Chip>}
+            {item.out && <Chip tone="bad">{t(item.soon ? 'Coming soon' : 'Out of stock')}</Chip>}
             {out.length > 0 && <Chip tone="warn">{tn(out.length === 1 ? '%n part out of stock' : '%n parts out of stock', { n: out.length })}</Chip>}
           </span>
         </div>

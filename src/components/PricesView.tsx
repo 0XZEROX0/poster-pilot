@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { nameOf } from '../data/profiles'
-import { bulkPatches, bundleProducts, groupKey, casePsu, productOf, fieldLabel, loadWebProducts, matches, money, newProductId, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, TAG_LABEL, tagOf, usePrices, webNameDiff, webNeedsOption, webNeedsReview, webPending, type ItemPatch, type PriceCategory, type PriceChange, type PriceItem, type WebAlt, type WebOption, type WebProduct } from '../data/prices'
+import { bulkPatches, bundleProducts, groupKey, casePsu, productOf, fieldLabel, loadWebProducts, matches, money, newProductId, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, STOCK_LABEL, stockOf, stockPatch, TAG_LABEL, tagOf, usePrices, webNameDiff, webNeedsOption, webNeedsReview, webPending, type ItemPatch, type StockState, type PriceCategory, type PriceChange, type PriceItem, type WebAlt, type WebOption, type WebProduct } from '../data/prices'
 import { costKey, costs, lowestPrice, profitOf, profitText, setCostShown, useCosts, useCostShown, type CostMap } from '../data/costs'
 import { allowed } from '../data/store'
 import { locale, t, tn } from '../i18n'
@@ -184,7 +184,7 @@ export function PricesView({ data }: { data: Data }) {
     return {
       byCat,
       total: [...byCat.values()].reduce((a, b) => a + b, 0),
-      stock: { '': n('stock', () => true), in: n('stock', (i) => !i.out), out: n('stock', (i) => Boolean(i.out)), new: n('stock', (i) => tagOf(i) === 'new'), back: n('stock', (i) => tagOf(i) === 'back') },
+      stock: { '': n('stock', () => true), in: n('stock', (i) => !i.out), out: n('stock', (i) => stockOf(i) === 'out'), soon: n('stock', (i) => Boolean(i.soon)), new: n('stock', (i) => tagOf(i) === 'new'), back: n('stock', (i) => tagOf(i) === 'back') },
       web: Object.fromEntries((['', 'check', 'auto', 'names', 'linked', 'none', 'cheaper'] as WebFilter[]).map((f) => [f, n('web', (i) => webOk(i, f))])) as Record<WebFilter, number>,
       hidden: n('hidden', (i) => Boolean(i.hidden)),
       brands: (() => {
@@ -262,7 +262,7 @@ export function PricesView({ data }: { data: Data }) {
           <FilterBar>
             {!wide && <FilterPick label={t('Category')} value={cat} onChange={setCat} options={[{ value: '', label: t('All categories'), count: total }, ...cats.map((c) => ({ value: c.id, label: c.name, count: counts.byCat.get(c.id) ?? 0 }))]} />}
             <FilterPick label={t('Stock')} value={stock} onChange={(v) => setStock(v as typeof stock)}
-              options={[{ value: '', label: t('All stock'), count: counts.stock[''] }, { value: 'in', label: t('In stock'), count: counts.stock.in }, { value: 'out', label: t('Out of stock'), count: counts.stock.out },
+              options={[{ value: '', label: t('All stock'), count: counts.stock[''] }, { value: 'in', label: t('In stock'), count: counts.stock.in }, { value: 'out', label: t('Out of stock'), count: counts.stock.out }, { value: 'soon', label: t('Coming soon'), count: counts.stock.soon },
                 ...(canTags ? [{ value: 'new', label: t('New arrivals'), count: counts.stock.new }, { value: 'back', label: t('Back in stock'), count: counts.stock.back }] : [])]} />
             <FilterPick label={t('Website')} value={webF} onChange={(v) => setWebF(v as typeof webF)}
               options={[
@@ -405,7 +405,7 @@ const webOk = (item: PriceItem, f: WebFilter) =>
   !f || (f === 'cheaper' ? isCheaperElsewhere(item) : f === 'check' ? webNeedsReview(item) || webNeedsOption(item) : f === 'auto' ? Boolean(item.web?.ok && item.web.auto)
     : f === 'names' ? Boolean(item.web?.ok && webNameDiff(item)) : f === 'linked' ? Boolean(item.web?.ok) : !item.web?.ok)
 
-type StockFilter = '' | 'in' | 'out' | 'new' | 'back'
+type StockFilter = '' | StockState | 'new' | 'back'
 
 /** Price bands for the Price drop-down, in EGP, on the price on its own (a build or bundle's one price). */
 type PriceBand = '' | '0-1000' | '1000-3000' | '3000-5000' | '5000-10000' | '10000-20000' | '20000-40000' | '40000-' | 'none'
@@ -425,8 +425,8 @@ const bandLabel = (b: PriceBand) => {
   const [lo, hi] = b.split('-').map((x) => (x ? Number(x).toLocaleString(locale()) : ''))
   return lo === '0' ? tn('Under %n', { n: hi }) : !hi ? tn('%n and more', { n: lo }) : tn('%a to %b', { a: lo, b: hi })
 }
-/** In stock, out of stock, or (with the tags) added or back in stock in the last few days. */
-const stockOk = (item: PriceItem, f: StockFilter) => !f || (f === 'new' || f === 'back' ? allowed('prices.tags') && tagOf(item) === f : (f === 'out') === Boolean(item.out))
+/** In stock, out of stock, coming soon, or (with the tags) added or back in stock in the last few days. */
+const stockOk = (item: PriceItem, f: StockFilter) => !f || (f === 'new' || f === 'back' ? allowed('prices.tags') && tagOf(item) === f : stockOf(item) === f)
 
 /** "New arrival" or "Back in stock" for a few days, for roles with 'See New arrival and Back in stock'. */
 function TagChip({ item }: { item: PriceItem }) {
@@ -565,20 +565,23 @@ function MarketRow({ item, onOpen }: { item: PriceItem; onOpen: () => void }) {
 /** A website price edit box inside the competitor prices panel. */
 const priceCell: PriceCellFn = (value, label, onSave) => <PriceCell value={value} label={label} canEdit onSave={onSave} />
 
-/** In stock or out of stock: one click switches it, and it is saved and logged like a price. */
+/**
+ * In stock, out of stock or coming soon. People who edit prices pick it from a small drop-down, and it is saved and
+ * logged like a price. Coming soon is offered with 'Mark products Coming soon' (or when the product already is).
+ */
 function StockToggle({ cat, item, canEdit }: { cat: PriceCategory; item: PriceItem; canEdit: boolean }) {
-  const label = item.out ? t('Out of stock') : t('In stock')
-  const cls = `stock ${item.out ? 'stock-out' : 'stock-in'}`
+  const state = stockOf(item)
+  const label = t(STOCK_LABEL[state])
+  const cls = `stock stock-${state}`
   if (!canEdit) return <span className={cls} title={label}><i aria-hidden="true" /><span>{label}</span></span>
+  const states: StockState[] = allowed('prices.soon') || state === 'soon' ? ['in', 'out', 'soon'] : ['in', 'out']
   return (
-    <button
-      className={cls}
-      title={item.out ? t('Click to mark in stock') : t('Click to mark out of stock')}
-      aria-pressed={!item.out}
-      onClick={() => prices.save(cat.id, item.id, { out: item.out ? undefined : true }, item).catch(fail)}
-    >
-      <i aria-hidden="true" /><span>{label}</span>
-    </button>
+    <label className={`${cls} stock-pick`} title={t('Change stock')}>
+      <i aria-hidden="true" />
+      <select aria-label={t('Stock')} value={state} onChange={(e) => prices.save(cat.id, item.id, stockPatch(e.target.value as StockState), item).catch(fail)}>
+        {states.map((x) => <option key={x} value={x}>{t(STOCK_LABEL[x])}</option>)}
+      </select>
+    </label>
   )
 }
 
@@ -633,7 +636,7 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, cos
   const [group, setGroup] = useState(item?.group ? item.groupShown ?? item.group : '')
   const [specs, setSpecs] = useState<Record<string, string>>(item?.specs ?? {})
   const [hiddenOn, setHidden] = useState(item?.hidden ?? false)
-  const [outOn, setOut] = useState(item?.out ?? false)
+  const [stockOn, setStockOn] = useState<StockState>(item ? stockOf(item) : 'in')
   const [busy, setBusy] = useState(false)
   const [sure, setSure] = useState(false)
   const [log, setLog] = useState<PriceChange[] | null>(null)
@@ -672,7 +675,7 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, cos
     }
     if (nums.some((n) => n === undefined)) return showToast(t('Not a number.'))
     if (!name.trim()) return showToast(t('Give the product a name.'))
-    const patch: ItemPatch = { name: name.trim(), company: company.trim(), in: nums[0]!, alone: nums[1]!, warranty: nums[2]!, group: group.trim() || undefined, hidden: hiddenOn || undefined, out: outOn || undefined }
+    const patch: ItemPatch = { name: name.trim(), company: company.trim(), in: nums[0]!, alone: nums[1]!, warranty: nums[2]!, group: group.trim() || undefined, hidden: hiddenOn || undefined, ...stockPatch(stockOn) }
     if (online !== online0) patch.online = nums[3] ?? undefined
     if (onlineSale !== onlineSale0) patch.onlineSale = nums[4] ?? undefined
     const cleanSpecs = Object.fromEntries(specFields.map((k) => [k, (specs[k] ?? '').trim()]))
@@ -780,7 +783,11 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, cos
         )}
         {cat === 'case' && !(specs.psu ?? '').trim() && <p className="hint">{guessedPsu ? tn('Comes with a %w power supply, going by the name. The Builder will not ask for another one.', { w: guessedPsu }) : t('No power supply, going by the name. Pick a wattage above if this case comes with one.')}</p>}
         <ChoiceField label={t('Group')} value={group} options={groupsOf(cats.find((c) => c.id === cat))} readOnly={ro} onChange={setGroup} />
-        <label className="check"><input type="checkbox" checked={outOn} disabled={ro} onChange={(e) => setOut(e.target.checked)} /> {t('Out of stock')}</label>
+        <label><span>{t('Stock')}</span>
+          <select value={stockOn} disabled={ro} onChange={(e) => setStockOn(e.target.value as StockState)}>
+            {(['in', 'out', 'soon'] as StockState[]).filter((x) => x !== 'soon' || allowed('prices.soon') || stockOn === 'soon' || item?.soon).map((x) => <option key={x} value={x}>{t(STOCK_LABEL[x])}</option>)}
+          </select>
+        </label>
         <label className="check"><input type="checkbox" checked={hiddenOn} disabled={ro} onChange={(e) => setHidden(e.target.checked)} /> {t('Hidden (not offered in builds)')}</label>
         {sure && <p className="hint bad">{t('Deleting removes the product from the price list. Builds and posts that already use it keep their copy.')}</p>}
       </div>
@@ -866,7 +873,7 @@ function WebSection({ cat, item, canEdit, onName }: { cat: string; item: PriceIt
           </div>
           <div dir="auto" className="web-name">{w.url ? <a href={w.url} target="_blank" rel="noreferrer">{w.name}</a> : w.name}</div>
           <div className="muted">
-            {t('On the website')}: {seeWeb() && <>{money(w.price ?? null)}{w.sale != null ? ` · ${t('Sale')} ${money(w.sale)}` : ''} · </>}{w.stock === 'outofstock' ? t('Out of stock') : w.stock ? t('In stock') : '—'}
+            {t('On the website')}: {seeWeb() && <>{money(w.price ?? null)}{w.sale != null ? ` · ${t('Sale')} ${money(w.sale)}` : ''} · </>}{w.stock === 'outofstock' ? t('Out of stock') : w.stock === 'onbackorder' ? t('Coming soon') : w.stock ? t('In stock') : '—'}
           </div>
           {w.ok && w.error && <p className="hint bad">{t('Last send failed')}: {w.error}</p>}
           {w.ok && !w.error && pending.length > 0 && <p className="hint">{t('Waiting to send to the website')}: {pending.map(what).join(', ')}</p>}
@@ -892,7 +899,7 @@ function WebSection({ cat, item, canEdit, onName }: { cat: string; item: PriceIt
               {opts !== null && opts.length > 0 && !w.variation && <p className="hint">{t('If this product is not one of these options, it is not on the website yet: unlink it.')}</p>}
             </div>
           )}
-          {!w.ok && onConfirm.length > 0 && <p className="hint bad">{t('Confirming will change on the website')}: {onConfirm.map(what).join(', ')}{onConfirm.includes('stock') ? ` (${item.out ? t('Out of stock') : t('In stock')})` : ''}</p>}
+          {!w.ok && onConfirm.length > 0 && <p className="hint bad">{t('Confirming will change on the website')}: {onConfirm.map(what).join(', ')}{onConfirm.includes('stock') ? ` (${t(STOCK_LABEL[stockOf(item)])})` : ''}</p>}
         </div>
       )}
       {w && <NameChoice cat={cat} item={item} canEdit={canEdit} onName={onName} />}
@@ -986,7 +993,7 @@ function OptionList({ options, current, disabled, onPick }: { options: WebOption
       {options.map((o) => (
         <button key={o.id} type="button" className={o.id === current ? 'on' : ''} aria-pressed={o.id === current} disabled={disabled} onClick={() => onPick(o)}>
           <strong dir="auto">{o.name || '—'}</strong>
-          <span className="muted">{seeWeb() && <>{money(o.price)}{o.sale != null ? ` · ${t('Sale')} ${money(o.sale)}` : ''} · </>}{o.stock === 'outofstock' ? t('Out of stock') : t('In stock')}</span>
+          <span className="muted">{seeWeb() && <>{money(o.price)}{o.sale != null ? ` · ${t('Sale')} ${money(o.sale)}` : ''} · </>}{o.stock === 'outofstock' ? t('Out of stock') : o.stock === 'onbackorder' ? t('Coming soon') : t('In stock')}</span>
         </button>
       ))}
     </div>
@@ -1010,7 +1017,7 @@ function WebPicker({ start, onPick }: { start: string; onPick: (p: WebProduct, o
             <li key={p.id}>
               <button onClick={() => (p.options?.length ? setOpen(open === p.id ? null : p.id) : onPick(p))}>
                 <span dir="auto">{p.name}</span>
-                <span className="muted">{p.options?.length ? tn('%n options: %o', { n: p.options.length, o: p.options.map((o) => o.name).join(', ') }) : <>{seeWeb() && <>{money(p.price)}{p.sale != null ? ` · ${t('Sale')} ${money(p.sale)}` : ''} · </>}{p.stock === 'outofstock' ? t('Out of stock') : t('In stock')}</>}</span>
+                <span className="muted">{p.options?.length ? tn('%n options: %o', { n: p.options.length, o: p.options.map((o) => o.name).join(', ') }) : <>{seeWeb() && <>{money(p.price)}{p.sale != null ? ` · ${t('Sale')} ${money(p.sale)}` : ''} · </>}{p.stock === 'outofstock' ? t('Out of stock') : p.stock === 'onbackorder' ? t('Coming soon') : t('In stock')}</>}</span>
               </button>
               {open === p.id && p.options && <div className="web-picker-opts"><p className="hint">{t('Choose the option this product is:')}</p><OptionList options={p.options} onPick={(o) => onPick(p, o)} /></div>}
             </li>

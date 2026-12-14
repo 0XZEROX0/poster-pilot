@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { allowed } from '../data/store'
-import { bulkPatches, newProductId, parseMoney, prices, TAG_LABEL, tagOf, type PriceTag, type ItemPatch, type ManyStep, type PriceCategory, type PriceItem } from '../data/prices'
+import { bulkPatches, newProductId, parseMoney, prices, stockPatch, TAG_LABEL, type StockState, tagOf, type PriceTag, type ItemPatch, type ManyStep, type PriceCategory, type PriceItem } from '../data/prices'
 import { costKey, costs, type CostMap } from '../data/costs'
 import { t, tn } from '../i18n'
 import { Sheet } from './Sheet'
@@ -77,7 +77,7 @@ type Keep<T> = '' | T
 /** What to change on every ticked product. Each field starts as "Keep as is". */
 export function ManyEditSheet({ list, cats, costMap, onClose, onDone }: { list: Ticked[]; cats: PriceCategory[]; costMap: CostMap | null; onClose: () => void; onDone: () => void }) {
   const [move, setMove] = useState('')
-  const [stock, setStock] = useState<Keep<'in' | 'out'>>('')
+  const [stock, setStock] = useState<Keep<StockState>>('')
   const [shown, setShown] = useState<Keep<'show' | 'hide'>>('')
   const [company, setCompany] = useState('')
   const [warranty, setWarranty] = useState('')
@@ -95,7 +95,7 @@ export function ManyEditSheet({ list, cats, costMap, onClose, onDone }: { list: 
   const byPct = new Map(pct && pctOk ? bulkPatches(list.map((x) => x.item), pct, which, step).map((x) => [x.item, x.patch]) : [])
   const patchOf = (item: PriceItem): ItemPatch => {
     const p: ItemPatch = { ...(byPct.get(item) ?? {}) }
-    if (stock) p.out = stock === 'out' ? true : undefined
+    if (stock) Object.assign(p, stockPatch(stock))
     if (shown) p.hidden = shown === 'hide' ? true : undefined
     if (company.trim()) p.company = company.trim()
     if (war !== null && war !== undefined) p.warranty = war
@@ -151,6 +151,7 @@ export function ManyEditSheet({ list, cats, costMap, onClose, onDone }: { list: 
               <option value="">{t('Keep as is')}</option>
               <option value="in">{t('In stock')}</option>
               <option value="out">{t('Out of stock')}</option>
+              {(allowed('prices.soon') || stock === 'soon') && <option value="soon">{t('Coming soon')}</option>}
             </select>
           </label>
           <label><span>{t('In builds and pickers')}</span>
