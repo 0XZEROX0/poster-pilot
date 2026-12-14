@@ -35,6 +35,8 @@ export type PriceItem = {
   company: string
   /** A heading in the sheet the product was listed under, such as "AIR" for coolers. */
   group?: string
+  /** App only, never saved: the group heading the list shows (same spelling for "AIR" and "Air cooler", guessed for coolers with none). */
+  groupShown?: string
   /** What the builder checks: socket (CPU, MB), memory (MB, RAM: DDR4/DDR5), size (SSD). */
   specs?: Record<string, string>
   /** Not shown in the builder or the pickers. */
@@ -184,7 +186,7 @@ export function webNameDiff(item: PriceItem): string | null {
 export type PriceCategory = { id: string; name: string; order: number; items: PriceItem[]; tab?: string }
 
 export type FieldChange = { f: string; from: string; to: string }
-export type PriceChange = { id: string; cat: string; pid: string; name: string; act: 'edit' | 'add' | 'remove' | 'bulk' | 'bulk.edit' | 'bulk.remove' | 'cost' | 'cat.add' | 'cat.rename' | 'cat.remove' | 'build.add' | 'build.edit'; changes: FieldChange[]; at: number; by: string; byName: string }
+export type PriceChange = { id: string; cat: string; pid: string; name: string; act: 'edit' | 'add' | 'remove' | 'bulk' | 'bulk.edit' | 'bulk.remove' | 'cost' | 'cat.add' | 'cat.rename' | 'cat.remove' | 'cat.order' | 'build.add' | 'build.edit'; changes: FieldChange[]; at: number; by: string; byName: string }
 
 /** What can be changed on a product. */
 export type ItemPatch = Partial<Omit<PriceItem, 'id' | 'at' | 'byName'>>
@@ -214,7 +216,7 @@ export function casePsu(item: PriceItem | undefined): string {
 export const specChips = (item: PriceItem): string[] =>
   Object.entries(item.specs ?? {}).flatMap(([k, v]) => (!v ? [] : k === 'psu' ? (NO.test(v) ? [] : [`PSU ${v}`]) : [v]))
 
-const FIELD_LABEL: Record<string, string> = { category: 'Category', cost: 'Cost', in: 'In build', alone: 'Alone', online: 'Price before', onlineSale: 'Price after', web: 'Website product', webNo: 'Not on the website', warranty: 'Warranty', name: 'Name', company: 'Company', group: 'Group', hidden: 'Hidden', out: 'Stock', specs: 'Specs', parts: 'Parts', kind: 'Type' }
+const FIELD_LABEL: Record<string, string> = { category: 'Category', cost: 'Cost', in: 'In build', alone: 'Alone', online: 'Price before', onlineSale: 'Price after', web: 'Website product', webNo: 'Not on the website', warranty: 'Warranty', name: 'Name', company: 'Company', group: 'Group', order: 'Position', hidden: 'Hidden', out: 'Stock', specs: 'Specs', parts: 'Parts', kind: 'Type' }
 export const fieldLabel = (f: string) => FIELD_LABEL[f] ?? SPEC_LABEL[f.replace(/^specs\./, '')] ?? f
 
 /** "5,500", or a dash when there is no price. Western digits in both languages, like the price list. */
@@ -362,7 +364,50 @@ export function categoryOf(id: string, d: DocumentData): PriceCategory {
     .map(([pid, v]) => ({ n: typeof v.n === 'number' ? v.n : Number.MAX_SAFE_INTEGER, at: millis(v.at), item: { id: pid, name: String(v.name ?? ''), in: num(v.in), alone: num(v.alone), online: num(v.online) ?? undefined, onlineSale: num(v.onlineSale) ?? undefined, web: webOf(v.web), webNo: v.webNo === true || undefined, warranty: num(v.warranty), company: String(v.company ?? ''), group: v.group ? String(v.group) : undefined, specs: v.specs ?? undefined, hidden: v.hidden === true || undefined, out: v.out === true || undefined, at: millis(v.at) || undefined, byName: v.byName || undefined, newAt: millis(v.newAt) || undefined, backAt: millis(v.backAt) || undefined, mkt: mktFrom(v.mkt), mktAsk: typeof v.mktAsk === 'number' ? v.mktAsk : undefined, mktIgnore: ignoreFrom(v.mktIgnore), kind: v.kind === 'build' || v.kind === 'bundle' ? v.kind : undefined, parts: partsOf(v.parts) } as PriceItem }))
     .sort((a, b) => a.n - b.n || a.at - b.at || a.item.name.localeCompare(b.item.name))
     .map((x) => x.item)
-  return { id, name: String(d.name ?? id), order: typeof d.order === 'number' ? d.order : 99, items, ...(d.tab ? { tab: String(d.tab) } : {}) }
+  return { id, name: String(d.name ?? id), order: typeof d.order === 'number' ? d.order : 99, items: byGroup(items), ...(d.tab ? { tab: String(d.tab) } : {}) }
+}
+
+/** One key per product group, whatever the spelling: "AIR", "Air", "Air cooler" and "air coolers" are one group; AIO and water are Liquid. */
+export function groupKey(group: string | undefined): string {
+  const k = (group ?? '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/\s*\b(coolers?|cooling)$/, '').trim()
+  return /^(liquid|aio|water)\b/.test(k) ? 'liquid' : /^air\b/.test(k) ? 'air' : k
+}
+const LIQUID_NAME = /liquid|\baio\b|water|(?:^|\D)(240|280|360|420)(?!\d)/i
+const AIR_NAME = /\bair\b|tower|heat ?pipes?/i
+
+/**
+ * Products of one group together, so each group (AIR, Liquid…) shows one heading instead of one every time a newer
+ * product of another group comes in between. Groups keep the order they first appear in; products with no group come
+ * first. Where a category has both Air and Liquid groups, a product with none is put under the one its name says.
+ * Only the order on screen changes: nothing is written back.
+ */
+export function byGroup(items: PriceItem[]): PriceItem[] {
+  if (!items.some((i) => i.group)) return items
+  const label = new Map<string, string>()
+  for (const i of items) { const k = groupKey(i.group); if (k && !label.has(k)) label.set(k, i.group!.replace(/\s+/g, ' ').trim()) }
+  const guess = label.has('air') && label.has('liquid')
+  const keyOf = (i: PriceItem) => groupKey(i.group) || (guess ? (LIQUID_NAME.test(i.name) ? 'liquid' : AIR_NAME.test(i.name) ? 'air' : '') : '')
+  const rank = new Map<string, number>([['', -1]])
+  for (const i of items) { const k = groupKey(i.group); if (k && !rank.has(k)) rank.set(k, rank.size) }
+  return items
+    .map((item, at) => ({ item, at, k: keyOf(item) }))
+    .sort((a, b) => rank.get(a.k)! - rank.get(b.k)! || a.at - b.at)
+    .map(({ item, k }) => (k ? { ...item, groupShown: label.get(k) } : item))
+}
+
+/**
+ * Moving a category one place up or down: the new number of every category whose number changes (all are numbered
+ * again 1, 2, 3…, so old lists with equal numbers sort out too), and the history line. Null when it cannot move.
+ */
+export function categoryMove(cats: PriceCategory[], id: string, step: -1 | 1): { name: string; orders: [string, number][]; change: FieldChange } | null {
+  const list = [...cats].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
+  const from = list.findIndex((c) => c.id === id)
+  const to = from + step
+  if (from < 0 || to < 0 || to >= list.length) return null
+  const [moved] = list.splice(from, 1)
+  list.splice(to, 0, moved)
+  const orders = list.map((c, i) => [c.id, i + 1] as [string, number]).filter(([cid, n]) => cats.find((c) => c.id === cid)?.order !== n)
+  return { name: moved.name, orders, change: { f: 'order', from: String(from + 1), to: String(to + 1) } }
 }
 
 /** A category name as typed: spaces tidied, at most 40 letters. */
@@ -387,8 +432,8 @@ export type ManyStep = { cat: string; item: PriceItem; patch?: ItemPatch; move?:
 
 /** The product as it is saved in another category: everything it has, with the patch on top, without its id and stamp. */
 export function movedItem(item: PriceItem, patch: ItemPatch = {}): Record<string, unknown> {
-  const { id: _id, at: _at, byName: _by, ...rest } = item
-  void _id; void _at; void _by
+  const { id: _id, at: _at, byName: _by, groupShown: _shown, ...rest } = item
+  void _id; void _at; void _by; void _shown
   const out = JSON.parse(JSON.stringify({ ...rest, ...patch })) as Record<string, unknown>
   for (const [k, v] of Object.entries(patch)) if (v === undefined) delete out[k]
   return out
@@ -399,6 +444,8 @@ export interface PriceBackend {
   addCategory(name: string, order: number): Promise<string>
   renameCategory(cat: PriceCategory, name: string): Promise<void>
   removeCategory(cat: PriceCategory): Promise<void>
+  /** Moves a category one place up (-1) or down (1) in the list (perm 'prices.order'). Every category is numbered again 1, 2, 3… */
+  moveCategory(cats: PriceCategory[], id: string, step: -1 | 1): Promise<void>
   watch(onData: (cats: PriceCategory[]) => void, onError: (message: string) => void): () => void
   /** A new product when `before` is null. `build`: a build or bundle made in its own window (history says so). */
   save(cat: string, id: string, patch: ItemPatch, before: PriceItem | null, build?: boolean): Promise<void>
@@ -441,7 +488,7 @@ function firestorePrices(db: Firestore): PriceBackend {
     nudgeEngine(getAuth(db.app), ['lists', 'website'])
   }
   /** A category change with its history line and a new version, in one step. */
-  const categoryStep = async (cat: string, act: 'cat.add' | 'cat.rename' | 'cat.remove', name: string, change: FieldChange, write: (b: ReturnType<typeof writeBatch>) => void) => {
+  const categoryStep = async (cat: string, act: 'cat.add' | 'cat.rename' | 'cat.remove' | 'cat.order', name: string, change: FieldChange, write: (b: ReturnType<typeof writeBatch>) => void) => {
     const { by, byName } = who()
     const batch = writeBatch(db)
     write(batch)
@@ -465,6 +512,11 @@ function firestorePrices(db: Firestore): PriceBackend {
     async removeCategory(cat) {
       if (cat.items.length) throw new Error('not-empty')
       await categoryStep(cat.id, 'cat.remove', cat.name, { f: 'category', from: cat.name, to: '' }, (b) => b.delete(doc(db, 'prices', cat.id)))
+    },
+    async moveCategory(cats, id, step) {
+      const plan = categoryMove(cats, id, step)
+      if (!plan) return
+      await categoryStep(id, 'cat.order', plan.name, plan.change, (b) => { for (const [cid, order] of plan.orders) b.update(doc(db, 'prices', cid), { order }) })
     },
     watch(onData, onError) {
       return onSnapshot(
@@ -582,6 +634,8 @@ function localPrices(): PriceBackend {
   let cats = load(DEMO_KEY, demoPrices)
   let log = load<PriceChange[]>(DEMO_LOG_KEY, () => [])
   const listeners = new Set<(c: PriceCategory[]) => void>()
+  // The same group order on screen as the cloud list.
+  const shown = () => cats.map((c) => ({ ...c, items: byGroup(c.items) }))
   const persist = () => {
     try {
       localStorage.setItem(DEMO_KEY, JSON.stringify(cats))
@@ -589,7 +643,7 @@ function localPrices(): PriceBackend {
     } catch {
       // The demo then lasts until the page is closed.
     }
-    listeners.forEach((l) => l(cats))
+    listeners.forEach((l) => l(shown()))
   }
   const note = (cat: string, item: PriceItem, act: PriceChange['act'], changes: FieldChange[]) => {
     log = [{ id: `l${Date.now()}${Math.random().toString(36).slice(2, 6)}`, cat, pid: item.id, name: item.name, act, changes, at: Date.now(), by: 'demo-you', byName: 'You' }, ...log].slice(0, 300)
@@ -623,9 +677,17 @@ function localPrices(): PriceBackend {
       catNote(cat.id, 'cat.remove', cat.name, { f: 'category', from: cat.name, to: '' })
       persist()
     },
+    async moveCategory(list, id, step) {
+      const plan = categoryMove(list, id, step)
+      if (!plan) return
+      const next = new Map(plan.orders)
+      cats = cats.map((c) => (next.has(c.id) ? { ...c, order: next.get(c.id)! } : c)).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
+      catNote(id, 'cat.order', plan.name, plan.change)
+      persist()
+    },
     watch(onData) {
       listeners.add(onData)
-      onData(cats)
+      onData(shown())
       return () => listeners.delete(onData)
     },
     async save(cat, id, patch, before, build) {
