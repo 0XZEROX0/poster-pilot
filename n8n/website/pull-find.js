@@ -22,7 +22,7 @@ for (const l of sd.links || []) {
   let src = p;
   if (l.type === 'variable') { if (!l.variation || failed.has(l.id)) continue; src = (opts[l.id] || {})[l.variation]; if (!src) continue; }
   checked++;
-  const s = { price: num(src.regular_price), sale: num(src.sale_price), stock: src.stock_status === 'outofstock' || src.stock_status === 'onbackorder' ? src.stock_status : 'instock', name: decode(p.name) };
+  const s = { price: num(src.regular_price), sale: num(src.sale_price), stock: src.stock_status === 'outofstock' ? 'outofstock' : 'instock', name: decode(p.name) };
   const key = `${l.cat}/${l.pid}`, snap = JSON.stringify(s);
   if (sd.seen[key] === snap) continue;
   const differs = s.price !== l.app.price || s.sale !== l.app.sale || s.stock !== l.app.stock || s.name !== decode(l.webName);

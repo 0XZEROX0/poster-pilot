@@ -44,7 +44,7 @@ export type PriceItem = {
   /** Out of stock. Information for now; the builder, offers and a website can use it later. Absent means in stock. */
   out?: boolean
   /** Coming soon: not in the shop yet but expected. Always saved together with `out` (so everything that skips out-of-stock
-   *  products skips it too). The website shows it as "on backorder" (perm 'prices.soon' to mark it). */
+   *  products skips it too). The website shows it as out of stock with a "Coming soon" tag, never pre-order (perm 'prices.soon' to mark it). */
   soon?: boolean
   /** The product on static-eg.com this one is linked to. Only a confirmed link (ok) is kept in step with the website. */
   web?: WebLink
@@ -89,6 +89,8 @@ export type WebLink = {
   price?: number | null
   sale?: number | null
   stock?: string
+  /** The website product has the "Coming soon" tag (set by the engine). */
+  soon?: boolean
   /** Set by the engine: when the last change reached the website, and the last error. */
   sentAt?: string
   error?: string
@@ -158,9 +160,10 @@ export const stockOf = (item: Pick<PriceItem, 'out' | 'soon'>): StockState => (i
 export const STOCK_LABEL: Record<StockState, string> = { in: 'In stock', out: 'Out of stock', soon: 'Coming soon' }
 /** The fields to save for a stock state (absent = removed). */
 export const stockPatch = (s: StockState): Pick<ItemPatch, 'out' | 'soon'> => ({ out: s === 'in' ? undefined : true, soon: s === 'soon' ? true : undefined })
-/** WooCommerce stock_status for a product: coming soon is "onbackorder" on static-eg.com. */
-export const webStockOf = (item: Pick<PriceItem, 'out' | 'soon'>) => (item.soon ? 'onbackorder' : item.out ? 'outofstock' : 'instock')
-export const webStockNorm = (s: string) => (s === 'outofstock' || s === 'onbackorder' ? s : 'instock')
+/** WooCommerce stock_status for a product: Coming soon is Out of stock on static-eg.com, plus the "Coming soon" tag (never pre-order). */
+export const webStockOf = (item: Pick<PriceItem, 'out' | 'soon'>) => (item.out || item.soon ? 'outofstock' : 'instock')
+/** What the website has, as the sync compares it. Pre-order (onbackorder) counts as in stock, except on a Coming soon product, where it is put right. */
+export const webStockNorm = (s: string, item?: Pick<PriceItem, 'soon'>) => (s === 'outofstock' ? s : s === 'onbackorder' && item?.soon ? s : 'instock')
 
 /** A linked website product with options whose option is not chosen yet (nothing can be sent for it). */
 export const webNeedsOption = (item: PriceItem) => Boolean(item.web && item.web.type === 'variable' && !item.web.variation)
@@ -175,7 +178,9 @@ export function webPending(item: PriceItem, evenIfNotConfirmed = false): string[
   const ref = item.online ?? w.price ?? null
   const sale = item.onlineSale !== undefined && item.onlineSale !== null && (ref === null || item.onlineSale < ref) ? item.onlineSale : null
   if (sale !== (w.sale ?? null)) out.push('sale')
-  if (w.stock && webStockOf(item) !== webStockNorm(w.stock)) out.push('stock')
+  if (w.stock && webStockOf(item) !== webStockNorm(w.stock, item)) out.push('stock')
+  // The Coming soon tag (a product with options shares one tag for the whole page, so it is left to the engine).
+  else if (w.stock && w.type !== 'variable' && Boolean(w.soon) !== Boolean(item.soon)) out.push('stock')
   if (w.rename && !sameName(w.rename, w.name)) out.push('name')
   return out
 }
@@ -350,7 +355,7 @@ const altsOf = (v: unknown): WebAlt[] | undefined => {
 const webOf = (v: unknown): WebLink | undefined => {
   const w = v as Record<string, unknown> | null | undefined
   if (!w || typeof w !== 'object' || typeof w.id !== 'number') return undefined
-  return { id: w.id, name: String(w.name ?? ''), ok: w.ok === true, url: w.url ? String(w.url) : undefined, type: w.type ? String(w.type) : undefined, score: typeof w.score === 'number' ? w.score : undefined, price: num(w.price), sale: num(w.sale), stock: w.stock ? String(w.stock) : undefined, sentAt: w.sentAt ? String(w.sentAt) : undefined, error: w.error ? String(w.error) : undefined, rename: w.rename ? String(w.rename) : undefined, variation: typeof w.variation === 'number' ? w.variation : undefined, option: w.option ? String(w.option) : undefined, triedAt: w.triedAt ? String(w.triedAt) : undefined, img: w.img ? String(w.img) : undefined, auto: w.auto === true || undefined, check: w.check ? String(w.check) : undefined, alts: altsOf(w.alts), keep: w.keep === true || undefined }
+  return { id: w.id, name: String(w.name ?? ''), ok: w.ok === true, url: w.url ? String(w.url) : undefined, type: w.type ? String(w.type) : undefined, score: typeof w.score === 'number' ? w.score : undefined, price: num(w.price), sale: num(w.sale), stock: w.stock ? String(w.stock) : undefined, soon: w.soon === true || undefined, sentAt: w.sentAt ? String(w.sentAt) : undefined, error: w.error ? String(w.error) : undefined, rename: w.rename ? String(w.rename) : undefined, variation: typeof w.variation === 'number' ? w.variation : undefined, option: w.option ? String(w.option) : undefined, triedAt: w.triedAt ? String(w.triedAt) : undefined, img: w.img ? String(w.img) : undefined, auto: w.auto === true || undefined, check: w.check ? String(w.check) : undefined, alts: altsOf(w.alts), keep: w.keep === true || undefined }
 }
 
 /** Every product on the website, for picking a link by hand. Read once when asked (one document). */

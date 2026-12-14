@@ -106,8 +106,9 @@ const blank = v => v === null || v === undefined;
 const same = (a, b) => (blank(a) ? null : a) === (blank(b) ? null : b);
 const stockLabelOf = s => (s === 'outofstock' ? 'Out of stock' : s === 'onbackorder' ? 'Coming soon' : 'In stock');
 const stockWord = s => (s === 'outofstock' ? 'out of stock' : s === 'onbackorder' ? 'coming soon' : 'in stock');
-const webStock = s => (s === 'outofstock' || s === 'onbackorder' ? s : 'instock');
-const appStock = p => (p.soon ? 'onbackorder' : p.out ? 'outofstock' : 'instock');
+// Coming soon is Out of stock on the website (with a tag); pre-order (onbackorder) is not used.
+const webStock = s => (s === 'outofstock' ? s : 'instock');
+const appStock = p => (p.out || p.soon ? 'outofstock' : 'instock');
 // A simple website product already confirmed for one price list product is not offered to another.
 const keyOf = (id, variation) => id + ':' + (variation || 0);
 const owner = new Map();
@@ -244,10 +245,10 @@ for (const { p, w } of stockChanges) {
   const b = (byCat[p.cat] = byCat[p.cat] || { fields: {}, paths: [] });
   b.fields[p.pid] = b.fields[p.pid] || {};
   if (out) b.fields[p.pid].out = true;
-  if (to === 'onbackorder') b.fields[p.pid].soon = true;
-  b.paths.push(`items.${p.pid}.out`, `items.${p.pid}.soon`);
+  b.paths.push(`items.${p.pid}.out`);
+  if (!out && p.soon) b.paths.push(`items.${p.pid}.soon`); // in stock ends Coming soon
   const id = 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-  writes.push({ update: { name: `${base0}/priceLog/${id}`, fields: { cat: ev(p.cat), pid: ev(p.pid), name: ev(p.name), act: ev('edit'), changes: ev([{ f: 'out', from: stockLabelOf(appStock(p)), to: stockLabelOf(to) }]), at: { timestampValue: NOW }, by: ev('website'), byName: ev('Website') } }, currentDocument: { exists: false } });
+  writes.push({ update: { name: `${base0}/priceLog/${id}`, fields: { cat: ev(p.cat), pid: ev(p.pid), name: ev(p.name), act: ev('edit'), changes: ev([{ f: 'out', from: p.soon ? 'Coming soon' : stockLabelOf(appStock(p)), to: stockLabelOf(to) }]), at: { timestampValue: NOW }, by: ev('website'), byName: ev('Website') } }, currentDocument: { exists: false } });
 }
 const base = docs.length ? docs[0].name.replace(/\/prices\/[^/]+$/, '') : '';
 for (const { p, changes } of logs) {
@@ -282,6 +283,5 @@ const report = {
   renames: Object.entries(RENAME).map(([id, n]) => id + ' -> ' + n),
   stockToOut: stockChanges.filter(x => x.w.stock === 'outofstock').map(x => x.p.name),
   stockToIn: stockChanges.filter(x => webStock(x.w.stock) === 'instock').map(x => x.p.name),
-  stockToSoon: stockChanges.filter(x => x.w.stock === 'onbackorder').map(x => x.p.name),
 };
 return [{ json: { report, writes: DRY && !AUTO ? [] : writes, writeCount: writes.length } }];

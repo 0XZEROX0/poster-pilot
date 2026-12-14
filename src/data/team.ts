@@ -34,7 +34,7 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   people: ['Manage people', 'See the system code, accept and remove people.'],
   'prices.edit': ['Edit prices', 'Change prices, add, hide and delete products in the price list.'],
   'prices.categories': ['Manage price categories', 'Add a new category to the price list, rename one, and delete an empty one (Prices, Categories).'],
-  'prices.soon': ['Mark products Coming soon', 'In Prices, set a product to Coming soon (besides In stock and Out of stock). It shows on static-eg.com as on backorder, and when it arrives and is set to In stock it shows "New arrival". Needs Edit prices too.'],
+  'prices.soon': ['Mark products Coming soon', 'In Prices, set a product to Coming soon (besides In stock and Out of stock). On static-eg.com it shows as out of stock with a "Coming soon" tag (no pre-orders), and when it arrives and is set to In stock it shows "New arrival". Needs Edit prices too.'],
   'prices.order': ['Change category order', 'Move categories up and down in Prices, Categories. The price list shows the categories in that order.'],
   'prices.builds': ['Add builds and bundles', 'Make a PC build or a bundle from price-list products and save it in the price list with its own fixed price (Prices, Build / bundle). Needs Edit prices too.'],
   'prices.bulk': ['Change many products at once', 'Tick several products in Prices (or all of them) and delete them, or change their category, stock, company, warranty, group or prices together. Needs Edit prices too.'],
