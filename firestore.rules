@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -455,10 +455,11 @@ service cloud.firestore {
     // Every change comes with a line in priceLog, which nobody can change or remove afterwards.
     // Categories ('Manage price categories'): a new one starts empty, renaming changes only `name` (the id and
     // `tab`, the name the engine's product list keeps using, never change), and only an empty one can be deleted.
+    // 'Change category order' changes only `order`.
     match /prices/{cat} {
       allow read: if isMember();
       allow create, update: if cat == '_meta'
-        && canAny(['prices.edit', 'prices.categories'])
+        && (canAny(['prices.edit', 'prices.categories']) || canNew('prices.order', 23, ['prices.categories']))
         && request.resource.data.keys().hasOnly(['version', 'at']) && request.resource.data.version is int;
       allow create: if cat != '_meta' && can('prices.categories')
         && request.resource.data.keys().hasOnly(['name', 'tab', 'order', 'items'])
@@ -466,9 +467,12 @@ service cloud.firestore {
         && request.resource.data.order is int && request.resource.data.items == {};
       allow update: if cat != '_meta'
         && request.resource.data.keys().hasOnly(['name', 'tab', 'order', 'items', 'importedAt']) && request.resource.data.items is map
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items', 'name'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items', 'name', 'order'])
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['items']) || can('prices.edit'))
-        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name']) || (can('prices.categories') && catName(request.resource.data.name)));
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name']) || (can('prices.categories') && catName(request.resource.data.name)))
+        // Moving categories up and down ('Change category order'): only the number, a whole number from 1 to 999.
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['order'])
+          || (canNew('prices.order', 23, ['prices.categories']) && request.resource.data.order is int && request.resource.data.order >= 1 && request.resource.data.order <= 999));
       allow delete: if cat != '_meta' && can('prices.categories') && resource.data.get('items', {}).size() == 0;
     }
     function catName(n) {
@@ -537,6 +541,7 @@ service cloud.firestore {
       allow read: if isMember();
       // Builds and bundles ('Add builds and bundles') are saved from their own window, which needs Edit prices as well.
       allow create: if (request.resource.data.act in ['cat.add', 'cat.rename', 'cat.remove'] ? can('prices.categories')
+          : request.resource.data.act == 'cat.order' ? canNew('prices.order', 23, ['prices.categories'])
           : request.resource.data.act in ['build.add', 'build.edit'] ? (can('prices.edit') && can('prices.builds'))
           // Several ticked products changed or deleted together ('Change many products at once').
           : request.resource.data.act in ['bulk.edit', 'bulk.remove'] ? (can('prices.edit') && can('prices.bulk'))
@@ -548,7 +553,7 @@ service cloud.firestore {
         && request.resource.data.pid is string && request.resource.data.pid.size() <= 40
         && request.resource.data.name is string && request.resource.data.name.size() <= 400
         && request.resource.data.byName is string && request.resource.data.byName.size() <= 200
-        && request.resource.data.act in ['edit', 'add', 'remove', 'bulk', 'cat.add', 'cat.rename', 'cat.remove', 'build.add', 'build.edit', 'bulk.edit', 'bulk.remove']
+        && request.resource.data.act in ['edit', 'add', 'remove', 'bulk', 'cat.add', 'cat.rename', 'cat.remove', 'cat.order', 'build.add', 'build.edit', 'bulk.edit', 'bulk.remove']
         && request.resource.data.changes is list && request.resource.data.changes.size() <= 12;
       allow update, delete: if false;
     }

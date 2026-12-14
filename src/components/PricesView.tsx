@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { nameOf } from '../data/profiles'
-import { bulkPatches, bundleProducts, casePsu, productOf, fieldLabel, loadWebProducts, matches, money, newProductId, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, TAG_LABEL, tagOf, usePrices, webNameDiff, webNeedsOption, webNeedsReview, webPending, type ItemPatch, type PriceCategory, type PriceChange, type PriceItem, type WebAlt, type WebOption, type WebProduct } from '../data/prices'
+import { bulkPatches, bundleProducts, groupKey, casePsu, productOf, fieldLabel, loadWebProducts, matches, money, newProductId, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, TAG_LABEL, tagOf, usePrices, webNameDiff, webNeedsOption, webNeedsReview, webPending, type ItemPatch, type PriceCategory, type PriceChange, type PriceItem, type WebAlt, type WebOption, type WebProduct } from '../data/prices'
 import { costKey, costs, lowestPrice, profitOf, profitText, setCostShown, useCosts, useCostShown, type CostMap } from '../data/costs'
 import { allowed } from '../data/store'
 import { locale, t, tn } from '../i18n'
@@ -130,7 +130,7 @@ export function PricesView({ data }: { data: Data }) {
   const [bulk, setBulk] = useState(false)
   const [shopsOpen, setShopsOpen] = useState(false)
   const [catsOpen, setCatsOpen] = useState(false)
-  const canCats = allowed('prices.categories')
+  const canCats = allowed('prices.categories') || allowed('prices.order')
   // Builds and bundles with a fixed price ('Add builds and bundles', together with 'Edit prices').
   const canBuilds = canEdit && allowed('prices.builds')
   const [bundle, setBundle] = useState<{ cat?: string; item: PriceItem | null } | null>(null)
@@ -228,7 +228,8 @@ export function PricesView({ data }: { data: Data }) {
   const heads = shown.map(({ cat: c, item }, i) => {
     const prev = shown[i - 1]
     const catHead = !current && prev?.cat.id !== c.id ? c.name : ''
-    const groupHead = item.group && (catHead || item.group !== prev?.item.group) ? item.group : ''
+    const g = item.groupShown ?? item.group
+    const groupHead = g && (catHead || groupKey(g) !== groupKey(prev?.item.groupShown ?? prev?.item.group)) ? g : ''
     return { catHead, groupHead }
   })
   const hiddenCount = counts.hidden
@@ -253,7 +254,7 @@ export function PricesView({ data }: { data: Data }) {
             {canCost && <CostEye />}
             <button className="link" onClick={() => setChanges(true)}><Icon name="clock" size={16} />{t('Changes')}</button>
             {canEdit && <button className="link" onClick={() => setShopsOpen(true)} title={t('Which shops prices are compared with')}><Icon name="globe" size={16} />{t('Competitor shops')}</button>}
-            {canCats && <button className="link" onClick={() => setCatsOpen(true)} title={t('Add, rename or delete categories')}><Icon name="edit" size={16} />{t('Categories')}</button>}
+            {canCats && <button className="link" onClick={() => setCatsOpen(true)} title={t('Add, rename, delete or reorder categories')}><Icon name="edit" size={16} />{t('Categories')}</button>}
             {canEdit && current && <button className="link" onClick={() => setBulk(true)}><Icon name="edit" size={16} />{t('Change all by %')}</button>}
             {canBuilds && <button className="btn" onClick={() => setBundle({ cat: current?.id, item: null })} title={t('Make a PC build or a bundle with a fixed price')}><Icon name="builder" size={18} />{t('Build / bundle')}</button>}
             {canEdit && <button className="btn btn-primary" onClick={() => setOpen({ cat: current?.id ?? cats[0].id, item: null })}><Icon name="plus" size={18} />{t('Product')}</button>}
@@ -628,7 +629,8 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, cos
   // writes them when they were typed here.
   const [online0, onlineSale0] = useState(() => [online, onlineSale])[0]
   const [warranty, setWarranty] = useState(item?.warranty === null || item?.warranty === undefined ? '' : String(item.warranty))
-  const [group, setGroup] = useState(item?.group ?? '')
+  // A group spelled another way ("Air cooler") opens as the one spelling the list uses ("AIR").
+  const [group, setGroup] = useState(item?.group ? item.groupShown ?? item.group : '')
   const [specs, setSpecs] = useState<Record<string, string>>(item?.specs ?? {})
   const [hiddenOn, setHidden] = useState(item?.hidden ?? false)
   const [outOn, setOut] = useState(item?.out ?? false)
@@ -777,7 +779,7 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, cos
           </div>
         )}
         {cat === 'case' && !(specs.psu ?? '').trim() && <p className="hint">{guessedPsu ? tn('Comes with a %w power supply, going by the name. The Builder will not ask for another one.', { w: guessedPsu }) : t('No power supply, going by the name. Pick a wattage above if this case comes with one.')}</p>}
-        <label><span>{t('Group')}</span><input dir="auto" value={group} readOnly={ro} placeholder={t('Optional, for example AIR or Liquid')} onChange={(e) => setGroup(e.target.value)} /></label>
+        <ChoiceField label={t('Group')} value={group} options={groupsOf(cats.find((c) => c.id === cat))} readOnly={ro} onChange={setGroup} />
         <label className="check"><input type="checkbox" checked={outOn} disabled={ro} onChange={(e) => setOut(e.target.checked)} /> {t('Out of stock')}</label>
         <label className="check"><input type="checkbox" checked={hiddenOn} disabled={ro} onChange={(e) => setHidden(e.target.checked)} /> {t('Hidden (not offered in builds)')}</label>
         {sure && <p className="hint bad">{t('Deleting removes the product from the price list. Builds and posts that already use it keep their copy.')}</p>}
@@ -1023,6 +1025,13 @@ function WebPicker({ start, onPick }: { start: string; onPick: (p: WebProduct, o
  * A dropdown of the values the price list already uses (so "AM5" is never typed as "am 5"), with
  * "Add new…" to type one that is not there yet. It is in the list once a product is saved with it.
  */
+/** The groups a category already uses (AIR, Liquid…), one spelling each, in list order. */
+function groupsOf(c: PriceCategory | undefined): string[] {
+  const seen = new Map<string, string>()
+  for (const i of c?.items ?? []) { const k = groupKey(i.group); if (k && !seen.has(k)) seen.set(k, i.groupShown ?? i.group!) }
+  return [...seen.values()]
+}
+
 function ChoiceField({ label, value, options, more = [], moreLabel, readOnly, onChange }: { label: string; value: string; options: string[]; more?: string[]; moreLabel?: string; readOnly?: boolean; onChange: (v: string) => void }) {
   const known = options.includes(value) || more.includes(value)
   const [typing, setTyping] = useState(false)
@@ -1052,7 +1061,7 @@ function ChoiceField({ label, value, options, more = [], moreLabel, readOnly, on
 function ChangeList({ log, cats }: { log: PriceChange[]; cats?: PriceCategory[] }) {
   // Cost lines only show the numbers while the cost eye is open.
   const costOn = useCostShown()
-  const ACT: Record<string, string> = { add: 'Added', remove: 'Deleted', bulk: 'Changed all by %', 'bulk.edit': 'Changed together', 'bulk.remove': 'Deleted together', cost: 'Cost', 'cat.add': 'Category added', 'cat.rename': 'Category renamed', 'cat.remove': 'Category deleted' }
+  const ACT: Record<string, string> = { add: 'Added', remove: 'Deleted', bulk: 'Changed all by %', 'bulk.edit': 'Changed together', 'bulk.remove': 'Deleted together', cost: 'Cost', 'cat.add': 'Category added', 'cat.rename': 'Category renamed', 'cat.remove': 'Category deleted', 'cat.order': 'Category moved' }
   // Without 'See website prices' the Price before / after changes are left out, and a line with nothing else goes.
   const web = seeWeb()
   const shown = web ? log : log.flatMap((l) => {

@@ -2638,4 +2638,12 @@ export const ar: Record<string, string> = {
   'Marked as not on the website. It is not matched with the website until someone links it or looks for it again.': 'متعلّم إنه مش على الموقع. مش هيتربط بالموقع لحد ما حد يربطه أو يدوّر عليه تاني.',
   'Review website links': 'مراجعة ربط الموقع',
   'Products are linked to static-eg.com on their own when the whole name matches (Box or Tray, colour, size and model all the same). This person sees the Needs review list in Prices and can confirm a suggested link, pick another website product, keep a link that looks wrong, or mark a product as not on the website. Needs Edit prices too.': 'المنتجات بتتربط بموقع static-eg.com تلقائيًا لما الاسم كله يطابق (Box أو Tray واللون والسعة والموديل). الشخص ده يشوف قائمة «محتاج مراجعة» في الأسعار ويقدر يأكد ربط مقترح، أو يختار منتج تاني من الموقع، أو يسيب ربط شكله غلط، أو يعلّم إن المنتج مش على الموقع. محتاج «تعديل الأسعار» كمان.',
+  'Move up': 'لأعلى',
+  'Move down': 'لأسفل',
+  'Category moved': 'تم تغيير ترتيب فئة',
+  'Position': 'الترتيب',
+  'Add, rename, delete or reorder categories': 'إضافة الفئات أو تغيير اسمها أو حذفها أو ترتيبها',
+  'Use the arrows to change the order of the categories. The price list shows them in this order.': 'استخدم الأسهم لتغيير ترتيب الفئات. قائمة الأسعار بتعرضها بالترتيب ده.',
+  'Change category order': 'تغيير ترتيب الفئات',
+  'Move categories up and down in Prices, Categories. The price list shows the categories in that order.': 'تحريك الفئات لأعلى ولأسفل في الأسعار، الفئات. قائمة الأسعار بتعرض الفئات بالترتيب ده.',
 }
