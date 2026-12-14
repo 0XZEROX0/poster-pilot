@@ -3,6 +3,9 @@
 // (or a failed send is due for a retry) is the price list read and this node finds the products that are out of step
 // with the website: a confirmed link (web.ok) whose Online price, Online sale or stock differs from what the website
 // had when last read or sent (web.price / web.sale / web.stock). The same rule is webPending() in src/data/prices.ts.
+// Coming soon (soon) goes to the website as Out of stock plus the "Coming soon" product tag (Settings.soonTagId), never
+// as pre-order (backorder). web.soon = the tag is on the website product. A product with options has one tag for the
+// whole page: on while any linked option is Coming soon.
 const sd = $getWorkflowStaticData('global');
 const manual = $execution.mode === 'manual';
 const meta = $('Read version').first().json;
@@ -16,6 +19,12 @@ const TEST = S.dryRun !== false ? String(S.testNames || '').toLowerCase().split(
 const dv = v => { if (!v || typeof v !== 'object') return null; if ('stringValue' in v) return v.stringValue; if ('booleanValue' in v) return v.booleanValue; if ('integerValue' in v) return Number(v.integerValue); if ('doubleValue' in v) return Number(v.doubleValue); if ('timestampValue' in v) return v.timestampValue; if ('nullValue' in v) return null; if ('mapValue' in v) { const o = {}; const f = (v.mapValue && v.mapValue.fields) || {}; for (const k of Object.keys(f)) o[k] = dv(f[k]); return o; } if ('arrayValue' in v) return ((v.arrayValue && v.arrayValue.values) || []).map(dv); return null; };
 const n = v => (v === null || v === undefined || v === '' ? null : Number(v));
 
+const docs = (list.documents || []).filter(d => d.name.split('/').pop() !== '_meta').map(d => ({ cat: d.name.split('/').pop(), f: dv({ mapValue: { fields: d.fields || {} } }) || {} }));
+const pageSoon = {};
+for (const { f } of docs) for (const it of Object.values(f.items || {})) {
+  const w = it.web;
+  if (w && w.ok === true && w.id && String(w.type || '') === 'variable') pageSoon[w.id] = pageSoon[w.id] || it.soon === true;
+}
 const out = [];
 let waiting = false;
 for (const d of (list.documents || [])) {
@@ -26,8 +35,8 @@ for (const d of (list.documents || [])) {
     const w = it.web;
     const test = TEST.some(t => String(it.name || '').toLowerCase().includes(t));
     if (!w || (w.ok !== true && !test) || !w.id) continue;
-    const want = { price: n(it.online), sale: n(it.onlineSale), stock: it.soon === true ? 'onbackorder' : it.out === true ? 'outofstock' : 'instock' }; // Coming soon = on backorder
-    const has = { price: n(w.price), sale: n(w.sale), stock: w.stock === 'outofstock' || w.stock === 'onbackorder' ? w.stock : 'instock' };
+    const want = { price: n(it.online), sale: n(it.onlineSale), stock: it.out === true || it.soon === true ? 'outofstock' : 'instock', soon: String(w.type || '') === 'variable' ? pageSoon[w.id] === true : it.soon === true };
+    const has = { price: n(w.price), sale: n(w.sale), stock: w.stock === 'outofstock' ? 'outofstock' : w.stock === 'onbackorder' && it.soon === true ? 'onbackorder' : 'instock', soon: w.soon === true }; // pre-order sent by the first Coming soon version is put right
     // A sale price that is not below the price is no sale: WooCommerce ignores it (sends back an empty sale price), so
     // sending it again would repeat forever. Same rule as webPending() in the app.
     const ref = want.price !== null ? want.price : has.price;
@@ -37,6 +46,7 @@ for (const d of (list.documents || [])) {
     if (want.sale !== has.sale) send.sale = want.sale;
     if (w.stock && want.stock !== has.stock) send.stock = want.stock;
     if (!w.stock) send.stock = want.stock; // never read yet
+    if (want.soon !== has.soon) send.soon = want.soon; // the Coming soon tag
     // A name chosen in the app for the website product ("Keep the price list name" or "New name").
     const rename = w.rename && String(w.rename).replace(/\s+/g, ' ').trim() !== String(w.name || '').replace(/\s+/g, ' ').trim() ? String(w.rename).trim() : null;
     if (rename) { send.name = rename; want.name = rename; }

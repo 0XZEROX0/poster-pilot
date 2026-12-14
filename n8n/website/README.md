@@ -28,8 +28,10 @@ static-eg.com is WordPress + WooCommerce. n8n reads and writes it with the REST 
 
 ## Fields (app)
 - `online` = website regular price, `onlineSale` = website sale price (empty = no sale), `out` = stock.
-  `soon` (always with `out`) = Coming soon = WooCommerce `onbackorder` (a counted product: quantity 0 + `backorders: notify`).
-  Website -> app: onbackorder sets soon + out; Coming soon -> In stock stamps `newAt` (New arrival), not `backAt`.
+  `soon` (always with `out`) = Coming soon = website Out of stock (backorders 'no', never pre-order) + product tag
+  "Coming soon" (id 827, sync `Settings.soonTagId`). `web.soon` = the tag is on the website product; a product with
+  options gets the tag on its page while any linked option is Coming soon. Website In stock ends Coming soon
+  (stamps `newAt`, New arrival); website pre-order (onbackorder) counts as In stock, as before.
 - `web = { id, name, ok, url, type, score, price, sale, stock, sentAt, error }`: price/sale/stock are what the
   website had when last read or sent. Only `ok` links are synced (see `webPending` in `src/data/prices.ts`).
 
