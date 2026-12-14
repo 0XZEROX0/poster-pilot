@@ -92,7 +92,7 @@ const prods = [];
 for (const d of docs) {
   const cat = d.name.split('/').pop();
   const f = dv({ mapValue: { fields: d.fields || {} } }) || {};
-  for (const [pid, it] of Object.entries(f.items || {})) prods.push({ cat, catName: f.name || cat, pid, name: String(it.name || ''), out: it.out === true, online: it.online, onlineSale: it.onlineSale, web: it.web || null, kind: it.kind || '', webNo: it.webNo === true });
+  for (const [pid, it] of Object.entries(f.items || {})) prods.push({ cat, catName: f.name || cat, pid, name: String(it.name || ''), out: it.out === true || it.soon === true, soon: it.soon === true, online: it.online, onlineSale: it.onlineSale, web: it.web || null, kind: it.kind || '', webNo: it.webNo === true });
 }
 if (prods.length < 100) throw new Error('Only ' + prods.length + ' app products; stopping.');
 
@@ -104,7 +104,10 @@ const wById = new Map(W.map(w => [w.id, w]));
 const AUTOLINK = S.autoLink !== false;
 const blank = v => v === null || v === undefined;
 const same = (a, b) => (blank(a) ? null : a) === (blank(b) ? null : b);
-const stockWord = s => (s === 'outofstock' ? 'out of stock' : 'in stock');
+const stockLabelOf = s => (s === 'outofstock' ? 'Out of stock' : s === 'onbackorder' ? 'Coming soon' : 'In stock');
+const stockWord = s => (s === 'outofstock' ? 'out of stock' : s === 'onbackorder' ? 'coming soon' : 'in stock');
+const webStock = s => (s === 'outofstock' || s === 'onbackorder' ? s : 'instock');
+const appStock = p => (p.soon ? 'onbackorder' : p.out ? 'outofstock' : 'instock');
 // A simple website product already confirmed for one price list product is not offered to another.
 const keyOf = (id, variation) => id + ':' + (variation || 0);
 const owner = new Map();
@@ -147,7 +150,7 @@ for (const { p, r } of links) {
   if (!blank(p.online) && !blank(v.price) && !same(p.online, v.price)) doubts.push('Price before differs (price list ' + p.online + ', website ' + v.price + ')');
   const sale = !blank(v.sale) && !blank(v.price) && v.sale >= v.price ? null : v.sale;
   if (!blank(p.onlineSale) && !same(p.onlineSale, sale)) doubts.push('Price after differs (price list ' + p.onlineSale + ', website ' + (blank(sale) ? 'none' : sale) + ')');
-  if (v.stock && p.out !== (v.stock === 'outofstock')) doubts.push('Stock differs (price list ' + (p.out ? 'out of stock' : 'in stock') + ', website ' + stockWord(v.stock) + ')');
+  if (v.stock && appStock(p) !== webStock(v.stock)) doubts.push('Stock differs (price list ' + stockWord(appStock(p)) + ', website ' + stockWord(v.stock) + ')');
   const sure = AUTOLINK && !doubts.length;
   const link = { id: w.id, name: w.name, ok: sure, auto: true, score: r.score, price: v.price, sale: v.sale, stock: v.stock || undefined, type: w.type, url: w.url, at: NOW };
   if (o) { link.variation = o.id; link.option = o.name; }
@@ -174,7 +177,7 @@ const stockSet = [];
 if (PULL) {
   for (const p of prods) if (p.web && p.web.ok && wById.has(Number(p.web.id))) stockSet.push({ p, w: wById.get(Number(p.web.id)) });
 }
-const stockChanges = stockSet.filter(x => x.p.out !== (x.w.stock === 'outofstock'));
+const stockChanges = stockSet.filter(x => appStock(x.p) !== webStock(x.w.stock));
 
 // ---------- writes ----------
 const byCat = {};
@@ -237,13 +240,14 @@ for (const p of prods) {
 const writes = [];
 const base0 = docs.length ? docs[0].name.replace(/\/prices\/[^/]+$/, '') : '';
 for (const { p, w } of stockChanges) {
-  const out = w.stock === 'outofstock';
+  const to = webStock(w.stock), out = to !== 'instock';
   const b = (byCat[p.cat] = byCat[p.cat] || { fields: {}, paths: [] });
   b.fields[p.pid] = b.fields[p.pid] || {};
   if (out) b.fields[p.pid].out = true;
-  b.paths.push(`items.${p.pid}.out`);
+  if (to === 'onbackorder') b.fields[p.pid].soon = true;
+  b.paths.push(`items.${p.pid}.out`, `items.${p.pid}.soon`);
   const id = 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-  writes.push({ update: { name: `${base0}/priceLog/${id}`, fields: { cat: ev(p.cat), pid: ev(p.pid), name: ev(p.name), act: ev('edit'), changes: ev([{ f: 'out', from: p.out ? 'Out of stock' : 'In stock', to: out ? 'Out of stock' : 'In stock' }]), at: { timestampValue: NOW }, by: ev('website'), byName: ev('Website') } }, currentDocument: { exists: false } });
+  writes.push({ update: { name: `${base0}/priceLog/${id}`, fields: { cat: ev(p.cat), pid: ev(p.pid), name: ev(p.name), act: ev('edit'), changes: ev([{ f: 'out', from: stockLabelOf(appStock(p)), to: stockLabelOf(to) }]), at: { timestampValue: NOW }, by: ev('website'), byName: ev('Website') } }, currentDocument: { exists: false } });
 }
 const base = docs.length ? docs[0].name.replace(/\/prices\/[^/]+$/, '') : '';
 for (const { p, changes } of logs) {
@@ -277,6 +281,7 @@ const report = {
   confirmedOptionSet: optionSet,
   renames: Object.entries(RENAME).map(([id, n]) => id + ' -> ' + n),
   stockToOut: stockChanges.filter(x => x.w.stock === 'outofstock').map(x => x.p.name),
-  stockToIn: stockChanges.filter(x => x.w.stock !== 'outofstock').map(x => x.p.name),
+  stockToIn: stockChanges.filter(x => webStock(x.w.stock) === 'instock').map(x => x.p.name),
+  stockToSoon: stockChanges.filter(x => x.w.stock === 'onbackorder').map(x => x.p.name),
 };
 return [{ json: { report, writes: DRY && !AUTO ? [] : writes, writeCount: writes.length } }];

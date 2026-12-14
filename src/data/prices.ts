@@ -43,6 +43,9 @@ export type PriceItem = {
   hidden?: boolean
   /** Out of stock. Information for now; the builder, offers and a website can use it later. Absent means in stock. */
   out?: boolean
+  /** Coming soon: not in the shop yet but expected. Always saved together with `out` (so everything that skips out-of-stock
+   *  products skips it too). The website shows it as "on backorder" (perm 'prices.soon' to mark it). */
+  soon?: boolean
   /** The product on static-eg.com this one is linked to. Only a confirmed link (ok) is kept in step with the website. */
   web?: WebLink
   /** Someone said this product is not on the website (or unlinked it): the engine stops suggesting a link for it. */
@@ -149,6 +152,16 @@ export const photoOf = (item: PriceItem | undefined) => {
 export type WebOption = { id: number; name: string; price: number | null; sale: number | null; stock: string }
 export type WebProduct = { id: number; name: string; price: number | null; sale: number | null; stock: string; type: string; url: string; options?: WebOption[] }
 
+/** In stock, out of stock or coming soon. `soon` always comes with `out`. */
+export type StockState = 'in' | 'out' | 'soon'
+export const stockOf = (item: Pick<PriceItem, 'out' | 'soon'>): StockState => (item.soon ? 'soon' : item.out ? 'out' : 'in')
+export const STOCK_LABEL: Record<StockState, string> = { in: 'In stock', out: 'Out of stock', soon: 'Coming soon' }
+/** The fields to save for a stock state (absent = removed). */
+export const stockPatch = (s: StockState): Pick<ItemPatch, 'out' | 'soon'> => ({ out: s === 'in' ? undefined : true, soon: s === 'soon' ? true : undefined })
+/** WooCommerce stock_status for a product: coming soon is "onbackorder" on static-eg.com. */
+export const webStockOf = (item: Pick<PriceItem, 'out' | 'soon'>) => (item.soon ? 'onbackorder' : item.out ? 'outofstock' : 'instock')
+export const webStockNorm = (s: string) => (s === 'outofstock' || s === 'onbackorder' ? s : 'instock')
+
 /** A linked website product with options whose option is not chosen yet (nothing can be sent for it). */
 export const webNeedsOption = (item: PriceItem) => Boolean(item.web && item.web.type === 'variable' && !item.web.variation)
 
@@ -162,7 +175,7 @@ export function webPending(item: PriceItem, evenIfNotConfirmed = false): string[
   const ref = item.online ?? w.price ?? null
   const sale = item.onlineSale !== undefined && item.onlineSale !== null && (ref === null || item.onlineSale < ref) ? item.onlineSale : null
   if (sale !== (w.sale ?? null)) out.push('sale')
-  if (w.stock && (item.out ? 'outofstock' : 'instock') !== (w.stock === 'outofstock' ? 'outofstock' : 'instock')) out.push('stock')
+  if (w.stock && webStockOf(item) !== webStockNorm(w.stock)) out.push('stock')
   if (w.rename && !sameName(w.rename, w.name)) out.push('name')
   return out
 }
@@ -216,7 +229,7 @@ export function casePsu(item: PriceItem | undefined): string {
 export const specChips = (item: PriceItem): string[] =>
   Object.entries(item.specs ?? {}).flatMap(([k, v]) => (!v ? [] : k === 'psu' ? (NO.test(v) ? [] : [`PSU ${v}`]) : [v]))
 
-const FIELD_LABEL: Record<string, string> = { category: 'Category', cost: 'Cost', in: 'In build', alone: 'Alone', online: 'Price before', onlineSale: 'Price after', web: 'Website product', webNo: 'Not on the website', warranty: 'Warranty', name: 'Name', company: 'Company', group: 'Group', order: 'Position', hidden: 'Hidden', out: 'Stock', specs: 'Specs', parts: 'Parts', kind: 'Type' }
+const FIELD_LABEL: Record<string, string> = { category: 'Category', cost: 'Cost', in: 'In build', alone: 'Alone', online: 'Price before', onlineSale: 'Price after', web: 'Website product', webNo: 'Not on the website', warranty: 'Warranty', name: 'Name', company: 'Company', group: 'Group', order: 'Position', hidden: 'Hidden', out: 'Stock', soon: 'Stock', specs: 'Specs', parts: 'Parts', kind: 'Type' }
 export const fieldLabel = (f: string) => FIELD_LABEL[f] ?? SPEC_LABEL[f.replace(/^specs\./, '')] ?? f
 
 /** "5,500", or a dash when there is no price. Western digits in both languages, like the price list. */
@@ -273,8 +286,11 @@ export function diff(before: PriceItem | null, patch: ItemPatch): FieldChange[] 
       if (Boolean(was) !== Boolean(v)) out.push({ f: k, from: was ? 'Yes' : '', to: v ? 'Yes' : '' })
       continue
     }
-    if (k === 'out') {
-      if (Boolean(was) !== Boolean(v)) out.push({ f: k, from: was ? 'Out of stock' : 'In stock', to: v ? 'Out of stock' : 'In stock' })
+    if (k === 'out' || k === 'soon') {
+      // One "Stock" line for both fields: In stock, Out of stock or Coming soon.
+      if (k === 'soon' && 'out' in patch) continue
+      const a = stockOf(before ?? {}), b = stockOf({ out: 'out' in patch ? patch.out : before?.out, soon: 'soon' in patch ? patch.soon : before?.soon })
+      if (a !== b) out.push({ f: 'out', from: STOCK_LABEL[a], to: STOCK_LABEL[b] })
       continue
     }
     if (show(was) !== show(v)) out.push({ f: k, from: show(was), to: show(v) })
@@ -296,11 +312,12 @@ export function tagOf(item: Pick<PriceItem, 'newAt' | 'backAt' | 'out' | 'kind'>
 export const TAG_LABEL: Record<PriceTag, string> = { new: 'New arrival', back: 'Back in stock' }
 /**
  * The marks a change adds: a new product gets `newAt`, and one that was out of stock and is now in stock gets
- * `backAt`. Builds and bundles are not new arrivals. Kept out of the history lines.
+ * `backAt` (`newAt` when it was coming soon). Builds and bundles are not new arrivals. Kept out of the history lines.
  */
 export function stampsFor(before: PriceItem | null, patch: ItemPatch, now = Date.now()): ItemPatch {
   if (!before) return patch.kind ? {} : { newAt: now }
-  if (before.out && 'out' in patch && !patch.out) return { backAt: now }
+  // Coming soon that arrives is a new arrival (not "back" in stock: it was never in the shop).
+  if (before.out && 'out' in patch && !patch.out) return before.soon && !before.kind ? { newAt: now } : { backAt: now }
   return {}
 }
 
@@ -361,7 +378,7 @@ export function categoryOf(id: string, d: DocumentData): PriceCategory {
   const raw = (d.items ?? {}) as Record<string, DocumentData>
   const items = Object.entries(raw)
     .filter(([, v]) => v && typeof v === 'object')
-    .map(([pid, v]) => ({ n: typeof v.n === 'number' ? v.n : Number.MAX_SAFE_INTEGER, at: millis(v.at), item: { id: pid, name: String(v.name ?? ''), in: num(v.in), alone: num(v.alone), online: num(v.online) ?? undefined, onlineSale: num(v.onlineSale) ?? undefined, web: webOf(v.web), webNo: v.webNo === true || undefined, warranty: num(v.warranty), company: String(v.company ?? ''), group: v.group ? String(v.group) : undefined, specs: v.specs ?? undefined, hidden: v.hidden === true || undefined, out: v.out === true || undefined, at: millis(v.at) || undefined, byName: v.byName || undefined, newAt: millis(v.newAt) || undefined, backAt: millis(v.backAt) || undefined, mkt: mktFrom(v.mkt), mktAsk: typeof v.mktAsk === 'number' ? v.mktAsk : undefined, mktIgnore: ignoreFrom(v.mktIgnore), kind: v.kind === 'build' || v.kind === 'bundle' ? v.kind : undefined, parts: partsOf(v.parts) } as PriceItem }))
+    .map(([pid, v]) => ({ n: typeof v.n === 'number' ? v.n : Number.MAX_SAFE_INTEGER, at: millis(v.at), item: { id: pid, name: String(v.name ?? ''), in: num(v.in), alone: num(v.alone), online: num(v.online) ?? undefined, onlineSale: num(v.onlineSale) ?? undefined, web: webOf(v.web), webNo: v.webNo === true || undefined, warranty: num(v.warranty), company: String(v.company ?? ''), group: v.group ? String(v.group) : undefined, specs: v.specs ?? undefined, hidden: v.hidden === true || undefined, out: v.out === true || v.soon === true || undefined, soon: v.soon === true || undefined, at: millis(v.at) || undefined, byName: v.byName || undefined, newAt: millis(v.newAt) || undefined, backAt: millis(v.backAt) || undefined, mkt: mktFrom(v.mkt), mktAsk: typeof v.mktAsk === 'number' ? v.mktAsk : undefined, mktIgnore: ignoreFrom(v.mktIgnore), kind: v.kind === 'build' || v.kind === 'bundle' ? v.kind : undefined, parts: partsOf(v.parts) } as PriceItem }))
     .sort((a, b) => a.n - b.n || a.at - b.at || a.item.name.localeCompare(b.item.name))
     .map((x) => x.item)
   return { id, name: String(d.name ?? id), order: typeof d.order === 'number' ? d.order : 99, items: byGroup(items), ...(d.tab ? { tab: String(d.tab) } : {}) }

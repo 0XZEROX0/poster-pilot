@@ -169,7 +169,7 @@ export function OrderForm({ edit, onClose, onSaved }: { edit?: Order; onClose: (
                 {found.map(({ item, cat, catName }) => (
                   <button key={`${cat}/${item.id}`} type="button" onClick={() => pick(item, cat)}>
                     <b dir="auto">{item.name}</b>
-                    <small className="muted">{catName}{item.alone != null ? ` · ${money(item.alone)}` : item.in != null ? ` · ${money(item.in)}` : ''}{item.out ? ` · ${t('Out of stock')}` : ''}</small>
+                    <small className="muted">{catName}{item.alone != null ? ` · ${money(item.alone)}` : item.in != null ? ` · ${money(item.in)}` : ''}{item.out ? ` · ${t(item.soon ? 'Coming soon' : 'Out of stock')}` : ''}</small>
                   </button>
                 ))}
               </div>

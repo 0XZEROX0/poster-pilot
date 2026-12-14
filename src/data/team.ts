@@ -12,7 +12,7 @@ import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, onSnapsh
 //   roles/{id}       { name, perms, pages }                    the roles the owner made, and what each may do
 
 /** What a role may do. The same list is in firestore.rules, which is what really enforces it. */
-export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote', 'fix.items', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order'] as const
+export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote', 'fix.items', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon'] as const
 export type Perm = (typeof PERMS)[number]
 export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.view': ['See offers', 'See the offers in Designer and their price comparison, without approving or changing anything.'],
@@ -34,6 +34,7 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   people: ['Manage people', 'See the system code, accept and remove people.'],
   'prices.edit': ['Edit prices', 'Change prices, add, hide and delete products in the price list.'],
   'prices.categories': ['Manage price categories', 'Add a new category to the price list, rename one, and delete an empty one (Prices, Categories).'],
+  'prices.soon': ['Mark products Coming soon', 'In Prices, set a product to Coming soon (besides In stock and Out of stock). It shows on static-eg.com as on backorder, and when it arrives and is set to In stock it shows "New arrival". Needs Edit prices too.'],
   'prices.order': ['Change category order', 'Move categories up and down in Prices, Categories. The price list shows the categories in that order.'],
   'prices.builds': ['Add builds and bundles', 'Make a PC build or a bundle from price-list products and save it in the price list with its own fixed price (Prices, Build / bundle). Needs Edit prices too.'],
   'prices.bulk': ['Change many products at once', 'Tick several products in Prices (or all of them) and delete them, or change their category, stock, company, warranty, group or prices together. Needs Edit prices too.'],
@@ -127,7 +128,7 @@ const group = (g: Omit<PermGroup, 'perms'>): PermGroup => ({ ...g, perms: g.sect
  */
 export const PERM_GROUPS: PermGroup[] = [
   group({ id: 'prices', title: 'Prices and Builder', hint: 'The price list, PC builds and bundles, and quotes.', icon: 'prices', pages: ['prices', 'builder'], sections: [
-    { title: 'Price list', perms: ['prices.edit', 'prices.categories', 'prices.order', 'prices.bulk', 'prices.builds', 'prices.quick', 'prices.tags', 'prices.filters'] },
+    { title: 'Price list', perms: ['prices.edit', 'prices.soon', 'prices.categories', 'prices.order', 'prices.bulk', 'prices.builds', 'prices.quick', 'prices.tags', 'prices.filters'] },
     { title: 'Hidden prices', perms: ['prices.web', 'cost'] },
     { title: 'Website', perms: ['prices.weblink'] },
     { title: 'Send to Designer', perms: ['prices.designer', 'prices.bundles.send', 'prices.builds.send'] },
@@ -210,7 +211,7 @@ export function newCode(): string {
 
 const out = (access: Access): Standing => ({ access, role: '', roleName: '', perms: [], pages: [] })
 /** Permissions that came after roles were first saved. A role saved before one existed (no `v`, or a lower one) keeps seeing it, so nothing disappears. */
-const ROLE_VERSION = 23
+const ROLE_VERSION = 24
 // HR is off unless the owner ticks it for a role (they test it with some people first), so 'hr.clock' is not given to older roles.
 // Quick view of builds and bundles only shows what the role already sees, so roles saved before it get it too.
 // Everyone already in gets the bell (notifications), the Hub (their own tasks), messages, the New arrival / Back in stock tags
@@ -242,7 +243,9 @@ const ADDED_IF: [number, Perm, Perm[]][] = [[5, 'prices.bundles.send', ['designs
   // Reviewing website links goes to roles saved before it that edit prices (they could confirm and change links before).
   [22, 'prices.weblink', ['prices.edit']],
   // Changing the order of categories goes to roles saved before it that manage categories. The database rules hold the same.
-  [23, 'prices.order', ['prices.categories']]]
+  [23, 'prices.order', ['prices.categories']],
+  // Marking products Coming soon goes to roles saved before it that edit prices (they could already set the stock).
+  [24, 'prices.soon', ['prices.edit']]]
 export const asRole = (id: string, data: { name?: string; perms?: string[]; pages?: string[]; v?: number } | undefined): RoleDef | null => {
   if (!data) return null
   const v = typeof data.v === 'number' ? data.v : 1

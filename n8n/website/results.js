@@ -13,7 +13,7 @@ const num = v => { const n = parseFloat(String(v ?? '')); return Number.isFinite
 const NOW = new Date().toISOString();
 const byCat = {}, report = [], activity = [];
 const rid = () => Array.from({ length: 20 }, () => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 62)]).join('');
-const sentText = b => [b.name ? 'name ' + b.name : '', b.regular_price !== undefined ? 'price ' + b.regular_price : '', b.sale_price !== undefined ? 'sale ' + (b.sale_price || 'none') : '', b.stock_status ? (b.stock_status === 'outofstock' ? 'out of stock' : 'in stock') : '', b.stock_quantity === 0 ? 'out of stock' : ''].filter(Boolean).join(' · ');
+const sentText = b => [b.name ? 'name ' + b.name : '', b.regular_price !== undefined ? 'price ' + b.regular_price : '', b.sale_price !== undefined ? 'sale ' + (b.sale_price || 'none') : '', b.stock_status ? (b.stock_status === 'outofstock' ? 'out of stock' : b.stock_status === 'onbackorder' ? 'coming soon' : 'in stock') : '', b.stock_quantity === 0 ? (b.backorders === 'notify' ? 'coming soon' : 'out of stock') : ''].filter(Boolean).join(' · ');
 const activityLine = (p, w) => ({ update: { name: `${base}/activity/${rid()}`, fields: { app: ev('website'), act: ev(w.error ? 'website.error' : 'website.sent'), what: ev(String(p.name || '').slice(0, 300)), note: ev((w.error ? w.error + ' (' + sentText(p.body || {}) + ')' : sentText(p.body || {})).slice(0, 1000)), ref: ev(`${p.cat}/${p.pid}`.slice(0, 80)), by: ev('website'), byName: ev('Website'), at: { timestampValue: NOW } } }, currentDocument: { exists: false } });
 // The website's answer for each change: by batch request address, then by product / option id.
 const W = 'https://static-eg.com/wp-json/wc/v3/products';
@@ -45,7 +45,7 @@ for (const p of $('Build website changes').all().map(i => i.json)) {
   else if (r.error || !r.id) w.error = 'The website refused the change: ' + String((r.error && (r.error.message || r.error.description)) || r.message || 'no answer').slice(0, 300);
   else if (p.part === 'name') { w.name = decode(r.name); w.rename = undefined; w.sentAt = NOW; }
   else {
-    w.price = num(r.regular_price); w.sale = num(r.sale_price); w.stock = r.stock_status === 'outofstock' ? 'outofstock' : 'instock'; w.sentAt = NOW; if (p.variation) { w.variation = p.variation; if (p.option) w.option = p.option; }
+    w.price = num(r.regular_price); w.sale = num(r.sale_price); w.stock = r.stock_status === 'outofstock' || r.stock_status === 'onbackorder' ? r.stock_status : 'instock'; w.sentAt = NOW; if (p.variation) { w.variation = p.variation; if (p.option) w.option = p.option; }
     if (p.body && p.body.name) { w.name = decode(r.name); w.rename = undefined; } // the website has the new name now (rename is in the mask with no value, so it is removed)
   }
   w.triedAt = NOW;

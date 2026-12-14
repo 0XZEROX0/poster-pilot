@@ -409,7 +409,7 @@ export function BuilderView() {
                             {line.warranty ? <span className="spec">{tn('%n y warranty', { n: line.warranty })}</span> : null}
                             {bad && <Chip tone="bad">{bad}</Chip>}
                             {gone && <Chip tone="warn">{t('No longer in the price list')}</Chip>}
-                            {live?.item.out && <Chip tone="warn">{t('Out of stock')}</Chip>}
+                            {live?.item.out && <Chip tone="warn">{t(live.item.soon ? 'Coming soon' : 'Out of stock')}</Chip>}
                           </span>
                         </span>
                       </button>
@@ -585,7 +585,7 @@ export function FindResults({ cats, search, parts, lines, onAdd }: { cats: Price
                   <Chip>{c.name}</Chip>
                   {item.company && <span className="muted" dir="auto">{item.company}</span>}
                   {specChips(item).map((x) => <Chip key={x} tone="info">{x}</Chip>)}
-                  {item.out && <Chip tone="warn">{t('Out of stock')}</Chip>}
+                  {item.out && <Chip tone="warn">{t(item.soon ? 'Coming soon' : 'Out of stock')}</Chip>}
                   {inQuote && <Chip tone="good">{t('In the quote')}</Chip>}
                   {bad && <Chip tone="bad">{bad}</Chip>}
                 </span>
@@ -642,7 +642,7 @@ export function PickSheet({ cats, line, others, onPick, onClear, onClose }: { ca
                     {!cat && pool.length > 1 && <Chip>{c.name}</Chip>}
                     {item.company && <span className="muted" dir="auto">{item.company}</span>}
                     {specChips(item).map((s) => <Chip key={s} tone="info">{s}</Chip>)}
-                    {item.out && <Chip tone="warn">{t('Out of stock')}</Chip>}
+                    {item.out && <Chip tone="warn">{t(item.soon ? 'Coming soon' : 'Out of stock')}</Chip>}
                     {bad && <Chip tone="bad">{bad}</Chip>}
                   </span>
                 </span>

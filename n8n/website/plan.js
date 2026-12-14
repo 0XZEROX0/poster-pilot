@@ -26,8 +26,8 @@ for (const d of (list.documents || [])) {
     const w = it.web;
     const test = TEST.some(t => String(it.name || '').toLowerCase().includes(t));
     if (!w || (w.ok !== true && !test) || !w.id) continue;
-    const want = { price: n(it.online), sale: n(it.onlineSale), stock: it.out === true ? 'outofstock' : 'instock' };
-    const has = { price: n(w.price), sale: n(w.sale), stock: w.stock === 'outofstock' ? 'outofstock' : 'instock' };
+    const want = { price: n(it.online), sale: n(it.onlineSale), stock: it.soon === true ? 'onbackorder' : it.out === true ? 'outofstock' : 'instock' }; // Coming soon = on backorder
+    const has = { price: n(w.price), sale: n(w.sale), stock: w.stock === 'outofstock' || w.stock === 'onbackorder' ? w.stock : 'instock' };
     // A sale price that is not below the price is no sale: WooCommerce ignores it (sends back an empty sale price), so
     // sending it again would repeat forever. Same rule as webPending() in the app.
     const ref = want.price !== null ? want.price : has.price;
