@@ -413,14 +413,13 @@ export function byGroup(items: PriceItem[]): PriceItem[] {
 }
 
 /**
- * Moving a category one place up or down: the new number of every category whose number changes (all are numbered
+ * Moving a category to another place in the list (`to` counts from 0, as dragged): the new number of every category whose number changes (all are numbered
  * again 1, 2, 3…, so old lists with equal numbers sort out too), and the history line. Null when it cannot move.
  */
-export function categoryMove(cats: PriceCategory[], id: string, step: -1 | 1): { name: string; orders: [string, number][]; change: FieldChange } | null {
+export function categoryMove(cats: PriceCategory[], id: string, to: number): { name: string; orders: [string, number][]; change: FieldChange } | null {
   const list = [...cats].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
   const from = list.findIndex((c) => c.id === id)
-  const to = from + step
-  if (from < 0 || to < 0 || to >= list.length) return null
+  if (from < 0 || to === from || to < 0 || to >= list.length) return null
   const [moved] = list.splice(from, 1)
   list.splice(to, 0, moved)
   const orders = list.map((c, i) => [c.id, i + 1] as [string, number]).filter(([cid, n]) => cats.find((c) => c.id === cid)?.order !== n)
@@ -461,8 +460,8 @@ export interface PriceBackend {
   addCategory(name: string, order: number): Promise<string>
   renameCategory(cat: PriceCategory, name: string): Promise<void>
   removeCategory(cat: PriceCategory): Promise<void>
-  /** Moves a category one place up (-1) or down (1) in the list (perm 'prices.order'). Every category is numbered again 1, 2, 3… */
-  moveCategory(cats: PriceCategory[], id: string, step: -1 | 1): Promise<void>
+  /** Moves a category to place `to` (from 0) in the list, as dragged (perm 'prices.order'). Every category is numbered again 1, 2, 3… */
+  moveCategory(cats: PriceCategory[], id: string, to: number): Promise<void>
   watch(onData: (cats: PriceCategory[]) => void, onError: (message: string) => void): () => void
   /** A new product when `before` is null. `build`: a build or bundle made in its own window (history says so). */
   save(cat: string, id: string, patch: ItemPatch, before: PriceItem | null, build?: boolean): Promise<void>
@@ -530,8 +529,8 @@ function firestorePrices(db: Firestore): PriceBackend {
       if (cat.items.length) throw new Error('not-empty')
       await categoryStep(cat.id, 'cat.remove', cat.name, { f: 'category', from: cat.name, to: '' }, (b) => b.delete(doc(db, 'prices', cat.id)))
     },
-    async moveCategory(cats, id, step) {
-      const plan = categoryMove(cats, id, step)
+    async moveCategory(cats, id, to) {
+      const plan = categoryMove(cats, id, to)
       if (!plan) return
       await categoryStep(id, 'cat.order', plan.name, plan.change, (b) => { for (const [cid, order] of plan.orders) b.update(doc(db, 'prices', cid), { order }) })
     },
@@ -694,8 +693,8 @@ function localPrices(): PriceBackend {
       catNote(cat.id, 'cat.remove', cat.name, { f: 'category', from: cat.name, to: '' })
       persist()
     },
-    async moveCategory(list, id, step) {
-      const plan = categoryMove(list, id, step)
+    async moveCategory(list, id, to) {
+      const plan = categoryMove(list, id, to)
       if (!plan) return
       const next = new Map(plan.orders)
       cats = cats.map((c) => (next.has(c.id) ? { ...c, order: next.get(c.id)! } : c)).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))

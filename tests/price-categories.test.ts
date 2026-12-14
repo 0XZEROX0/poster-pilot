@@ -43,19 +43,25 @@ describe('category order', () => {
     { id: 'x', name: 'Chairs', order: 99, items: [] },
     { id: 'y', name: 'Desks', order: 99, items: [] },
   ]
-  it('moves one place and numbers everything again', () => {
-    const plan = categoryMove(cats, 'mb', -1)!
+  it('moves and numbers everything again', () => {
+    const plan = categoryMove(cats, 'mb', 0)!
     expect(plan.orders).toEqual([['mb', 1], ['cpu', 2], ['x', 3], ['y', 4]])
     expect(plan.change).toEqual({ f: 'order', from: '2', to: '1' })
   })
   it('writes only what changed', () => {
-    const plan = categoryMove(cats.map((c, i) => ({ ...c, order: i + 1 })), 'x', 1)!
+    const plan = categoryMove(cats.map((c, i) => ({ ...c, order: i + 1 })), 'x', 3)!
     expect(plan.orders).toEqual([['y', 3], ['x', 4]])
   })
   it('cannot move past the ends', () => {
     expect(categoryMove(cats, 'cpu', -1)).toBeNull()
-    expect(categoryMove(cats, 'y', 1)).toBeNull()
+    expect(categoryMove(cats, 'y', 4)).toBeNull()
+    expect(categoryMove(cats, 'cpu', 0)).toBeNull()
     expect(categoryMove(cats, 'nope', 1)).toBeNull()
+  })
+  it('drags a category several places at once', () => {
+    const plan = categoryMove(cats, 'y', 0)!
+    expect(plan.orders).toEqual([['y', 1], ['cpu', 2], ['mb', 3], ['x', 4]])
+    expect(plan.change).toEqual({ f: 'order', from: '4', to: '1' })
   })
   it('has its own permission, for admins, not plain members, and old roles that manage categories', () => {
     expect(PERM_GROUPS.find((g) => g.id === 'prices')?.perms).toContain('prices.order')

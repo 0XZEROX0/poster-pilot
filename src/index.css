@@ -2079,6 +2079,14 @@ button.hr-person:hover { background: var(--surface-2); }
 .shop-form { padding: 10px 12px; border: 1px solid var(--accent); border-radius: 14px; margin: 8px 0; }
 .shop-help { margin-top: 14px; }
 .shop-help summary { cursor: pointer; font-weight: 600; font-size: 0.875rem; }
+/* Prices > Categories: the drag handle (three lines) on the far right of each row, centred top to bottom. */
+.cat-row.has-grip { position: relative; padding-inline-end: 52px; }
+.cat-grip { position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 40px; height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.cat-grip:hover, .cat-grip:focus-visible { background: var(--surface-2); color: var(--text); }
+.cat-list.dragging .cat-row:not(.lifted) { transition: transform 0.15s ease; }
+.cat-list.dragging, .cat-list.dragging * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.cat-row.lifted { border-color: var(--accent); box-shadow: 0 8px 24px rgba(14, 21, 36, 0.16); z-index: 1; }
+.cat-row.lifted .cat-grip { color: var(--accent); }
 @media (max-width: 759px) { .shop-row { grid-template-columns: minmax(0, 1fr); } .shop-state { align-items: flex-start; text-align: start; flex-direction: row; flex-wrap: wrap; gap: 6px; } }
 @media (max-width: 520px) { .tools { justify-content: flex-start; } .tools > .search:first-child { flex-basis: 100%; max-width: none; } }
 
