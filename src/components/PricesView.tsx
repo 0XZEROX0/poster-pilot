@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { nameOf } from '../data/profiles'
-import { bulkPatches, bundleProducts, groupKey, casePsu, productOf, fieldLabel, loadWebProducts, matches, money, newProductId, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, STOCK_LABEL, stockOf, stockPatch, TAG_LABEL, tagOf, usePrices, webNameDiff, webNeedsOption, webNeedsReview, webPending, type ItemPatch, type StockState, type PriceCategory, type PriceChange, type PriceItem, type WebAlt, type WebOption, type WebProduct } from '../data/prices'
+import { bulkPatches, bundleProducts, groupKey, casePsu, productOf, fieldLabel, loadWebProducts, matches, money, newProductId, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, STOCK_LABEL, stockOf, stockPatch, TAG_LABEL, tagOf, usePrices, webNameDiff, webNeedsOption, webNeedsReview, webPending, webStockLabel, type ItemPatch, type StockState, type PriceCategory, type PriceChange, type PriceItem, type WebAlt, type WebOption, type WebProduct } from '../data/prices'
 import { costKey, costs, lowestPrice, profitOf, profitText, setCostShown, useCosts, useCostShown, type CostMap } from '../data/costs'
 import { allowed } from '../data/store'
 import { locale, t, tn } from '../i18n'
@@ -873,7 +873,7 @@ function WebSection({ cat, item, canEdit, onName }: { cat: string; item: PriceIt
           </div>
           <div dir="auto" className="web-name">{w.url ? <a href={w.url} target="_blank" rel="noreferrer">{w.name}</a> : w.name}</div>
           <div className="muted">
-            {t('On the website')}: {seeWeb() && <>{money(w.price ?? null)}{w.sale != null ? ` · ${t('Sale')} ${money(w.sale)}` : ''} · </>}{w.stock === 'outofstock' ? t(w.soon ? 'Coming soon' : 'Out of stock') : w.stock === 'onbackorder' ? t('Pre-order') : w.stock ? t('In stock') : '—'}
+            {t('On the website')}: {seeWeb() && <>{money(w.price ?? null)}{w.sale != null ? ` · ${t('Sale')} ${money(w.sale)}` : ''} · </>}{w.stock ? t(webStockLabel(w.stock)) : '—'}
           </div>
           {w.ok && w.error && <p className="hint bad">{t('Last send failed')}: {w.error}</p>}
           {w.ok && !w.error && pending.length > 0 && <p className="hint">{t('Waiting to send to the website')}: {pending.map(what).join(', ')}</p>}
@@ -993,7 +993,7 @@ function OptionList({ options, current, disabled, onPick }: { options: WebOption
       {options.map((o) => (
         <button key={o.id} type="button" className={o.id === current ? 'on' : ''} aria-pressed={o.id === current} disabled={disabled} onClick={() => onPick(o)}>
           <strong dir="auto">{o.name || '—'}</strong>
-          <span className="muted">{seeWeb() && <>{money(o.price)}{o.sale != null ? ` · ${t('Sale')} ${money(o.sale)}` : ''} · </>}{o.stock === 'outofstock' ? t('Out of stock') : o.stock === 'onbackorder' ? t('Pre-order') : t('In stock')}</span>
+          <span className="muted">{seeWeb() && <>{money(o.price)}{o.sale != null ? ` · ${t('Sale')} ${money(o.sale)}` : ''} · </>}{t(webStockLabel(o.stock))}</span>
         </button>
       ))}
     </div>
@@ -1017,7 +1017,7 @@ function WebPicker({ start, onPick }: { start: string; onPick: (p: WebProduct, o
             <li key={p.id}>
               <button onClick={() => (p.options?.length ? setOpen(open === p.id ? null : p.id) : onPick(p))}>
                 <span dir="auto">{p.name}</span>
-                <span className="muted">{p.options?.length ? tn('%n options: %o', { n: p.options.length, o: p.options.map((o) => o.name).join(', ') }) : <>{seeWeb() && <>{money(p.price)}{p.sale != null ? ` · ${t('Sale')} ${money(p.sale)}` : ''} · </>}{p.stock === 'outofstock' ? t('Out of stock') : p.stock === 'onbackorder' ? t('Pre-order') : t('In stock')}</>}</span>
+                <span className="muted">{p.options?.length ? tn('%n options: %o', { n: p.options.length, o: p.options.map((o) => o.name).join(', ') }) : <>{seeWeb() && <>{money(p.price)}{p.sale != null ? ` · ${t('Sale')} ${money(p.sale)}` : ''} · </>}{t(webStockLabel(p.stock))}</>}</span>
               </button>
               {open === p.id && p.options && <div className="web-picker-opts"><p className="hint">{t('Choose the option this product is:')}</p><OptionList options={p.options} onPick={(o) => onPick(p, o)} /></div>}
             </li>

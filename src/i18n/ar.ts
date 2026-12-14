@@ -658,7 +658,7 @@ export const ar: Record<string, string> = {
   'Pre-order': 'طلب مسبق',
   'Change stock': 'تغيير حالة المخزون',
   'Mark products Coming soon': 'تحديد المنتجات كـ قريبًا',
-  'In Prices, set a product to Coming soon (besides In stock and Out of stock). On static-eg.com it shows as out of stock with a "Coming soon" tag (no pre-orders), and when it arrives and is set to In stock it shows "New arrival". Needs Edit prices too.': 'في الأسعار، يمكن جعل المنتج "قريبًا" (بجانب متوفر وغير متوفر). يظهر على static-eg.com غير متوفر مع وسم "قريبًا" (بدون طلب مسبق)، وعندما يصل ويصبح متوفرًا يظهر "وصل حديثًا". يحتاج تعديل الأسعار أيضًا.',
+  'In Prices, set a product to Coming soon (besides In stock and Out of stock). On static-eg.com it shows "Coming soon" instead of the price and cannot be bought (no pre-orders), and when it arrives and is set to In stock it shows "New arrival". Needs Edit prices too.': 'في الأسعار، يمكن جعل المنتج "قريبًا" (بجانب متوفر وغير متوفر). يظهر على static-eg.com "قريبًا" مكان السعر ولا يمكن شراؤه (بدون طلب مسبق)، وعندما يصل ويصبح متوفرًا يظهر "وصل حديثًا". يحتاج تعديل الأسعار أيضًا.',
   'Click to mark in stock': 'اضغط لجعله متوفر',
   'Click to mark out of stock': 'اضغط لجعله غير متوفر',
   'Deleting removes the product from the price list. Builds and posts that already use it keep their copy.': 'الحذف يزيل المنتج من قائمة الأسعار. التجميعات والبوستات التي تستخدمه تحتفظ بنسختها.',
