@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canGoTogether, driveIdOf, inAlbum, needsCancel, photosOf, togetherCaption } from '../src/data/together'
+import { canGoTogether, driveIdOf, inAlbum, needsCancel, photosOf, plannerLists, togetherCaption } from '../src/data/together'
 import type { Post } from '../src/data/types'
 
 // "Post together": several approved designs as one Facebook album and one Instagram carousel.
@@ -56,5 +56,21 @@ describe('post together', () => {
     const c = post({ caption: '' })
     // Same price: the names one under the other, then the price and the shop's lines once.
     expect(togetherCaption([a, c], [{ name: 'Default', text: `🔵 {name}\n🟠 {price} EGP\n${footer}` }])).toBe(`🔵 PD98 Jungle Panda\n🔵 PD98 Jungle\n🟠 1,600 EGP\n${footer}`)
+  })
+})
+
+describe('planner lists (dashboard Ready to schedule / Scheduled)', () => {
+  it('leaves out designs that went out inside a post together album', () => {
+    const album = post({ id: 'alb', kind: 'image', albumOf: ['a', 'b'], postDate: '2026-12-05', postTime: '18:00', fbStatus: 'Published', igStatus: 'Published' })
+    const a = post({ id: 'a', album: 'alb', fbStatus: 'Waiting for Post date and Post time' })
+    const b = post({ id: 'b', album: 'alb', fbStatus: 'Waiting for Post date and Post time' })
+    const free = post({ id: 'c', fbStatus: 'Waiting for Post date and Post time' })
+    const timed = post({ id: 'd', postDate: '2026-12-20', postTime: '18:00', fbStatus: 'Scheduled' })
+    const review = post({ id: 'e', feedback: '' })
+    const lists = plannerLists([album, a, b, free, timed, review])
+    expect(lists.waiting.map((p) => p.id)).toEqual(['c'])
+    expect(lists.coming.map((p) => p.id)).toEqual(['d'])
+    // The album post gone: its designs wait for a time again.
+    expect(plannerLists([a, b]).waiting.map((p) => p.id)).toEqual(['a', 'b'])
   })
 })

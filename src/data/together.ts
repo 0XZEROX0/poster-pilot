@@ -1,4 +1,4 @@
-import { buildCaption, onFacebook, problemOf, stageOf } from './logic'
+import { buildCaption, onFacebook, problemOf, stageOf, whenOf } from './logic'
 import type { CaptionTemplate, Post, PostMedia } from './types'
 
 // "Post together" (asked 2026-12-01): several approved designs (for example the same product in 4 colours) go out as one
@@ -22,6 +22,29 @@ export function photosOf(p: Post): PostMedia[] {
   if (p.kind) return []
   const id = driveIdOf(p.posterUrl)
   return id ? [{ id, type: 'image' }] : []
+}
+
+/** Approved and still movable: on the schedule, or held back by a publishing problem a new time can fix. */
+export function movable(p: Post): boolean {
+  const stage = stageOf(p)
+  if (stage === 'scheduled') return true
+  const kind = problemOf(p)?.kind
+  return stage === 'fix' && p.feedback === 'Done' && (kind === 'facebook' || kind === 'instagram')
+}
+
+/**
+ * The Planner's two lists, so the dashboard counts the same posts the Planner shows: approved designs with no time yet,
+ * and the ones on the schedule (not out yet). Designs that went into a "Post together" post are left out: they go out with it.
+ */
+export function plannerLists(posts: Post[]): { waiting: Post[]; coming: Post[] } {
+  const waiting: Post[] = []
+  const coming: Post[] = []
+  for (const p of posts) {
+    if (!movable(p) || inAlbum(p, posts)) continue
+    if (whenOf(p)) coming.push(p)
+    else waiting.push(p)
+  }
+  return { waiting, coming }
 }
 
 /** True while the "Post together" post this design went into still exists: the design is not shown or posted on its own. */

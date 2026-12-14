@@ -12,7 +12,7 @@ import { CardSize } from './CardSize'
 import { draftWasOpen, mayMakeCustom, NewCustomPostSheet } from './CustomPost'
 import { CategoryPick, categoryOn, Empty, FilterBar, Icon, SearchBox, StylePick, styleOn, dayLabel, showToast, timeLabel } from './ui'
 import { useKept } from '../data/kept'
-import { canGoTogether, inAlbum } from '../data/together'
+import { canGoTogether, inAlbum, movable } from '../data/together'
 import { mayPostTogether, PostTogetherSheet } from './PostTogether'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -28,13 +28,6 @@ const NOTICE_MIN = 20
 const hhmm = (mins: number) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
 const minsOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
 
-/** Approved and still movable: on the schedule, or held back by a publishing problem a new time can fix. */
-function movable(p: Post): boolean {
-  const stage = stageOf(p)
-  if (stage === 'scheduled') return true
-  const kind = problemOf(p)?.kind
-  return stage === 'fix' && p.feedback === 'Done' && (kind === 'facebook' || kind === 'instagram')
-}
 
 function savedZoom(): number {
   try {
@@ -94,7 +87,8 @@ export function PlannerView({ data, onOpen }: { data: Data; onOpen: (id: string)
     const stage = stageOf(p)
     if (stage !== 'posted' && !movable(p)) continue
     const when = whenOf(p)
-    if (!when) waiting.push(p)
+    // A post that went out with no date (none should) is not one still waiting for a time.
+    if (!when) { if (stage !== 'posted') waiting.push(p) }
     else byDay.set(when.date, [...(byDay.get(when.date) ?? []), p])
   }
 

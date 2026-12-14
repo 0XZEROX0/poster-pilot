@@ -1,5 +1,6 @@
 import { addDays, cairoNow, stageOf, titleOf, whenOf } from '../data/logic'
 import { designer, seesPage } from '../data/store'
+import { plannerLists } from '../data/together'
 import type { Data, Post } from '../data/types'
 import { t } from '../i18n'
 import { problemText } from './FixView'
@@ -24,9 +25,11 @@ export function HomeView({ data, go, onOpen, desktop = false }: Props) {
   const of = (stage: string) => data.posts.filter((p) => stageOf(p) === stage)
   const review = of('review')
   const fix = of('fix')
-  // Approved posts split in two: the ones with a time are on the schedule, the rest still wait for one.
-  const scheduled = of('scheduled').filter((p) => whenOf(p)).sort(byWhen)
-  const ready = of('scheduled').filter((p) => !whenOf(p))
+  // Approved posts split in two, as the Planner lists them: the ones with a time are on the schedule, the rest still
+  // wait for one. Designs that went out inside a "Post together" album are not counted on their own.
+  const planner = plannerLists(data.posts)
+  const scheduled = planner.coming.filter((p) => stageOf(p) === 'scheduled').sort(byWhen)
+  const ready = planner.waiting
   const building = of('building')
   const postedToday = of('posted').filter((p) => whenOf(p)?.date === today).length
   const allTiles: { tab: Tab; label: string; count: number; tone: string; icon: string }[] = [
