@@ -6,7 +6,7 @@ import { brandIndex, brandsOf, categoryOf, formatPrice, hasOffer, isBusy, isRedo
 import { allowed, backend, designer, isOwner, myId, myName, ownOffer } from '../data/store'
 import { approvedText, ReviewCard, saveMode, savedMode, SkippedCard, SwipeDeck } from './Designs'
 import type { Data, MarketHit, Post } from '../data/types'
-import { t } from '../i18n'
+import { t, tn } from '../i18n'
 import { MissingPrices } from './PriceCheck'
 import { Poster } from './Poster'
 import { StageChip } from './PostRow'
@@ -305,6 +305,16 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
     </section>
   )
   const chips = SHOWS.filter((x) => totals[x.id] > 0)
+  // The search and filters are kept between visits, so say plainly when they hide part of the list (the menu number
+  // counts everything), with one button that shows it all again.
+  const scopeTotal = active ? totals[active] : all.filter((p) => !skippedAll.includes(p)).length
+  const narrowed = Boolean(query.trim()) || categoryOn(all, category) || brandOn
+  const hiddenNote = narrowed && listed.length < scopeTotal && (
+    <p className="filter-note" role="status">
+      <span>{query.trim() ? tn('Showing %shown of %total: the search "%q" and filters hide the rest.', { shown: listed.length, total: scopeTotal, q: query.trim() }) : tn('Showing %shown of %total: the filters hide the rest.', { shown: listed.length, total: scopeTotal })}</span>
+      <button className="link" onClick={() => { setQuery(''); setCategory(''); setBrand('') }}>{t('Show all')}</button>
+    </p>
+  )
   return (
     <div className="view">
       <div className="review-bar tools">
@@ -330,6 +340,7 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
         )}
         <FilterPick label={t('Sort')} value={order} onChange={(v) => setOrder(v as Order)} options={ORDERS.map((o) => ({ value: o.id, label: t(o.label) }))} />
       </FilterBar>
+      {hiddenNote}
       {(!active || active === 'offers') && <MissingPrices data={{ ...data, posts: pending }} onOpen={onOpen} open />}
       {swipe ? (
         lists.designs.length ? <SwipeDeck posts={lists.designs} onOpen={onOpen} /> : <Empty icon="search" text={t('Nothing matches.')} />
