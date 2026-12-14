@@ -16,8 +16,8 @@ const dv = v => { if (!v || typeof v !== 'object') return null; if ('stringValue
 const ev = v => { if (v === null || v === undefined) return { nullValue: null }; if (typeof v === 'string') return { stringValue: v }; if (typeof v === 'boolean') return { booleanValue: v }; if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }; if (Array.isArray(v)) return { arrayValue: { values: v.map(ev) } }; const fields = {}; for (const k of Object.keys(v)) if (v[k] !== undefined) fields[k] = ev(v[k]); return { mapValue: { fields } }; };
 const n = v => (v === null || v === undefined || v === '' ? null : Number(v));
 const show = v => (v === null || v === undefined ? '' : typeof v === 'number' ? v.toLocaleString('en-US') : String(v));
-const stockLabel = s => (s === 'outofstock' ? 'Out of stock' : s === 'onbackorder' ? 'Coming soon' : 'In stock');
-const norm = s => (s === 'outofstock' ? s : 'instock');
+const stockLabel = s => (s === 'outofstock' ? 'Out of stock' : s === 'coming_soon' ? 'Coming soon' : 'In stock');
+const norm = s => (s === 'outofstock' || s === 'coming_soon' ? s : 'instock');
 const NOW = new Date().toISOString();
 const rid = () => Array.from({ length: 20 }, () => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[Math.floor(Math.random() * 62)]).join('');
 const finds = $('Find website changes').all().map(i => i.json);
@@ -44,12 +44,13 @@ $input.all().forEach((it, i) => {
       if (s.sale !== a) { if (a === m) { if (s.sale === null) del.push('onlineSale'); else set.onlineSale = s.sale; web.sale = s.sale; changes.push({ f: 'onlineSale', from: show(a), to: show(s.sale) }); } }
       else if (m !== s.sale) web.sale = s.sale; }
     // Stock.
-    // Coming soon (soon + out) is Out of stock on the website (plus a tag the sync keeps). In stock on the website ends it.
-    { const a = it2.out === true || it2.soon === true ? 'outofstock' : 'instock', m = w.stock ? norm(w.stock) : null;
+    // Coming soon (soon + out) is the website's own stock status "coming_soon". In stock on the website ends it (New arrival).
+    { const a = it2.soon === true ? 'coming_soon' : it2.out === true ? 'outofstock' : 'instock', m = w.stock ? norm(w.stock) : null;
       if (s.stock !== a) { if (m === a) {
         if (s.stock === 'instock') { del.push('out'); if (it2.soon === true) { del.push('soon'); set.newAt = Date.now(); } else set.backAt = Date.now(); }
-        else set.out = true;
-        web.stock = s.stock; changes.push({ f: 'out', from: stockLabel(it2.soon === true ? 'onbackorder' : a), to: stockLabel(s.stock) }); } }
+        else if (s.stock === 'coming_soon') { set.out = true; set.soon = true; }
+        else { set.out = true; if (it2.soon === true) del.push('soon'); }
+        web.stock = s.stock; changes.push({ f: 'out', from: stockLabel(a), to: stockLabel(s.stock) }); } }
       else if (m !== s.stock) web.stock = s.stock; }
     // Name on the website: recorded only (the app asks which name to keep).
     if (s.name && s.name !== String(w.name || '').replace(/\s+/g, ' ').trim()) web.name = s.name;

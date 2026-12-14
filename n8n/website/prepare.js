@@ -17,10 +17,6 @@ for (const it of $input.all()) {
 const decode = s => String(s || '').replace(/&#215;|&times;|×/gi, 'x').replace(/&amp;/g, '&').replace(/&#\d+;/g, ' ');
 const tok = s => decode(s).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 const DRY = $('Settings').first().json.dryRun !== false;
-// Coming soon = Out of stock + this product tag (never pre-order). The tag list is sent whole: the other tags are kept.
-const SOON = Number($('Settings').first().json.soonTagId || 0);
-const tagsWith = (prod, on) => (prod.tags || []).map(t => ({ id: Number(t.id) })).filter(t => t.id && t.id !== SOON).concat(on ? [{ id: SOON }] : []);
-const tagChange = p => SOON > 0 && p.send && 'soon' in p.send;
 const out = [];
 plans.forEach(p => {
   const rows = p.type === 'variable' ? (optionsOf[p.id] || []).slice() : (byId[p.id] ? [byId[p.id]] : []);
@@ -46,19 +42,16 @@ plans.forEach(p => {
   body.sale_price = p.want.sale === null ? '' : String(p.want.sale);
   if (target.manage_stock === true) {
     // The website counts this product's stock; out of stock sets the count to 0, in stock needs a count on the website.
-    // backorders 'no': out of stock (and Coming soon) never takes pre-orders.
+    // backorders 'no': out of stock never takes pre-orders. Coming soon is a stock status, which a counted product
+    // does not have (all Coming soon products on static-eg.com have stock counting off).
+    if (p.want.stock === 'coming_soon') return fail('The website counts stock for this product; turn off stock counting (Manage stock) on the website to show it as Coming soon');
     if (p.want.stock === 'outofstock') { body.stock_quantity = 0; body.backorders = 'no'; }
     else if (!(Number(target.stock_quantity) > 0)) return fail('The website counts stock for this product; set how many are in stock on the website');
-  } else { body.stock_status = p.want.stock; if (p.want.stock === 'outofstock') body.backorders = 'no'; }
-  if (tagChange(p) && p.type !== 'variable') body.tags = tagsWith(target, p.want.soon);
+  } else { body.stock_status = p.want.stock; if (p.want.stock !== 'instock') body.backorders = 'no'; }
   // A new name belongs to the product itself; for a product with options that is a second change, to the main product.
   if (p.want.name && p.type !== 'variable') body.name = p.want.name;
   // Settings.dryRun: everything is worked out, but nothing is sent.
   out.push({ json: { ...p, variation: p.type === 'variable' ? target.id : null, option: p.type === 'variable' ? decode((target.attributes || []).map(a => a.option).join(' ')).replace(/\s+/g, ' ').trim() : null, method: DRY ? '' : 'PUT', url, body, dry: DRY, error: '' } });
-  if (tagChange(p) && p.type === 'variable') {
-    if (byId[p.id]) out.push({ json: { ...p, part: 'tag', variation: null, method: DRY ? '' : 'PUT', url: `https://static-eg.com/wp-json/wc/v3/products/${p.id}`, body: { tags: tagsWith(byId[p.id], p.want.soon) }, dry: DRY, error: '' } });
-    else out.push({ json: { ...p, part: 'tag', method: '', url: '', body: {}, error: 'The website product was not read, the Coming soon tag waits' } });
-  }
   if (p.want.name && p.type === 'variable') out.push({ json: { ...p, part: 'name', variation: null, method: DRY ? '' : 'PUT', url: `https://static-eg.com/wp-json/wc/v3/products/${p.id}`, body: { name: p.want.name }, dry: DRY, error: '' } });
 });
 return out;
