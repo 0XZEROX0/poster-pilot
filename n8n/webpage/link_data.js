@@ -1,13 +1,16 @@
 // "Link Data" Code node of "Static OS - Make product pages": the product page a person pasted in Static OS (perm
 // 'prices.webpage.link', used when the official specs were not found). "Link Page" (Serper's page reader) gives the
-// page text = the specs; "Link HTML" (a plain GET of the same page) gives the photo gallery, because Serper's
+// page text = the specs; "Link HTML" (a plain GET of the same page, or "Link Render" in a browser) gives the photo gallery, because Serper's
 // markdown often leaves out gallery photos (WooCommerce galleries, lazy loaded images).
 // Gives the same fields as a brand workflow: the page text as the specs, its product photos as the official photos.
 const row = $('Detect Brand').first().json;
 const link = String(row.Link || '').trim();
 const r = $('Link Page').first().json || {};
-const h = $input.first().json || {};
-const html = String(typeof h.data === 'string' ? h.data : (typeof h.body === 'string' ? h.body : ''));
+// the page HTML: plain GET ("Link HTML"), or when the site blocks that (Cloudflare 520/403), a real browser
+// ("Link Render", Cloudflare Browser Rendering /content)
+const g = $('Link HTML').first().json || {};
+const b = $input.first().json || {};
+const html = typeof g.data === 'string' && g.data.length > 2000 ? g.data : String(typeof b.result === 'string' ? b.result : '');
 const text = String(r.text || '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
 const md = String(r.markdown || '');
 const host = (u) => ((String(u).match(/^https?:\/\/([^\/?#]+)/i) || [])[1] || '').toLowerCase();
@@ -36,6 +39,8 @@ for (const m of html.matchAll(/<(?:div|a|img|figure|li)\b[^>]*(?:data-large_imag
   gallery.push(attr(t, 'data-large_image') || attr(t, 'data-zoom-image') || attr(t, 'data-zoom') || attr(t, 'data-full') || attr(t, 'data-src-large') || attr(t, 'data-image-large'));
 }
 for (const m of html.matchAll(/<div[^>]*class="[^"]*(?:woocommerce-product-gallery__image|product-gallery|product__media)[^"]*"[^>]*>\s*<a[^>]*href="([^"]+)"/gi)) gallery.push(m[1]);
+// Enfold/avia galleries (e.g. arktekco.com): gallery tiles carry data-avia-tooltip
+for (const m of html.matchAll(/<img\b[^>]*data-avia-tooltip[^>]*>/gi)) gallery.push(attr(m[0], 'src'));
 gallery = gallery.map(abs).map(full).filter(okPhoto);
 
 // 2) the page's main photo (og:image, schema.org image)
@@ -50,6 +55,10 @@ const rest = [...md.matchAll(/!\[[^\]]*\]\((https?:[^)\s]+)\)/g)].map((m) => m[1
 if (!gallery.length) {
   for (const m of html.matchAll(/<img\b[^>]*>/gi)) {
     const t = m[0];
+    // other products' cards (related / recently viewed) and tiny thumbnails are not this product's photos
+    if (/size-(shop_catalog|thumbnail|woocommerce_thumbnail)|attachment-(shop_catalog|thumbnail|woocommerce_thumbnail)/i.test(t)) continue;
+    const wd = parseInt(attr(t, 'width'), 10);
+    if (wd && wd < 200) continue;
     rest.push(bigOf(attr(t, 'data-srcset') || attr(t, 'srcset')) || attr(t, 'data-src') || attr(t, 'data-lazy-src') || attr(t, 'src'));
   }
 }
