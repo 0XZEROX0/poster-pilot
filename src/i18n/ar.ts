@@ -2686,4 +2686,10 @@ export const ar: Record<string, string> = {
   "Adding to website…": "جاري الإضافة للموقع…",
   "Maybe on the website": "ممكن يكون على الموقع",
   "Website draft": "مسودة على الموقع",
+  "Only build": "تجميعة فقط",
+  "Only build on the website": "تجميعة فقط على الموقع",
+  "Sold on static-eg.com only inside a PC build.": "يُباع على static-eg.com داخل تجميعة فقط.",
+  "Sold on static-eg.com only inside a PC build. This is for the whole website page, all its options.": "يُباع على static-eg.com داخل تجميعة فقط. ده للصفحة كلها على الموقع بكل اختياراتها.",
+  "Mark products Only build": "تحديد المنتجات كـ تجميعة فقط",
+  "In a product's window (Website), turn on Only build: on static-eg.com the product shows the red \"Only Build\" mark and can be bought only inside a PC build. Changes made on the website come back to Static OS. Needs Edit prices too, and the product must be linked to the website.": "من نافذة المنتج (الموقع) تقدر تشغّل تجميعة فقط: المنتج يظهر على static-eg.com بعلامة \"Only Build\" الحمراء ومينفعش يتشري غير داخل تجميعة. التغييرات اللي تتعمل على الموقع بترجع لـ Static OS. محتاج صلاحية تعديل الأسعار كمان، والمنتج لازم يكون مربوط بالموقع.",
 }

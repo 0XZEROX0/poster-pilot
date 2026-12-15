@@ -34,7 +34,13 @@ static-eg.com is WordPress + WooCommerce. n8n reads and writes it with the REST 
   the sync shows an error. The website setting a product to coming_soon makes it Coming soon in the app; website In
   stock ends it (stamps `newAt`, New arrival); website Out of stock makes it Out of stock. Website pre-order
   (onbackorder) counts as In stock, as before. (A "Coming soon" product tag was tried first on 2026-12-14 and dropped.)
-- `web = { id, name, ok, url, type, score, price, sale, stock, sentAt, error }`: price/sale/stock are what the
+- `onlyBuild` = Only build (perm `prices.onlybuild`, 2026-12-15): the website product's own field `_is_only_build`
+  ('yes' / 'no'), which shows the red "Only Build" mark and lets it be bought only inside a PC build. It belongs to the
+  whole website product (all options). `web.onlyBuild` = what the website had when last read or sent; while it is not
+  known, only turning it on is sent (`onlyBuildPending` in the app, `plan.js`). The sync sends it in `meta_data` (for a
+  product with options as a `part: 'meta'` change to the main product, joined with the warranty); "Website to app" brings
+  website changes back (`pull-find.js` / `pull-decide.js`, same app-wins-while-unsent rule as the prices).
+- `web = { id, name, ok, url, type, score, price, sale, stock, onlyBuild, sentAt, error }`: price/sale/stock are what the
   website had when last read or sent. Only `ok` links are synced (see `webPending` in `src/data/prices.ts`).
 
 ## Sync (n8n `GLZ7NazaF82FZm9S` "Static OS - Website sync", every minute)

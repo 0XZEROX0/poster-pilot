@@ -15,7 +15,7 @@ if (list && Array.isArray(list.documents)) {
       const w = it.web;
       if (!w || w.ok !== true || !w.id) continue;
       links.push({ cat, pid, name: String(it.name || ''), id: Number(w.id), type: String(w.type || 'simple'), variation: w.variation ? Number(w.variation) : null,
-        app: { price: n(it.online), sale: n(it.onlineSale), stock: it.soon === true ? 'coming_soon' : it.out === true ? 'outofstock' : 'instock' }, webName: String(w.name || '') });
+        app: { price: n(it.online), sale: n(it.onlineSale), stock: it.soon === true ? 'coming_soon' : it.out === true ? 'outofstock' : 'instock', only: it.onlyBuild === true }, webName: String(w.name || '') });
     }
   }
   sd.links = links;

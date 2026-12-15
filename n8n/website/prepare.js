@@ -76,10 +76,13 @@ plans.forEach(p => {
   // The warranty box belongs to the product itself too (for a product with options: a change to the main product,
   // joined with the other options' in "Group into batches").
   const wText = p.send.warranty ? warrantyText(p, rows, target.id) : null;
-  if (wText && p.type !== 'variable') { body.meta_data = [{ key: '_warranty', value: wText }]; p.wText = wText; }
+  // Only build: the website's own product field _is_only_build ('yes' shows the red "Only Build" mark), also the main product's.
+  const only = p.send.onlyBuild ? (p.want.onlyBuild ? 'yes' : 'no') : null;
+  const meta = [].concat(wText ? [{ key: '_warranty', value: wText }] : [], only ? [{ key: '_is_only_build', value: only }] : []);
+  if (meta.length && p.type !== 'variable') { body.meta_data = meta; if (wText) p.wText = wText; if (only) p.only = only; }
   // Settings.dryRun: everything is worked out, but nothing is sent.
   out.push({ json: { ...p, variation: p.type === 'variable' ? target.id : null, option: p.type === 'variable' ? decode((target.attributes || []).map(a => a.option).join(' ')).replace(/\s+/g, ' ').trim() : null, method: DRY ? '' : 'PUT', url, body, dry: DRY, error: '' } });
-  if (wText && p.type === 'variable') out.push({ json: { ...p, part: 'warranty', wText, variation: null, method: DRY ? '' : 'PUT', url: `https://static-eg.com/wp-json/wc/v3/products/${p.id}`, body: { meta_data: [{ key: '_warranty', value: wText }] }, dry: DRY, error: '' } });
+  if (meta.length && p.type === 'variable') out.push({ json: { ...p, part: 'meta', wText, only, variation: null, method: DRY ? '' : 'PUT', url: `https://static-eg.com/wp-json/wc/v3/products/${p.id}`, body: { meta_data: meta }, dry: DRY, error: '' } });
   if (p.want.name && p.type === 'variable') out.push({ json: { ...p, part: 'name', variation: null, method: DRY ? '' : 'PUT', url: `https://static-eg.com/wp-json/wc/v3/products/${p.id}`, body: { name: p.want.name }, dry: DRY, error: '' } });
 });
 return out;

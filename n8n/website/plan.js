@@ -41,6 +41,11 @@ const wkeyOf = id => (linksOf[id] && !doubtful(id) ? '2:' + JSON.stringify(links
 
 const out = [];
 let waiting = false;
+// Only build (the website's "Only Build" mark, product field _is_only_build 'yes'/'no'; perm 'prices.onlybuild', asked
+// 2026-12-15). It belongs to the whole website product, so it is sent once per website product a run. While the website's
+// value is not known yet (web.onlyBuild absent) only turning it ON is sent: an untouched product never changes the website.
+// Same rule as onlyBuildPending() in src/data/prices.ts. "Website to app" brings changes made on the website back.
+const onlySent = new Set();
 for (const { cat, f } of docs) {
   for (const [pid, it] of Object.entries(f.items || {})) {
     const w = it.web;
@@ -63,6 +68,8 @@ for (const { cat, f } of docs) {
     // Warranty: only when this product has one in the price list (an empty warranty never clears the website's).
     const wkey = w.ok === true && years(it.warranty) ? wkeyOf(w.id) : null;
     if (wkey && wkey !== (w.wkey || null)) { send.warranty = true; want.warranty = { key: wkey, links: linksOf[w.id] }; }
+    const wantOnly = it.onlyBuild === true, hasOnly = typeof w.onlyBuild === 'boolean' ? w.onlyBuild : null;
+    if (w.ok === true && (hasOnly === null ? wantOnly : wantOnly !== hasOnly) && !onlySent.has(Number(w.id))) { onlySent.add(Number(w.id)); send.onlyBuild = true; want.onlyBuild = wantOnly; }
     // In step with the website, but an old error is still shown: sent once more so the error is cleared (or renewed).
     if (!Object.keys(send).length && !test && !w.error) continue;
     // A send that failed is tried again after 30 minutes, not every minute (or at once when the product is changed again).
