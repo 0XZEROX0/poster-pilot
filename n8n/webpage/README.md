@@ -28,7 +28,14 @@ Gaming Trio and the like are other products. An empty brand falls back to the fi
 When the specs were not found (or it failed / a close product stopped it), a person with "Make a page from a link"
 (perm `prices.webpage.link`) pastes the product's page link in the product window. The app asks with
 `webPage.link` (+ force). "What to do" passes `link` to "Make product pages", where "Has a link?" (after Detect Brand)
-skips the brand workflows: "Link Page" (Serper page reader) -> "Link Data" (link_data.js: page text = specs, the
-page's own photos = official photos) -> Brand Data.
+skips the brand workflows: "Link Page" (Serper page reader) -> "Link HTML" (plain GET of the page) -> "Link Render" (Cloudflare
+Browser Rendering /content, only when the site blocks the plain GET, e.g. arktekco.com 520) -> "Link Data"
+(link_data.js: page text = specs; photos = the page's gallery (data-large_image / zoom links, WordPress -300x300
+copies made full size) + og:image, because Serper's markdown leaves out gallery photos) -> Brand Data.
 Photo check ("AI Photo Check") runs on Claude since 2026-12-15 (the Gemini key failed); ASUS keeps up to 18 photos so
 its card-with-box photo (last in the gallery) can be the main image.
+
+Combos (case + power supply): the brand workflows decide "combo or single" from the name. Static OS sends its category
+("Case") as `type`, so since 2026-12-15 only "Single" (not "case"/"cooler") forces single in the Xigmatek and GAMEMAX
+Split Combo nodes (Xigmatek Blast II + Valkyrie 750W was made as the case alone). A combo's main image places the PSU's
+official photo beside the case (Compose Main Photo, `comboPhotos`).
