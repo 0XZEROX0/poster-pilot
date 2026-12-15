@@ -127,15 +127,18 @@ export type WebLink = {
  * were not found).
  * `force`: make the page even if a close product is on the website.
  * `link`: the product's page to read the specs and photos from (perm 'prices.webpage.link'), when they were not found.
+ * `vis`: the page's status on the website as the engine last saw it (draft, pending, private, publish): published on
+ * the website -> 'live', back to draft there -> 'done' again (both ways, every 15 minutes).
+ * `publish`: someone pressed Make it public (perm 'prices.webpage.publish'): the engine publishes the page.
  */
 export type WebPageState = 'asked' | 'working' | 'done' | 'live' | 'failed' | 'nospecs' | 'onsite' | 'maybe'
-export type WebPage = { state: WebPageState; note?: string; draft?: number; url?: string; name?: string; at?: number; byName?: string; force?: boolean; near?: string; link?: string }
+export type WebPage = { state: WebPageState; note?: string; draft?: number; url?: string; name?: string; at?: number; byName?: string; force?: boolean; near?: string; link?: string; vis?: string; publish?: boolean; publishBy?: string }
 const PAGE_STATES: WebPageState[] = ['asked', 'working', 'done', 'live', 'failed', 'nospecs', 'onsite', 'maybe']
 export const webPageOf = (v: unknown): WebPage | undefined => {
   const o = v as Record<string, unknown> | null | undefined
   if (!o || typeof o !== 'object' || !PAGE_STATES.includes(o.state as WebPageState)) return undefined
   const str = (x: unknown) => (typeof x === 'string' && x ? x : undefined)
-  return { state: o.state as WebPageState, note: str(o.note), draft: typeof o.draft === 'number' ? o.draft : undefined, url: str(o.url), name: str(o.name), at: millis(o.at) || undefined, byName: str(o.byName), force: o.force === true || undefined, near: str(o.near), link: str(o.link) }
+  return { state: o.state as WebPageState, note: str(o.note), draft: typeof o.draft === 'number' ? o.draft : undefined, url: str(o.url), name: str(o.name), at: millis(o.at) || undefined, byName: str(o.byName), force: o.force === true || undefined, near: str(o.near), link: str(o.link), vis: str(o.vis), publish: o.publish === true || undefined, publishBy: str(o.publishBy) }
 }
 /** The page is being looked for or made: no second request until it ends (or has waited this long). */
 export const WEB_PAGE_STUCK_MS = 45 * 60_000
@@ -533,6 +536,8 @@ export interface PriceBackend {
    * line. The version goes up so the engine sees the request at its next check (every 2 minutes).
    */
   askWebPage(cat: string, id: string, force?: boolean, link?: string): Promise<void>
+  /** Asks the engine to publish the product's draft page on static-eg.com (perm 'prices.webpage.publish'). */
+  publishWebPage(cat: string, id: string): Promise<void>
   /** The latest changes, newest first: all of them, or one product's. */
   history(max: number, product?: { cat: string; pid: string }): Promise<PriceChange[]>
 }
@@ -653,6 +658,13 @@ function firestorePrices(db: Firestore): PriceBackend {
       const page: WebPage = { state: 'asked', at: Date.now(), byName, ...(force || link ? { force: true } : {}), ...(link ? { link } : {}) }
       const batch = writeBatch(db)
       batch.update(doc(db, 'prices', cat), { [`items.${id}.webPage`]: page })
+      batch.set(doc(db, 'prices', '_meta'), { version: increment(1), at: serverTimestamp() }, { merge: true })
+      await batch.commit()
+    },
+    async publishWebPage(cat, id) {
+      const { byName } = who()
+      const batch = writeBatch(db)
+      batch.update(doc(db, 'prices', cat), { [`items.${id}.webPage.publish`]: true, [`items.${id}.webPage.publishBy`]: byName })
       batch.set(doc(db, 'prices', '_meta'), { version: increment(1), at: serverTimestamp() }, { merge: true })
       await batch.commit()
     },
@@ -838,6 +850,10 @@ function localPrices(): PriceBackend {
         edit(cat, (items) => items.map((i) => (i.id === id ? { ...i, webPage: { state: 'done', at: Date.now(), draft: 1, note: 'Draft page made on the website. Check it and publish it there.' } } : i)))
         persist()
       }, 2500)
+    },
+    async publishWebPage(cat, id) {
+      edit(cat, (items) => items.map((i) => (i.id === id && i.webPage ? { ...i, webPage: { ...i.webPage, state: 'live', vis: 'publish', publish: undefined, note: 'The page is published on the website.' } } : i)))
+      persist()
     },
     async history(max, product) {
       return log.filter((l) => !product || (l.cat === product.cat && l.pid === product.pid)).slice(0, max)

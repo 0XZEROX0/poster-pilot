@@ -29,3 +29,10 @@ describe('website pages for new products', () => {
     expect(draftEditUrl(812)).toBe('https://static-eg.com/wp-admin/post.php?post=812&action=edit')
   })
 })
+
+describe('webPageOf: website status and publish ask', () => {
+  it('reads vis, publish and publishBy', () => {
+    expect(webPageOf({ state: 'done', draft: 5, vis: 'private', publish: true, publishBy: 'Sara' })).toMatchObject({ state: 'done', draft: 5, vis: 'private', publish: true, publishBy: 'Sara' })
+    expect(webPageOf({ state: 'live', publish: 'yes' })?.publish).toBeUndefined()
+  })
+})
