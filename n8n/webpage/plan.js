@@ -45,10 +45,15 @@ for (const p of prods) if (p.web && p.web.id && p.web.ok && !p.web.variation) ow
 // ---------- decide ----------
 const writes = [];
 const notes = [];
-const setPage = (p, page, extra) => {
-  const item = { webPage: { ...page, at: NOW, byName: p.page && p.page.byName || undefined } };
-  writes.push({ update: { name: `${base}/prices/${p.cat}`, fields: { items: ev({ [p.pid]: { ...item, ...(extra || {}) } }) } }, updateMask: { fieldPaths: [`items.${p.pid}.webPage`] }, currentDocument: { exists: true } });
+// one write per category document (Firestore refuses two writes to the same document in one batch)
+const perCat = new Map();
+const setPage = (p, page) => {
+  if (!perCat.has(p.cat)) perCat.set(p.cat, {});
+  perCat.get(p.cat)[p.pid] = { webPage: { ...page, at: NOW, byName: p.page && p.page.byName || undefined } };
   notes.push(p.name + ': ' + page.state);
+};
+const flush = () => {
+  for (const [cat, items] of perCat) writes.push({ update: { name: `${base}/prices/${cat}`, fields: { items: ev(items) } }, updateMask: { fieldPaths: Object.keys(items).map(pid => `items.${pid}.webPage`) }, currentDocument: { exists: true } });
 };
 const plain = p => p.kind !== 'build' && p.kind !== 'bundle' && p.name;
 let working = prods.filter(p => p.page && p.page.state === 'working' && NOW - ms(p.page.at) < STUCK);
@@ -113,6 +118,7 @@ for (const p of asked) {
 // 15 minutes even if nothing changes.
 const sd = $getWorkflowStaticData('global');
 sd.watch = prods.some(p => p.page && ['asked', 'working', 'done', 'live'].includes(p.page.state));
+flush();
 const specs = s => (s == null ? '' : typeof s === 'string' ? s : JSON.stringify(s)).slice(0, 4000);
 return [{ json: {
   writes, notes, publish,
