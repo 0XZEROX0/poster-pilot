@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -129,6 +129,12 @@ service cloud.firestore {
       return (!('kind' in d) || d.kind in ['text', 'image', 'video'])
         && (!('media' in d) || (d.media is list && d.media.size() <= 10))
         && (!('places' in d) || (d.places in ['fb+ig', 'fb', 'ig'] && (d.get('kind', '') != 'text' || d.places == 'fb')));
+    }
+    // The Offers page's kind of offer: one of the known kinds, and a gift has the order amount it comes with.
+    function offerTypeOk(d) {
+      return canNew('offers.page', 25, ['offers.view', 'offers.create', 'offers.approve', 'offers.manage'])
+        && d.get('offerType', '') in ['single', 'hardware', 'accessories', 'build', 'gift', 'other']
+        && (!('giftMin' in d) || (d.offerType == 'gift' && d.giftMin is int && d.giftMin > 0 && d.giftMin <= 10000000));
     }
     // "Post together" made in one step: approved ('' or Done), its time or Post now (with Schedule), and the same first
     // comment checks as a change to a post.
@@ -369,7 +375,10 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['kind', 'media', 'places', 'order', 'items', 'variants', 'title', 'build', 'company', 'priceBefore', 'priceAfter', 'style', 'details',
           'posterUrl', 'photoStatus', 'feedback', 'postDate', 'postTime', 'scheduledFor', 'caption', 'captionStyle', 'fbStatus', 'igStatus', 'fbPostId', 'createdAt',
           'story', 'zone', 'createdBy', 'createdByName', 'appNew', 'appDirty', 'appEditedAt', 'albumOf',
-          'postNow', 'firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'commentState', 'commentDue', 'photoComments'])
+          'postNow', 'firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'commentState', 'commentDue', 'photoComments', 'offerType', 'giftMin'])
+        // The kind of offer (and a gift's order amount), chosen on the Offers page in Shop: only with 'Open Offers'
+        // (given to roles saved before it that worked with offers, see ROLE_VERSION 25).
+        && (!request.resource.data.keys().hasAny(['offerType', 'giftMin']) || offerTypeOk(request.resource.data))
         // "Post together": a photo post made from 2 to 10 approved designs, only with its own permission.
         && (!('albumOf' in request.resource.data) || (can('schedule.together') && request.resource.data.get('kind', '') == 'image'
           && request.resource.data.albumOf is list && request.resource.data.albumOf.size() >= 2 && request.resource.data.albumOf.size() <= 10))

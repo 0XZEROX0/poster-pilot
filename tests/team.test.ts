@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MENU_PAGES, PAGES, pageState, PERM_GROUPS, PERMS, partsOf } from '../src/data/team'
+import { asRole, MENU_PAGES, PAGES, pageState, PERM_GROUPS, PERMS, partsOf } from '../src/data/team'
 
 describe('roles editor', () => {
   it('shows a tick box for every permission', () => {
@@ -11,15 +11,22 @@ describe('roles editor', () => {
   it('shows every page', () => {
     expect(PAGES.filter((p) => !PERM_GROUPS.some((g) => g.pages.some((x) => partsOf(x).includes(p))))).toEqual([])
   })
-  it('shows Designer as one page that holds Offers and Designs', () => {
+  it('shows Offers (in Shop) and Designer as two pages again', () => {
     const designer = PERM_GROUPS.find((g) => g.id === 'designer')!
-    expect(designer.pages).toEqual(['offers', 'fix', 'database'])
-    expect(MENU_PAGES).not.toContain('review')
-    expect(partsOf('offers')).toEqual(['offers', 'review'])
+    const shop = PERM_GROUPS.find((g) => g.id === 'prices')!
+    expect(designer.pages).toEqual(['review', 'fix', 'database'])
+    expect(shop.pages).toContain('offers')
+    expect(MENU_PAGES).toContain('review')
+    expect(partsOf('offers')).toEqual(['offers'])
     expect(pageState(['offers', 'review'], 'offers')).toBe('all')
-    expect(pageState(['review'], 'offers')).toBe('some')
-    expect(pageState(['fix'], 'offers')).toBe('none')
+    expect(pageState(['review'], 'offers')).toBe('none')
     expect(designer.perms).toContain('designs.sendto')
+    expect(shop.perms).toEqual(expect.arrayContaining(['offers.page', 'offers.view', 'offers.create', 'offers.approve', 'offers.manage']))
+  })
+  it('gives Open Offers to older roles that worked with offers', () => {
+    expect(asRole('r', { perms: ['offers.approve'], v: 24 })!.perms).toContain('offers.page')
+    expect(asRole('r', { perms: ['prices.edit'], v: 24 })!.perms).not.toContain('offers.page')
+    expect(asRole('r', { perms: ['offers.approve'], v: 25 })!.perms).not.toContain('offers.page')
   })
   it('puts Send products to a member with Prices', () => {
     expect(PERM_GROUPS.find((g) => g.id === 'prices')?.perms).toEqual(expect.arrayContaining(['prices.sendto', 'prices.tags']))

@@ -118,6 +118,14 @@ export type Post = {
   /** App only: why the offer was sent back, and who decided. */
   offerNote?: string
   offerBy?: string
+  /**
+   * App only: what kind of offer this is, chosen on the Offers page (perm 'offers.page'): one product, a hardware
+   * bundle, an accessories bundle, a full PC build, a gift with any order above `giftMin` EGP, or something else.
+   * Missing on offers from before (and on posts sent from Prices).
+   */
+  offerType?: OfferType
+  /** App only: with offerType 'gift', the order total (EGP) above which the gift is given. */
+  giftMin?: number
   /** App only: who made the post in the app. */
   createdBy?: string
   createdByName?: string
@@ -241,6 +249,9 @@ export type PhotoChoiceItem = {
 export type PhotoChoices = { checkedAt: number; asked: number; items: PhotoChoiceItem[] }
 
 /** One competitor listing the engine found for an item. */
+/** The kinds of offer the Offers page knows (see OFFER_TYPES in data/offers.ts). */
+export type OfferType = 'single' | 'hardware' | 'accessories' | 'build' | 'gift' | 'other'
+
 export type MarketHit = { shop: string; price: number; inStock: boolean | null; title: string; url: string; note?: string }
 
 /** What the engine found for one item of an offer: the cheapest same product, other shops, and look-alikes that are never counted. */
@@ -284,7 +295,7 @@ export type Data = {
   results: Results | null
 }
 
-export type NewPost = Pick<Post, 'items' | 'variants' | 'title' | 'company' | 'priceBefore' | 'priceAfter' | 'style' | 'details' | 'captionStyle' | 'postDate' | 'postTime' | 'story' | 'kind' | 'media' | 'places'> & Partial<Pick<Post, 'caption' | 'albumOf' | 'build'>>
+export type NewPost = Pick<Post, 'items' | 'variants' | 'title' | 'company' | 'priceBefore' | 'priceAfter' | 'style' | 'details' | 'captionStyle' | 'postDate' | 'postTime' | 'story' | 'kind' | 'media' | 'places'> & Partial<Pick<Post, 'caption' | 'albumOf' | 'build' | 'offerType' | 'giftMin'>>
 /** What a "Post together" album carries from the start: its approval, its time (or Post now) and its first comments. */
 export type TogetherExtra = Pick<Post, 'feedback' | 'postDate' | 'postTime'> & Partial<Pick<Post, 'postNow' | 'firstComment' | 'commentIg' | 'commentBefore' | 'commentAfter' | 'commentState' | 'commentDue' | 'photoComments'>>
 

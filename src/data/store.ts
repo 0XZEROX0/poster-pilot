@@ -212,17 +212,15 @@ export const ownOffer = (p: { createdBy?: string }) => p.createdBy === myId() &&
 export const seesPage = (page: string) => state.mode === 'demo' || state.access === 'legacy' || state.role === 'owner' || state.pages.includes(page as Page)
 
 /**
- * What the Designer tab shows this person, in one place so the menu, the tab, its count and Home agree. Designer is the
- * Offers and Designs pages in one (a role has both, or one if saved that way); each part also needs its permission.
+ * What the Designer tab shows this person, in one place so the menu, the tab, its count and Home agree: designs to
+ * approve, and posters being built. Offers have their own app in Shop again (see seesOffers).
  */
-export const designer = () => {
-  const page = seesPage('offers') || seesPage('review')
-  return {
-    offers: seesPage('offers') && (allowed('offers.view') || allowed('offers.approve') || allowed('offers.create') || allowed('offers.manage')),
-    designs: seesPage('review') && allowed('designs.approve'),
-    building: page && allowed('designs.building'),
-  }
-}
+export const designer = () => ({
+  designs: seesPage('review') && allowed('designs.approve'),
+  building: (seesPage('review') || seesPage('offers')) && allowed('designs.building'),
+})
+/** The Offers app in Shop: its own permission and the Offers page (which lets the role read offers). */
+export const seesOffers = () => seesPage('offers') && allowed('offers.page')
 /** Whether the Designer tab is in this person's menu at all. */
 export const seesDesigner = () => Object.values(designer()).some(Boolean)
 

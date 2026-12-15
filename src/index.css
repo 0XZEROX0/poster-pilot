@@ -577,6 +577,19 @@ section h2 { font-size: 0.8125rem; font-weight: 600; color: var(--muted); text-t
 .market-items a { color: var(--accent); font-weight: 600; }
 .market-other { padding-inline-start: 10px; overflow-wrap: anywhere; }
 .market-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.offer-math { border: 1px solid var(--border); border-radius: 14px; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; }
+.offer-math ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 0.875rem; }
+.offer-math li { display: flex; justify-content: space-between; gap: 10px; }
+.offer-math li span { overflow-wrap: anywhere; min-width: 0; }
+.offer-math li b { white-space: nowrap; }
+.offer-math .offer-math-total { border-top: 1px solid var(--border); padding-top: 4px; font-weight: 600; }
+.offer-math .good { color: var(--good); }
+.offer-math .bad { color: var(--bad); }
+.offer-calc-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.offer-calc-table th, .offer-calc-table td { text-align: start; padding: 4px 4px; vertical-align: top; overflow-wrap: anywhere; }
+.offer-calc-table thead th { color: var(--muted); font-weight: 600; font-size: 0.78rem; }
+.offer-calc-table tfoot th { border-top: 1px solid var(--border); }
+.offer-calc-table a { color: var(--accent); font-weight: 600; white-space: nowrap; }
 .role-pages-title { font-weight: 600; font-size: 0.875rem; margin-top: 6px; }
 .role-pages { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 /* A card with no poster on top keeps its first line clear of the selection checkbox. */

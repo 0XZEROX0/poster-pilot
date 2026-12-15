@@ -14,7 +14,7 @@ import { applyEditToStored, builderOpen, edits } from './data/builder'
 import { HEALTH_URL, spanLabel, useHealth, watchHealth } from './data/health'
 import { firestore } from './data/firebase'
 import { ClockPrompt } from './components/ClockPrompt'
-import { allowed, designer, isOwner, myId, ownOffer, postWork, seesDesigner, seesPage, signIn, signOutNow, useSession } from './data/store'
+import { allowed, designer, isOwner, myId, ownOffer, postWork, seesDesigner, seesOffers, seesPage, signIn, signOutNow, useSession } from './data/store'
 import { OFFERS_APP, type Perm } from './data/team'
 import { locale, t, tn, useLang } from './i18n'
 import { useEngineSignal } from './data/nudge'
@@ -38,6 +38,8 @@ const LOADERS = {
   prices: () => import('./components/PricesView').then((m) => ({ default: m.PricesView })),
   hr: () => import('./components/HrView').then((m) => ({ default: m.HrView })),
   offers: () => import('./components/OffersView').then((m) => ({ default: m.OffersView })),
+  // Offers (in Shop) and Designer are the same screen, each showing its own part.
+  deals: () => import('./components/OffersView').then((m) => ({ default: m.OffersView })),
   fix: () => import('./components/FixView').then((m) => ({ default: m.FixView })),
   calendar: () => import('./components/PlannerView').then((m) => ({ default: m.PlannerView })),
   posted: () => import('./components/PostedView').then((m) => ({ default: m.PostedView })),
@@ -89,6 +91,7 @@ const ALL_TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'database', label: 'Database', icon: 'database' },
   { id: 'prices', label: 'Prices', icon: 'prices' },
   { id: 'builder', label: 'Builder', icon: 'builder' },
+  { id: 'deals', label: 'Offers', icon: 'offer' },
   { id: 'orders', label: 'Orders', icon: 'cart' },
   { id: 'leads', label: 'Leads', icon: 'user' },
   { id: 'followups', label: 'Store follow-up', icon: 'phone' },
@@ -134,9 +137,10 @@ export default function App() {
   const [wanted, setTab] = useState<Tab>(tabFromHash)
   // The app grid (default) or the older sidebar layout, chosen in Settings.
   const solo = useLayout() === 'grid'
-  const TABS = ALL_TABS.filter((x) => (x.id === 'dashboard' ? solo : true)).filter((x) => x.id === 'home' || x.id === 'dashboard' || x.id === 'hub' || x.id === 'activity' || x.id === 'health' || x.id === 'brainstorm' || x.id === 'maintenance' || x.id === 'orders' || x.id === 'leads' || x.id === 'followups' || x.id === 'hr' || x.id === 'offers' || seesPage(x.id)).filter((x) => (x.id === 'hr' ? allowed('hr.clock') || allowed('hr.fix') || allowed('hr') || allowed('hr.device') || allowed('hr.staff') || allowed('hr.leave') || allowed('hr.pen') : x.id === 'maintenance' ? allowed('tickets') || allowed('tickets.edit') : x.id === 'leads' ? allowed('leads') || allowed('leads.edit') || allowed('leads.delete') : x.id === 'followups' ? allowed('followups') || allowed('followups.edit') || allowed('followups.delete') : x.id === 'orders' ? allowed('orders') || allowed('orders.edit') || allowed('orders.change') || allowed('orders.delete') : x.id === 'offers' ? seesDesigner() : x.id === 'hub' ? seesHub() : !NEEDS[x.id] || allowed(NEEDS[x.id]!)))
+  const TABS = ALL_TABS.filter((x) => (x.id === 'dashboard' ? solo : true)).filter((x) => x.id === 'home' || x.id === 'dashboard' || x.id === 'hub' || x.id === 'activity' || x.id === 'health' || x.id === 'brainstorm' || x.id === 'maintenance' || x.id === 'orders' || x.id === 'leads' || x.id === 'followups' || x.id === 'hr' || x.id === 'offers' || x.id === 'deals' || seesPage(x.id)).filter((x) => (x.id === 'hr' ? allowed('hr.clock') || allowed('hr.fix') || allowed('hr') || allowed('hr.device') || allowed('hr.staff') || allowed('hr.leave') || allowed('hr.pen') : x.id === 'maintenance' ? allowed('tickets') || allowed('tickets.edit') : x.id === 'leads' ? allowed('leads') || allowed('leads.edit') || allowed('leads.delete') : x.id === 'followups' ? allowed('followups') || allowed('followups.edit') || allowed('followups.delete') : x.id === 'orders' ? allowed('orders') || allowed('orders.edit') || allowed('orders.change') || allowed('orders.delete') : x.id === 'offers' ? seesDesigner() : x.id === 'deals' ? seesOffers() : x.id === 'hub' ? seesHub() : !NEEDS[x.id] || allowed(NEEDS[x.id]!)))
   const tab = TABS.some((x) => x.id === wanted) ? wanted : 'home'
-  const canAdd = allowed('offers.create')
+  // New offers are made on the Offers page (in Shop); they go to Designer once approved.
+  const canAdd = allowed('offers.create') && seesOffers()
   const [overlay, setOverlay] = useState<Overlay>(null)
   const desktop = useDesktop()
   const { pins, toggle: togglePin } = usePins(TABS.map((x) => x.id))
@@ -227,8 +231,8 @@ export default function App() {
   const { data } = session
   const counts: Partial<Record<Tab, number>> = {
     // Offers waiting for this person (ones to approve, or their own that were sent back), and designs to approve.
-    offers: (designer().offers ? data.posts.filter((p) => stageOf(p) === 'offer' && (offerOf(p) === 'waiting' ? allowed('offers.approve') && !ownOffer(p) : p.createdBy === myId() || isOwner())).length : 0)
-      + (designer().designs ? data.posts.filter((p) => stageOf(p) === 'review').length : 0),
+    deals: seesOffers() ? data.posts.filter((p) => stageOf(p) === 'offer' && (offerOf(p) === 'waiting' ? allowed('offers.approve') && !ownOffer(p) : p.createdBy === myId() || isOwner())).length : 0,
+    offers: designer().designs ? data.posts.filter((p) => stageOf(p) === 'review').length : 0,
     fix: data.posts.filter((p) => stageOf(p) === 'fix').length,
   }
   const openPost = overlay?.kind === 'post' ? data.posts.find((p) => p.id === overlay.id) : undefined
@@ -289,7 +293,9 @@ export default function App() {
   ) : tab === 'builder' ? (
     <BuilderView />
   ) : tab === 'offers' ? (
-    <OffersView data={data} onOpen={open} />
+    <OffersView key="designs" data={data} onOpen={open} part="designs" />
+  ) : tab === 'deals' ? (
+    <OffersView key="offers" data={data} onOpen={open} part="offers" />
   ) : tab === 'fix' ? (
     <FixView data={data} onOpen={open} />
   ) : tab === 'calendar' ? (
@@ -321,7 +327,7 @@ export default function App() {
     <>
       <Suspense fallback={null}>
         {openPost && <PostSheet key={openPost.id} post={openPost} data={data} onClose={close} />}
-        {overlay?.kind === 'new' && <NewPostSheet data={data} onClose={close} />}
+        {overlay?.kind === 'new' && <NewPostSheet data={data} onClose={close} offer />}
         {overlay?.kind === 'settings' && <SettingsSheet session={session} onClose={close} />}
       </Suspense>
       {(session.mode === 'demo' || session.access === 'in') && (allowed('hr.clock') || allowed('hr')) && <ClockPrompt />}
@@ -347,7 +353,7 @@ export default function App() {
     )
     const home = tab === 'home'
     const name = myNameFor(session.user) || t('Demo mode')
-    const addHere = canAdd && postWork() && tab === 'offers'
+    const addHere = canAdd && tab === 'deals'
     const bar = (
       <header className="appbar">
         {home ? (
@@ -361,7 +367,7 @@ export default function App() {
         )}
         <span className="appbar-end">
           {!home && bell}
-          {desktop && addHere && <button className="btn btn-primary" onClick={() => setOverlay({ kind: 'new' })}><Icon name="plus" size={20} />{t('New design')}</button>}
+          {desktop && addHere && <button className="btn btn-primary" onClick={() => setOverlay({ kind: 'new' })}><Icon name="plus" size={20} />{t('New offer')}</button>}
           {session.mode === 'cloud' && (postWork() || seesHealth) && (seesHealth ? <button className={`health health-btn${dotBad ? ' health-bad' : ''}`} title={dotTitle} aria-label={t('System health')} onClick={() => go('health')} /> : <span className={`health${dotBad ? ' health-bad' : ''}`} title={dotTitle} />)}
           <button className="icon-btn" onClick={() => setOverlay({ kind: 'settings' })} aria-label={t('Settings')} title={t('Settings')}><Icon name="settings" /></button>
           {desktop && <button className="avatar-btn" onClick={() => setOverlay({ kind: 'settings' })} aria-label={t('Settings')}><Avatar uid={session.user?.uid} name={name} photo={session.user?.photoURL ?? ''} title={name} /></button>}
@@ -386,7 +392,7 @@ export default function App() {
         {!home && subnav}
         {banners}
         <main>{page}</main>
-        {addHere && <button className="fab" onClick={() => setOverlay({ kind: 'new' })} aria-label={t('New design')}><Icon name="plus" size={26} /></button>}
+        {addHere && <button className="fab" onClick={() => setOverlay({ kind: 'new' })} aria-label={t('New offer')}><Icon name="plus" size={26} /></button>}
         {overlays}
       </div>
     )
@@ -426,7 +432,7 @@ export default function App() {
           <header className="desk-top">
             <h1>{title}</h1>
             <span className="muted">{new Date(`${cairoNow().date}T12:00:00Z`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}</span>
-            {canAdd && postWork() && tab === 'offers' && <button className="btn btn-primary desk-top-add" onClick={() => setOverlay({ kind: 'new' })}><Icon name="plus" size={20} />{t('New design')}</button>}
+            {canAdd && tab === 'deals' && <button className="btn btn-primary desk-top-add" onClick={() => setOverlay({ kind: 'new' })}><Icon name="plus" size={20} />{t('New offer')}</button>}
           </header>
           {banners}
           <div className={`desk-content page-${tab}`}>{page}</div>
@@ -455,7 +461,7 @@ export default function App() {
       </header>
       {banners}
       <main>{page}</main>
-      {canAdd && !appsOpen && tab === 'offers' && <button className="fab" onClick={() => setOverlay({ kind: 'new' })} aria-label={t('New design')}><Icon name="plus" size={26} /></button>}
+      {canAdd && !appsOpen && tab === 'deals' && <button className="fab" onClick={() => setOverlay({ kind: 'new' })} aria-label={t('New offer')}><Icon name="plus" size={26} /></button>}
       <nav className="tabs">
         {bar.map((x) => (
           <NavLink key={x.id} to={x.id} className={x.id === tab ? 'on' : ''} onGo={() => go(x.id)} aria-current={x.id === tab ? 'page' : undefined}>
