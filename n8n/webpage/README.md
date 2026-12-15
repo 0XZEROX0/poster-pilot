@@ -8,3 +8,11 @@
   specs. Code nodes kept here: products_to_make.js, test_product.js, done_for_app.js, nospecs_for_app.js. Every end
   moves the price list version so the next waiting product starts.
 - App side: `webPage` in src/data/prices.ts, Website page box + chips in PricesView, perm `prices.webpage`.
+
+## SEO for Rank Math (2026-12-15)
+Node "SEO for Rank Math" (seo_for_rank_math.js) sits between Attach Images and Create Product in
+"Static OS - Make product pages". It adds slug, Rank Math title, meta description and an internal/external
+links paragraph; Create Product sends rank_math_focus_keyword / _title / _description / _primary_product_cat.
+First page (X870 AORUS INFINITY) scored 78 without these.
+Assemble Product (assemble_product.js) splits long paragraphs only at real sentence ends, so "M.2" and
+"PCIe 5.0" no longer cut a sentence in half.
