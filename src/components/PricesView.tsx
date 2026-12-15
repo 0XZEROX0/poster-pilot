@@ -886,7 +886,7 @@ function WebSection({ cat, item, canEdit, onName }: { cat: string; item: PriceIt
   const pending = webPending(item)
   // What confirming would change on the website (the app's prices and stock win).
   const onConfirm = w && !w.ok ? webPending({ ...item, online: item.online ?? w.price, onlineSale: item.onlineSale ?? w.sale }, true) : []
-  const what = (x: string) => t(x === 'price' ? 'Price before' : x === 'sale' ? 'Price after' : x === 'name' ? 'Name' : 'Stock')
+  const what = (x: string) => t(x === 'price' ? 'Price before' : x === 'sale' ? 'Price after' : x === 'name' ? 'Name' : x === 'onlyBuild' ? 'Only build' : 'Stock')
   return (
     <section className="web-link">
       <h3>{t('Website')}</h3>
@@ -896,11 +896,13 @@ function WebSection({ cat, item, canEdit, onName }: { cat: string; item: PriceIt
             {w.ok ? <Chip tone="good">{w.auto ? t('Linked automatically') : t('Linked')}</Chip> : <Chip tone="warn">{tn('Suggested by name (%n% sure)', { n: w.score ?? 0 })}</Chip>}
             {review && <Chip tone="warn">{t('Needs review')}</Chip>}
             {w.type === 'variable' && (w.option ? <Chip tone="info">{t('Option')}: {w.option}</Chip> : <Chip tone="warn">{t('Option not chosen')}</Chip>)}
+            {item.onlyBuild && <Chip tone="bad">{t('Only build')}</Chip>}
           </div>
           <div dir="auto" className="web-name">{w.url ? <a href={w.url} target="_blank" rel="noreferrer">{w.name}</a> : w.name}</div>
           <div className="muted">
             {t('On the website')}: {seeWeb() && <>{money(w.price ?? null)}{w.sale != null ? ` · ${t('Sale')} ${money(w.sale)}` : ''} · </>}{w.stock ? t(webStockLabel(w.stock)) : '—'}
           </div>
+          {w.ok && <OnlyBuildSwitch cat={cat} item={item} canEdit={canEdit} />}
           {w.ok && w.error && <p className="hint bad">{t('Last send failed')}: {w.error}</p>}
           {w.ok && !w.error && pending.length > 0 && <p className="hint">{t('Waiting to send to the website')}: {pending.map(what).join(', ')}</p>}
           {w.ok && w.sentAt && <p className="hint">{t('Last sent')}: {new Date(w.sentAt).toLocaleString(locale())}</p>}
@@ -942,6 +944,32 @@ function WebSection({ cat, item, canEdit, onName }: { cat: string; item: PriceIt
       )}
       {picking && <WebPicker start={item.name} onPick={pick} />}
     </section>
+  )
+}
+
+/**
+ * Only build (perm 'prices.onlybuild'): on static-eg.com the product gets the red "Only Build" mark and can be bought only
+ * inside a PC build. The engine sends it with the prices (product field _is_only_build) and brings back changes made on
+ * the website. For a website page with options it is the whole page (every option).
+ */
+function OnlyBuildSwitch({ cat, item, canEdit }: { cat: string; item: PriceItem; canEdit: boolean }) {
+  const [busy, setBusy] = useState(false)
+  const on = item.onlyBuild === true
+  const can = canEdit && allowed('prices.onlybuild')
+  const flip = async (next: boolean) => {
+    setBusy(true)
+    await prices.save(cat, item.id, { onlyBuild: next || undefined }, item).catch(fail)
+    setBusy(false)
+  }
+  return (
+    <div className="web-only-build">
+      <label className="bx-switch">
+        <input type="checkbox" checked={on} disabled={!can || busy} onChange={(e) => flip(e.target.checked)} />
+        <i aria-hidden="true" />
+        <span>{t('Only build on the website')}</span>
+      </label>
+      <p className="hint">{item.web?.type === 'variable' ? t('Sold on static-eg.com only inside a PC build. This is for the whole website page, all its options.') : t('Sold on static-eg.com only inside a PC build.')}</p>
+    </div>
   )
 }
 

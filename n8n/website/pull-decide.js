@@ -52,6 +52,14 @@ $input.all().forEach((it, i) => {
         else { set.out = true; if (it2.soon === true) del.push('soon'); }
         web.stock = s.stock; changes.push({ f: 'out', from: stockLabel(a), to: stockLabel(s.stock) }); } }
       else if (m !== s.stock) web.stock = s.stock; }
+    // Only build (website product field _is_only_build, the red "Only Build" mark). The app's value wins while it waits to
+    // be sent (app <> web.onlyBuild, or turned on before the website's value was ever read); otherwise the website's
+    // value comes into the app. The first look after this was added (2026-12-15) reads every linked product once.
+    { const a = it2.onlyBuild === true, m = typeof w.onlyBuild === 'boolean' ? w.onlyBuild : null;
+      if (s.only !== a) { if (m === a || (m === null && !a)) {
+        if (s.only) set.onlyBuild = true; else del.push('onlyBuild');
+        web.onlyBuild = s.only; changes.push({ f: 'onlyBuild', from: a ? 'Yes' : 'No', to: s.only ? 'Yes' : 'No' }); } }
+      else if (m !== s.only) web.onlyBuild = s.only; }
     // Name on the website: recorded only (the app asks which name to keep).
     if (s.name && s.name !== String(w.name || '').replace(/\s+/g, ' ').trim()) web.name = s.name;
     if (!Object.keys(set).length && !del.length && !Object.keys(web).length) continue;

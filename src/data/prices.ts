@@ -46,6 +46,9 @@ export type PriceItem = {
   /** Coming soon: not in the shop yet but expected. Always saved together with `out` (so everything that skips out-of-stock
    *  products skips it too). The website shows it with its own stock status "coming_soon" (red "Coming Soon", cannot be bought; perm 'prices.soon' to mark it). */
   soon?: boolean
+  /** Only build: on static-eg.com it can be bought only inside a PC build (the website's "Only Build" mark, product field
+   *  `_is_only_build`). Perm 'prices.onlybuild'. Kept in step both ways for a confirmed link; absent = not set. */
+  onlyBuild?: boolean
   /** The product on static-eg.com this one is linked to. Only a confirmed link (ok) is kept in step with the website. */
   web?: WebLink
   /** Someone said this product is not on the website (or unlinked it): the engine stops suggesting a link for it. */
@@ -111,6 +114,8 @@ export type WebLink = {
   alts?: WebAlt[]
   /** A person kept this confirmed link although the engine thought it looked wrong. */
   keep?: boolean
+  /** Only build on the website (its `_is_only_build`) when the engine last read or sent it. Absent = not known yet. */
+  onlyBuild?: boolean
 }
 
 /**
@@ -199,6 +204,16 @@ export const webStockLabel = (s: string | undefined) => (s === 'outofstock' ? 'O
 /** A linked website product with options whose option is not chosen yet (nothing can be sent for it). */
 export const webNeedsOption = (item: PriceItem) => Boolean(item.web && item.web.type === 'variable' && !item.web.variation)
 
+/**
+ * Only build waits to be sent when the app's choice differs from what the website had. While the website's value is not
+ * known yet (never read), only turning it on is sent: an untouched product never changes the website.
+ */
+export const onlyBuildPending = (item: Pick<PriceItem, 'onlyBuild' | 'web'>) => {
+  const want = item.onlyBuild === true
+  const has = item.web?.onlyBuild
+  return typeof has === 'boolean' ? want !== has : want
+}
+
 /** What a linked product still has to send to the website. Empty when it is in step (or not confirmed). */
 export function webPending(item: PriceItem, evenIfNotConfirmed = false): string[] {
   const w = item.web
@@ -211,6 +226,7 @@ export function webPending(item: PriceItem, evenIfNotConfirmed = false): string[
   if (sale !== (w.sale ?? null)) out.push('sale')
   if (w.stock && webStockOf(item) !== webStockNorm(w.stock)) out.push('stock')
   if (w.rename && !sameName(w.rename, w.name)) out.push('name')
+  if (onlyBuildPending(item)) out.push('onlyBuild')
   return out
 }
 
@@ -263,7 +279,7 @@ export function casePsu(item: PriceItem | undefined): string {
 export const specChips = (item: PriceItem): string[] =>
   Object.entries(item.specs ?? {}).flatMap(([k, v]) => (!v ? [] : k === 'psu' ? (NO.test(v) ? [] : [`PSU ${v}`]) : [v]))
 
-const FIELD_LABEL: Record<string, string> = { category: 'Category', cost: 'Cost', in: 'In build', alone: 'Alone', online: 'Price before', onlineSale: 'Price after', web: 'Website product', webNo: 'Not on the website', warranty: 'Warranty', name: 'Name', company: 'Company', group: 'Group', order: 'Position', hidden: 'Hidden', out: 'Stock', soon: 'Stock', specs: 'Specs', parts: 'Parts', kind: 'Type' }
+const FIELD_LABEL: Record<string, string> = { category: 'Category', cost: 'Cost', in: 'In build', alone: 'Alone', online: 'Price before', onlineSale: 'Price after', web: 'Website product', webNo: 'Not on the website', warranty: 'Warranty', name: 'Name', company: 'Company', group: 'Group', order: 'Position', hidden: 'Hidden', out: 'Stock', soon: 'Stock', onlyBuild: 'Only build', specs: 'Specs', parts: 'Parts', kind: 'Type' }
 export const fieldLabel = (f: string) => FIELD_LABEL[f] ?? SPEC_LABEL[f.replace(/^specs\./, '')] ?? f
 
 /** "5,500", or a dash when there is no price. Western digits in both languages, like the price list. */
@@ -314,6 +330,10 @@ export function diff(before: PriceItem | null, patch: ItemPatch): FieldChange[] 
     if (k === 'kind') {
       const label = (x: unknown) => (x === 'build' ? 'PC build' : x === 'bundle' ? 'Bundle' : '')
       if (label(was) !== label(v)) out.push({ f: k, from: label(was), to: label(v) })
+      continue
+    }
+    if (k === 'onlyBuild') {
+      if (Boolean(was) !== Boolean(v)) out.push({ f: k, from: was ? 'Yes' : 'No', to: v ? 'Yes' : 'No' })
       continue
     }
     if (k === 'webNo') {
@@ -384,7 +404,7 @@ const altsOf = (v: unknown): WebAlt[] | undefined => {
 const webOf = (v: unknown): WebLink | undefined => {
   const w = v as Record<string, unknown> | null | undefined
   if (!w || typeof w !== 'object' || typeof w.id !== 'number') return undefined
-  return { id: w.id, name: String(w.name ?? ''), ok: w.ok === true, url: w.url ? String(w.url) : undefined, type: w.type ? String(w.type) : undefined, score: typeof w.score === 'number' ? w.score : undefined, price: num(w.price), sale: num(w.sale), stock: w.stock ? String(w.stock) : undefined, sentAt: w.sentAt ? String(w.sentAt) : undefined, error: w.error ? String(w.error) : undefined, rename: w.rename ? String(w.rename) : undefined, variation: typeof w.variation === 'number' ? w.variation : undefined, option: w.option ? String(w.option) : undefined, triedAt: w.triedAt ? String(w.triedAt) : undefined, img: w.img ? String(w.img) : undefined, auto: w.auto === true || undefined, check: w.check ? String(w.check) : undefined, alts: altsOf(w.alts), keep: w.keep === true || undefined }
+  return { id: w.id, name: String(w.name ?? ''), ok: w.ok === true, url: w.url ? String(w.url) : undefined, type: w.type ? String(w.type) : undefined, score: typeof w.score === 'number' ? w.score : undefined, price: num(w.price), sale: num(w.sale), stock: w.stock ? String(w.stock) : undefined, sentAt: w.sentAt ? String(w.sentAt) : undefined, error: w.error ? String(w.error) : undefined, rename: w.rename ? String(w.rename) : undefined, variation: typeof w.variation === 'number' ? w.variation : undefined, option: w.option ? String(w.option) : undefined, triedAt: w.triedAt ? String(w.triedAt) : undefined, img: w.img ? String(w.img) : undefined, auto: w.auto === true || undefined, check: w.check ? String(w.check) : undefined, alts: altsOf(w.alts), keep: w.keep === true || undefined, onlyBuild: typeof w.onlyBuild === 'boolean' ? w.onlyBuild : undefined }
 }
 
 /** Every product on the website, for picking a link by hand. Read once when asked (one document). */
@@ -412,7 +432,7 @@ export function categoryOf(id: string, d: DocumentData): PriceCategory {
   const raw = (d.items ?? {}) as Record<string, DocumentData>
   const items = Object.entries(raw)
     .filter(([, v]) => v && typeof v === 'object')
-    .map(([pid, v]) => ({ n: typeof v.n === 'number' ? v.n : Number.MAX_SAFE_INTEGER, at: millis(v.at), item: { id: pid, name: String(v.name ?? ''), in: num(v.in), alone: num(v.alone), online: num(v.online) ?? undefined, onlineSale: num(v.onlineSale) ?? undefined, web: webOf(v.web), webNo: v.webNo === true || undefined, webPage: webPageOf(v.webPage), warranty: num(v.warranty), company: String(v.company ?? ''), group: v.group ? String(v.group) : undefined, specs: v.specs ?? undefined, hidden: v.hidden === true || undefined, out: v.out === true || v.soon === true || undefined, soon: v.soon === true || undefined, at: millis(v.at) || undefined, byName: v.byName || undefined, newAt: millis(v.newAt) || undefined, backAt: millis(v.backAt) || undefined, mkt: mktFrom(v.mkt), mktAsk: typeof v.mktAsk === 'number' ? v.mktAsk : undefined, mktIgnore: ignoreFrom(v.mktIgnore), kind: v.kind === 'build' || v.kind === 'bundle' ? v.kind : undefined, parts: partsOf(v.parts) } as PriceItem }))
+    .map(([pid, v]) => ({ n: typeof v.n === 'number' ? v.n : Number.MAX_SAFE_INTEGER, at: millis(v.at), item: { id: pid, name: String(v.name ?? ''), in: num(v.in), alone: num(v.alone), online: num(v.online) ?? undefined, onlineSale: num(v.onlineSale) ?? undefined, web: webOf(v.web), webNo: v.webNo === true || undefined, webPage: webPageOf(v.webPage), warranty: num(v.warranty), company: String(v.company ?? ''), group: v.group ? String(v.group) : undefined, specs: v.specs ?? undefined, hidden: v.hidden === true || undefined, out: v.out === true || v.soon === true || undefined, soon: v.soon === true || undefined, onlyBuild: v.onlyBuild === true || undefined, at: millis(v.at) || undefined, byName: v.byName || undefined, newAt: millis(v.newAt) || undefined, backAt: millis(v.backAt) || undefined, mkt: mktFrom(v.mkt), mktAsk: typeof v.mktAsk === 'number' ? v.mktAsk : undefined, mktIgnore: ignoreFrom(v.mktIgnore), kind: v.kind === 'build' || v.kind === 'bundle' ? v.kind : undefined, parts: partsOf(v.parts) } as PriceItem }))
     .sort((a, b) => a.n - b.n || a.at - b.at || a.item.name.localeCompare(b.item.name))
     .map((x) => x.item)
   return { id, name: String(d.name ?? id), order: typeof d.order === 'number' ? d.order : 99, items: byGroup(items), ...(d.tab ? { tab: String(d.tab) } : {}) }

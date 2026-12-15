@@ -22,10 +22,10 @@ for (const l of sd.links || []) {
   let src = p;
   if (l.type === 'variable') { if (!l.variation || failed.has(l.id)) continue; src = (opts[l.id] || {})[l.variation]; if (!src) continue; }
   checked++;
-  const s = { price: num(src.regular_price), sale: num(src.sale_price), stock: src.stock_status === 'outofstock' || src.stock_status === 'coming_soon' ? src.stock_status : 'instock', name: decode(p.name) };
+  const s = { price: num(src.regular_price), sale: num(src.sale_price), stock: src.stock_status === 'outofstock' || src.stock_status === 'coming_soon' ? src.stock_status : 'instock', name: decode(p.name), only: ((p.meta_data || []).find(m => m.key === '_is_only_build') || {}).value === 'yes' };
   const key = `${l.cat}/${l.pid}`, snap = JSON.stringify(s);
   if (sd.seen[key] === snap) continue;
-  const differs = s.price !== l.app.price || s.sale !== l.app.sale || s.stock !== l.app.stock || s.name !== decode(l.webName);
+  const differs = s.price !== l.app.price || s.sale !== l.app.sale || s.stock !== l.app.stock || s.name !== decode(l.webName) || s.only !== (l.app.only === true);
   if (!differs) { sd.seen[key] = snap; continue; }
   (byCat[l.cat] = byCat[l.cat] || []).push({ pid: l.pid, key, snap, s });
 }

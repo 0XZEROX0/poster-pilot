@@ -14,7 +14,8 @@ const NOW = new Date().toISOString();
 const byCat = {}, report = [], activity = [];
 const rid = () => Array.from({ length: 20 }, () => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 62)]).join('');
 const warrOf = b => ((b.meta_data || []).find(m => m.key === '_warranty') || {}).value;
-const sentText = b => [b.name ? 'name ' + b.name : '', warrOf(b) ? 'warranty ' + warrOf(b) : '', b.regular_price !== undefined ? 'price ' + b.regular_price : '', b.sale_price !== undefined ? 'sale ' + (b.sale_price || 'none') : '', b.stock_status ? (b.stock_status === 'outofstock' ? 'out of stock' : b.stock_status === 'coming_soon' ? 'coming soon' : 'in stock') : '', b.stock_quantity === 0 ? 'out of stock' : ''].filter(Boolean).join(' · ');
+const onlyOf = b => ((b.meta_data || []).find(m => m.key === '_is_only_build') || {}).value;
+const sentText = b => [b.name ? 'name ' + b.name : '', warrOf(b) ? 'warranty ' + warrOf(b) : '', onlyOf(b) ? 'only build ' + (onlyOf(b) === 'yes' ? 'on' : 'off') : '', b.regular_price !== undefined ? 'price ' + b.regular_price : '', b.sale_price !== undefined ? 'sale ' + (b.sale_price || 'none') : '', b.stock_status ? (b.stock_status === 'outofstock' ? 'out of stock' : b.stock_status === 'coming_soon' ? 'coming soon' : 'in stock') : '', b.stock_quantity === 0 ? 'out of stock' : ''].filter(Boolean).join(' · ');
 const activityLine = (p, w) => ({ update: { name: `${base}/activity/${rid()}`, fields: { app: ev('website'), act: ev(w.error ? 'website.error' : 'website.sent'), what: ev(String(p.name || '').slice(0, 300)), note: ev((w.error ? w.error + ' (' + sentText(p.body || {}) + ')' : sentText(p.body || {})).slice(0, 1000)), ref: ev(`${p.cat}/${p.pid}`.slice(0, 80)), by: ev('website'), byName: ev('Website'), at: { timestampValue: NOW } } }, currentDocument: { exists: false } });
 // The website's answer for each change: by batch request address, then by product / option id.
 const W = 'https://static-eg.com/wp-json/wc/v3/products';
@@ -45,11 +46,12 @@ for (const p of $('Build website changes').all().map(i => i.json)) {
   else if (!sent) { /* dry run: nothing was sent */ }
   else if (r.error || !r.id) w.error = 'The website refused the change: ' + String((r.error && (r.error.message || r.error.description)) || r.message || 'no answer').slice(0, 300);
   else if (p.part === 'name') { w.name = decode(r.name); w.rename = undefined; w.sentAt = NOW; }
-  else if (p.part === 'warranty') { w.warranty = p.wText; w.wkey = p.want.warranty.key; w.sentAt = NOW; }
+  else if (p.part === 'meta') { if (p.wText) { w.warranty = p.wText; w.wkey = p.want.warranty.key; } if (p.only) w.onlyBuild = p.only === 'yes'; w.sentAt = NOW; }
   else {
     w.price = num(r.regular_price); w.sale = num(r.sale_price); w.stock = ['outofstock', 'coming_soon', 'onbackorder'].includes(r.stock_status) ? r.stock_status : 'instock'; w.sentAt = NOW; if (p.variation) { w.variation = p.variation; if (p.option) w.option = p.option; }
     if (p.body && p.body.name) { w.name = decode(r.name); w.rename = undefined; } // the website has the new name now (rename is in the mask with no value, so it is removed)
     if (p.wText) { w.warranty = p.wText; w.wkey = p.want.warranty.key; }
+    if (p.only) w.onlyBuild = p.only === 'yes';
   }
   w.triedAt = NOW;
   if (sent && S.dryRun === false) activity.push(activityLine(p, w));
@@ -61,7 +63,7 @@ for (const p of $('Build website changes').all().map(i => i.json)) {
   const keep = { ...had, ...w };
   if (had.error && !w.error) keep.error = had.error;
   b.fields[p.pid] = { web: keep };
-  const keys = w.error ? ['error', 'triedAt'] : (p.part === 'name' ? ['name', 'rename', 'sentAt', 'triedAt'] : p.part === 'warranty' ? ['warranty', 'wkey', 'sentAt', 'triedAt'] : ['price', 'sale', 'stock', 'sentAt', 'error', 'triedAt'].concat(p.variation ? ['variation', 'option'] : [], p.body && p.body.name ? ['name', 'rename'] : [], p.wText ? ['warranty', 'wkey'] : []));
+  const keys = w.error ? ['error', 'triedAt'] : (p.part === 'name' ? ['name', 'rename', 'sentAt', 'triedAt'] : p.part === 'meta' ? [].concat(p.wText ? ['warranty', 'wkey'] : [], p.only ? ['onlyBuild'] : [], ['sentAt', 'triedAt']) : ['price', 'sale', 'stock', 'sentAt', 'error', 'triedAt'].concat(p.variation ? ['variation', 'option'] : [], p.body && p.body.name ? ['name', 'rename'] : [], p.wText ? ['warranty', 'wkey'] : [], p.only ? ['onlyBuild'] : []));
   for (const k of keys) if (!b.paths.includes(`items.${p.pid}.web.${k}`)) b.paths.push(`items.${p.pid}.web.${k}`);
 }
 const writes = Object.entries(byCat).map(([cat, b]) => ({ update: { name: `${base}/prices/${cat}`, fields: { items: ev(b.fields) } }, updateMask: { fieldPaths: b.paths }, currentDocument: { exists: true } })).concat(activity);
