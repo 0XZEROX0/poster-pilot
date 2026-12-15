@@ -686,6 +686,8 @@ export function demoPrices(): PriceCategory[] {
   const vga = cats.find((c) => c.id === 'vga')!.items
   vga[1] = { ...vga[1], newAt: Date.now() - 20 * 3600_000 }
   vga[2] = { ...vga[2], newAt: Date.now() - 44 * 3600_000 }
+  // One card sold on the website only inside a PC build.
+  vga[0] = { ...vga[0], onlyBuild: true }
   const psu = cats.find((c) => c.id === 'psu')!.items
   psu[0] = { ...psu[0], backAt: Date.now() - 5 * 3600_000 }
   return cats

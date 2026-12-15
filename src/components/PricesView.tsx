@@ -493,6 +493,7 @@ function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, o
           <span className="ptable-meta">
             {item.company && <span dir="auto">{item.company}</span>}
             {item.warranty ? <span>{tn('%n y', { n: item.warranty })}</span> : null}
+            {item.onlyBuild && <Chip tone="bad">{t('Only build')}</Chip>}
             {item.hidden && <Chip tone="warn">{t('Hidden')}</Chip>}
             <KindChip item={item} />
             <TagChip item={item} />
@@ -546,6 +547,7 @@ function PriceCard({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen,
           <span className="pcard-tags">
             {specsOf(item).map((s) => <Chip key={s} tone="info">{s}</Chip>)}
             {item.warranty ? <Chip>{tn('%n y', { n: item.warranty })}</Chip> : null}
+            {item.onlyBuild && <Chip tone="bad">{t('Only build')}</Chip>}
             {item.hidden && <Chip tone="warn">{t('Hidden')}</Chip>}
             <KindChip item={item} />
             <TagChip item={item} />
