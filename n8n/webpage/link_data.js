@@ -41,6 +41,20 @@ for (const m of html.matchAll(/<(?:div|a|img|figure|li)\b[^>]*(?:data-large_imag
 for (const m of html.matchAll(/<div[^>]*class="[^"]*(?:woocommerce-product-gallery__image|product-gallery|product__media)[^"]*"[^>]*>\s*<a[^>]*href="([^"]+)"/gi)) gallery.push(m[1]);
 // Enfold/avia galleries (e.g. arktekco.com): gallery tiles carry data-avia-tooltip
 for (const m of html.matchAll(/<img\b[^>]*data-avia-tooltip[^>]*>/gi)) gallery.push(attr(m[0], 'src'));
+// schema.org Product photos (<script type="application/ld+json">), e.g. gskill.com lists the product's own photos there as
+// relative links (/_upload/images/...) and has no other gallery markup in the HTML
+const ldBlocks = [r.jsonld];
+for (const m of html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) { try { ldBlocks.push(JSON.parse(m[1].trim())); } catch (e) {} }
+const ldPhotos = [];
+const ldImg = (v) => { if (!v) return; if (typeof v === 'string') ldPhotos.push(v); else if (Array.isArray(v)) v.forEach(ldImg); else if (typeof v === 'object') ldImg(v.url || v.contentUrl); };
+const walk = (o, depth) => {
+  if (!o || typeof o !== 'object' || depth > 6) return;
+  if (Array.isArray(o)) { o.forEach((x) => walk(x, depth + 1)); return; }
+  if (/Product/i.test(String([].concat(o['@type'] || []).join(' ')))) ldImg(o.image);
+  for (const k of Object.keys(o)) if (k !== 'image' && o[k] && typeof o[k] === 'object') walk(o[k], depth + 1);
+};
+ldBlocks.forEach((b) => walk(b, 0));
+gallery.push(...ldPhotos);
 gallery = gallery.map(abs).map(full).filter(okPhoto);
 
 // 2) the page's main photo (og:image, schema.org image)
