@@ -21,6 +21,10 @@ describe('website pages for new products', () => {
     expect(wantsWebPage({ name: 'Gaming PC', kind: 'build' })).toBe(false)
     expect(wantsWebPage({ name: 'AOC', web: { id: 1, name: 'AOC', ok: true } as never })).toBe(false)
   })
+  it('keeps the product page link a person gave', () => {
+    expect(webPageOf({ state: 'asked', force: true, link: 'https://shop.example/p/1' })).toMatchObject({ state: 'asked', force: true, link: 'https://shop.example/p/1' })
+    expect(webPageOf({ state: 'nospecs', link: '' })?.link).toBeUndefined()
+  })
   it('links to the draft editor', () => {
     expect(draftEditUrl(812)).toBe('https://static-eg.com/wp-admin/post.php?post=812&action=edit')
   })

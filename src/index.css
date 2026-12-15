@@ -1124,6 +1124,9 @@ button.stock:hover { filter: brightness(1.15); }
 .web-name { font-weight: 700; overflow-wrap: anywhere; }
 .web-name a { color: inherit; text-decoration: underline; text-decoration-color: var(--border); }
 .web-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.web-link-ask { margin: 6px 0 8px; }
+.web-link-ask .row-sub { flex-wrap: wrap; gap: 8px; align-items: center; }
+.web-link-ask input { flex: 1 1 260px; min-width: 0; }
 .web-picker { display: flex; flex-direction: column; gap: 8px; }
 .web-picker ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; max-height: 320px; overflow-y: auto; }
 .web-picker li + li { border-top: 1px solid var(--border); }
