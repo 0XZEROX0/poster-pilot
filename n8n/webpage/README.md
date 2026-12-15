@@ -39,3 +39,10 @@ Combos (case + power supply): the brand workflows decide "combo or single" from 
 ("Case") as `type`, so since 2026-12-15 only "Single" (not "case"/"cooler") forces single in the Xigmatek and GAMEMAX
 Split Combo nodes (Xigmatek Blast II + Valkyrie 750W was made as the case alone). A combo's main image places the PSU's
 official photo beside the case (Compose Main Photo, `comboPhotos`).
+
+Draft / public, both ways (2026-12-15): "Read page status" (after "Read website catalog") asks static-eg.com for the
+status of every page made here (webPage.state done/live): publish -> 'live'; draft / pending / private -> 'done' with
+`vis` (Static OS shows "Website draft" or "Private on the website"). "Make it public on the website" in Static OS
+(perm `prices.webpage.publish`) writes webPage.publish; the engine marks it live and "Publish pages" (after "Save to
+the app") publishes it through the WooCommerce batch API. The engine looks again every 15 minutes while any page is
+done or live (gate.js), and at once when the price list version moves.

@@ -465,7 +465,7 @@ function WebChip({ item }: { item: PriceItem }) {
     if (page.state === 'maybe') return <Chip tone="warn">{t('Maybe on the website')}</Chip>
     return null
   }
-  if (page?.state === 'done' && page.draft === w.id && !w.error) return <Chip tone="info">{t('Website draft')}</Chip>
+  if (page?.state === 'done' && page.draft === w.id && !w.error) return <Chip tone="info">{page.publish ? t('Making it public…') : page.vis === 'private' ? t('Private on the website') : t('Website draft')}</Chip>
   if (webNeedsReview(item)) return <Chip tone="warn">{t('Needs review')}</Chip>
   if (webNeedsOption(item)) return <Chip tone="warn">{t('Choose website option')}</Chip>
   if (w.error) return <Chip tone="bad">{t('Website error')}</Chip>
@@ -985,6 +985,18 @@ function WebPageBox({ cat, item, canEdit }: { cat: string; item: PriceItem; canE
   // Specs not found (or it failed, or a close product stopped it): paste the product's page to read them from (perm 'prices.webpage.link').
   const canLink = can && allowed('prices.webpage.link') && !busyNow && !item.web && !!page && (page.state === 'nospecs' || page.state === 'failed' || page.state === 'maybe')
   const [link, setLink] = useState('')
+  // A draft made here: publish it on the website from Static OS (perm 'prices.webpage.publish').
+  const canPublish = canEdit && allowed('prices.webpage.publish') && page?.state === 'done' && !!page.draft && !page.publish
+  const publish = async () => {
+    setBusy(true)
+    try {
+      await prices.publishWebPage(cat, item.id)
+      showToast(t('Asked. The page is made public in the next few minutes.'))
+    } catch (e) {
+      fail(e)
+    }
+    setBusy(false)
+  }
   // A linked product needs no page, unless its link is to the page made here (to show where the draft is).
   if (!page && (!can || item.web)) return null
   const ask = async (force?: boolean, from?: string) => {
@@ -1016,7 +1028,9 @@ function WebPageBox({ cat, item, canEdit }: { cat: string; item: PriceItem; canE
           <div className="row-sub"><Chip tone={STATE[page.state][1]}>{t(STATE[page.state][0])}</Chip>{when && <small className="muted">{when}{page.byName ? ` · ${page.byName}` : ''}</small>}</div>
           {page.state === 'asked' && <p className="hint">{t('Static OS looks for it on the website first. If it is not there, it writes the title, description and specs and picks the photos. This takes a few minutes.')}</p>}
           {page.state === 'working' && <p className="hint">{t('Writing the title, description and specs and preparing the photos. This takes a few minutes.')}</p>}
-          {page.state === 'done' && <p className="hint">{t('A draft page was made and linked to this product. Customers do not see it until someone checks it and publishes it on the website.')}</p>}
+          {page.state === 'done' && <p className="hint">{page.vis === 'private' ? t('The page is private on the website: only the website\'s admins see it. Make it public so customers see it.') : t('A draft page was made and linked to this product. Customers do not see it until someone checks it and publishes it on the website.')}</p>}
+          {page.state === 'done' && page.publish && <p className="hint">{t('Being made public on the website…')}</p>}
+          {canPublish && <p><button className="btn btn-ghost" disabled={busy} onClick={publish}><Icon name="check" size={18} />{t('Make it public on the website')}</button></p>}
           {page.state === 'done' && page.draft ? <p><a className="btn btn-ghost" href={draftEditUrl(page.draft)} target="_blank" rel="noreferrer"><Icon name="link" size={18} />{t('Open the draft to check and publish')}</a></p> : null}
           {page.state === 'maybe' && <p className="hint">{t('If it is the same product, link it above. If it is not, make the page anyway.')}{page.near ? <> <span dir="auto">({page.near})</span></> : null}</p>}
           {page.note && page.state !== 'done' && page.state !== 'asked' && page.state !== 'working' && <p className={page.state === 'failed' ? 'hint bad' : 'hint'} dir="auto">{page.note}</p>}

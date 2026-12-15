@@ -6,7 +6,9 @@
 //   - otherwise (or force)                     -> 'working' and "Static OS - Make product pages" is started for it.
 // One page is made at a time: when one is 'working' (and not stuck), the others wait as 'asked' and start when the
 // working one ends (it moves the price list version). 'working' for 45 minutes -> 'failed' ("took too long").
-// 'done' pages whose draft is now published on the website -> 'live'.
+// Draft and website status, both ways ("Read page status" asks the website for the pages made here, so it is live):
+// published on the website -> 'live'; set back to draft / pending / private there -> 'done' again (vis says which).
+// Make it public in Static OS (webPage.publish, perm 'prices.webpage.publish') -> "Publish pages" publishes it.
 const PROJECT = 'poster-pilot-8d35e';
 const base = `projects/${PROJECT}/databases/(default)/documents`;
 const STUCK = 45 * 60000;
@@ -52,9 +54,24 @@ const plain = p => p.kind !== 'build' && p.kind !== 'bundle' && p.name;
 let working = prods.filter(p => p.page && p.page.state === 'working' && NOW - ms(p.page.at) < STUCK);
 for (const p of prods.filter(p => p.page && p.page.state === 'working' && NOW - ms(p.page.at) >= STUCK))
   setPage(p, { state: 'failed', note: 'Making the page took too long and stopped. Press Try again.' });
-for (const p of prods.filter(p => p.page && p.page.state === 'done' && p.page.draft)) {
-  const w = byId.get(Number(p.page.draft));
-  if (w && w.status === 'publish') setPage(p, { state: 'live', note: 'The page is published on the website.', draft: Number(p.page.draft), url: w.url || p.page.url, name: p.page.name || w.name });
+const status = new Map();
+for (const it of $('Read page status').all()) { const j = it.json || {}; if (j.id && j.status) status.set(Number(j.id), j); }
+const publish = [];
+for (const p of prods.filter(p => p.page && (p.page.state === 'done' || p.page.state === 'live') && p.page.draft)) {
+  const id = Number(p.page.draft);
+  const s = status.get(id);
+  const w = byId.get(id);
+  const st = s ? String(s.status) : w ? w.status : '';   // the hourly catalog only when the website did not answer
+  const keep = { draft: id, url: (s && s.permalink) || (w && w.url) || p.page.url, name: p.page.name || (w && w.name), link: p.page.link };
+  if (p.page.publish) {
+    if (st !== 'publish') publish.push(id);
+    setPage(p, { ...keep, state: 'live', vis: 'publish', note: 'Published on the website from Static OS' + (p.page.publishBy ? ' by ' + p.page.publishBy : '') + '.' });
+  } else if (st === 'publish') {
+    if (p.page.state !== 'live') setPage(p, { ...keep, state: 'live', vis: 'publish', note: 'The page is published on the website.' });
+  } else if (s && st && st !== 'trash' && (p.page.state === 'live' || p.page.vis !== st)) {
+    // only from the website's own answer (the catalog can be an hour old)
+    setPage(p, { ...keep, state: 'done', vis: st, note: st === 'private' ? 'The page is private on the website (only its admins see it).' : 'The page is a ' + st + ' on the website, not published.' });
+  }
 }
 // A product added to the price list since this went live gets its page asked here too, so it does not depend on the
 // app that added it (an old app still open on a phone, or a role without "Make website pages", never asks).
@@ -92,11 +109,12 @@ for (const p of asked) {
   start = p;
   setPage(p, { state: 'working', note: 'Making the page: finding the official specs and photos, writing the title and description.' });
 }
-// Something still asked, being made or waiting to go live: look again every 30 minutes even if nothing changes.
+// Something asked, being made, waiting to go live or live (it can go back to draft on the website): look again every
+// 15 minutes even if nothing changes.
 const sd = $getWorkflowStaticData('global');
-sd.watch = prods.some(p => p.page && ['asked', 'working', 'done'].includes(p.page.state));
+sd.watch = prods.some(p => p.page && ['asked', 'working', 'done', 'live'].includes(p.page.state));
 const specs = s => (s == null ? '' : typeof s === 'string' ? s : JSON.stringify(s)).slice(0, 4000);
 return [{ json: {
-  writes, notes,
+  writes, notes, publish,
   start: start ? { cat: start.cat, pid: start.pid, name: start.name, brand: start.company || start.name.split(/\s+/)[0], type: start.catName, specs: specs(start.specs), link: String((start.page && start.page.link) || '') } : null,
 } }];
