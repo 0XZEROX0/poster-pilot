@@ -4,7 +4,7 @@ import { bulkPatches, newProductId, parseMoney, prices, stockPatch, TAG_LABEL, t
 import { costKey, costs, type CostMap } from '../data/costs'
 import { t, tn } from '../i18n'
 import { Sheet } from './Sheet'
-import { Icon, showToast } from './ui'
+import { FindPick, Icon, showToast } from './ui'
 import { addDays, cairoNow } from '../data/logic'
 import { nameOf } from '../data/profiles'
 import { ASK_LABEL, ASKS, itemsTitle, MAX_ITEMS, tasks, type Ask } from '../data/tasks'
@@ -139,12 +139,7 @@ export function ManyEditSheet({ list, cats, costMap, onClose, onDone }: { list: 
     <Sheet title={tn('Edit %n products', { n: list.length })} onClose={onClose} footer={<button className="btn btn-primary" disabled={busy || !touched} onClick={save}>{touched ? tn('Change %n products', { n: touched }) : t('Nothing to change yet')}</button>}>
       <div className="form narrow">
         <p className="hint">{t('Only what you choose here changes. Everything left on "Keep as is" stays as it is on each product.')}</p>
-        <label><span>{t('Category')}</span>
-          <select value={move} onChange={(e) => setMove(e.target.value)}>
-            <option value="">{t('Keep as is')}</option>
-            {cats.map((c) => <option key={c.id} value={c.id}>{t('Move to')} {c.name}</option>)}
-          </select>
-        </label>
+        <FindPick form label={t('Category')} value={move} onChange={setMove} options={[{ value: '', label: t('Keep as is') }, ...cats.map((c) => ({ value: c.id, label: `${t('Move to')} ${c.name}` }))]} />
         <div className="form-row two">
           <label><span>{t('Stock')}</span>
             <select value={stock} onChange={(e) => setStock(e.target.value as typeof stock)}>

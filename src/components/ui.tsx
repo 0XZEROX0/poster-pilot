@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyEvent, type MouseEvent, type ReactNode } from 'react'
 import { useProfiles } from '../data/profiles'
 import { addDays, cairoNow, categoryOf } from '../data/logic'
 import type { Post } from '../data/types'
@@ -30,6 +30,7 @@ const paths: Record<string, string> = {
   edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
   minus: 'M5 12h14',
   database: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6',
+  down: 'M6 9l6 6 6-6',
   expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   builder: 'M7 7h10v10H7zM10 10h4v4h-4zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',
   print: 'M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z',
@@ -158,6 +159,67 @@ export function FilterPick({ label, value, onChange, options, disabled }: { labe
   )
 }
 
+/**
+ * A drop-down you can type into: tap it, type a few letters, and the list shrinks to what matches.
+ * Enter picks the highlighted one (the first match), arrows move, Escape closes. Same look as FilterPick;
+ * `form` gives it the look of a field in a form instead.
+ */
+export function FindPick({ label, value, onChange, options, disabled, form, placeholder }: { label: string; value: string; onChange: (v: string) => void; options: FilterOption[]; disabled?: boolean; form?: boolean; placeholder?: string }) {
+  const [open, setOpen] = useState(false)
+  const [q, setQ] = useState('')
+  const [at, setAt] = useState(0)
+  const box = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLUListElement>(null)
+  const text = (o: FilterOption) => (o.count !== undefined ? `${o.label} (${o.count.toLocaleString(locale())})` : o.label)
+  const chosen = options.find((o) => o.value === value) ?? options[0]
+  const needle = q.trim().toLowerCase()
+  // Names that start with what was typed come first, then names that have it anywhere (any word).
+  const shown = !needle ? options : [
+    ...options.filter((o) => o.label.toLowerCase().startsWith(needle)),
+    ...options.filter((o) => !o.label.toLowerCase().startsWith(needle) && o.label.toLowerCase().includes(needle)),
+  ]
+  useEffect(() => {
+    if (!open) return
+    const away = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [open])
+  useEffect(() => { list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }) }, [at, open])
+  const start = () => { if (disabled) return; setQ(''); setAt(Math.max(0, options.findIndex((o) => o.value === value))); setOpen(true) }
+  const pick = (o: FilterOption | undefined) => { if (!o) return; setOpen(false); if (o.value !== value) onChange(o.value) }
+  const onKey = (e: KeyEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setAt((i) => Math.min(shown.length - 1, i + 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setAt((i) => Math.max(0, i - 1)) }
+    else if (e.key === 'Enter') { e.preventDefault(); pick(shown[at]) }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false) }
+    else if (e.key === 'Tab') setOpen(false)
+  }
+  return (
+    <div className={`findpick ${form ? 'findpick-form' : 'ff'}${open ? ' open' : ''}`} ref={box}>
+      <span>{label}</span>
+      <button type="button" className="findpick-btn" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}: ${chosen ? chosen.label : ''}`} onClick={() => (open ? setOpen(false) : start())}>
+        <b dir="auto">{chosen ? text(chosen) : ''}</b>
+      </button>
+      {open && (
+        <div className="findpick-pop">
+          <span className="search">
+            <Icon name="search" size={16} />
+            <input autoFocus value={q} placeholder={placeholder ?? t('Type to find…')} aria-label={t('Search')} onChange={(e) => { setQ(e.target.value); setAt(0) }} onKeyDown={onKey} />
+          </span>
+          <ul role="listbox" ref={list} aria-label={label}>
+            {shown.map((o, i) => (
+              <li key={o.value} role="option" aria-selected={i === at} className={o.value === value ? 'on' : ''} onPointerEnter={() => setAt(i)} onClick={() => pick(o)} dir="auto">
+                <span>{o.label}</span>{o.count !== undefined && <i>{o.count.toLocaleString(locale())}</i>}
+              </li>
+            ))}
+            {shown.length === 0 && <li className="none">{t('Nothing matches')}</li>}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** A labelled date box that sits in a FilterBar beside the drop-downs (From and To). */
 export function FilterDate({ label, value, max, onChange }: { label: string; value: string; max?: string; onChange: (v: string) => void }) {
   return <label className="ff"><span>{label}</span><input type="date" value={value} max={max} onChange={(e) => e.target.value && onChange(e.target.value)} /></label>
@@ -187,7 +249,7 @@ export function CategoryPick({ posts, from = posts, value, onChange }: { posts: 
   if (counts.size < 2) return null
   const options = [...counts].sort((a, b) => (a[0] === 'Bundle' ? 1 : b[0] === 'Bundle' ? -1 : a[0].localeCompare(b[0])))
     .map(([name, n]) => ({ value: name, label: name === 'Bundle' || name === 'Other' ? t(name) : name, count: n }))
-  return <FilterPick label={t('Category')} value={counts.has(value) ? value : ''} onChange={onChange} options={[{ value: '', label: t('All categories'), count: posts.length }, ...options]} />
+  return <FindPick label={t('Category')} value={counts.has(value) ? value : ''} onChange={onChange} options={[{ value: '', label: t('All categories'), count: posts.length }, ...options]} />
 }
 
 /**

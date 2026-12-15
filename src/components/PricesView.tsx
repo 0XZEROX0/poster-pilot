@@ -12,7 +12,7 @@ import { QuickViewButton, QuickViewSheet, SendBundleButton } from './PriceQuickV
 import { bundleBefore, KIND_CAT_NAME, kindCategory, misplaced, partsOut, postBuildOf } from '../data/bundles'
 import { isCheaperElsewhere, mktOf } from '../data/priceMarket'
 import { Sheet } from './Sheet'
-import { Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
+import { Chip, Empty, FilterBar, FilterPick, FindPick, Icon, SearchBox, showToast } from './ui'
 import { useKept } from '../data/kept'
 import { brandIndex, brandsOf } from '../data/logic'
 import type { Product } from '../data/types'
@@ -136,6 +136,7 @@ export function PricesView({ data }: { data: Data }) {
   const [bundle, setBundle] = useState<{ cat?: string; item: PriceItem | null } | null>(null)
   // Quick view of a build or bundle with all its parts, for everyone with 'Quick view of builds and bundles' (view-only roles too).
   const canQuick = allowed('prices.quick')
+  const [catQ, setCatQ] = useState('')
   const [quick, setQuick] = useState<{ cat: PriceCategory; item: PriceItem } | null>(null)
   const quickFor = (c: PriceCategory, item: PriceItem) => (canQuick && item.kind ? () => setQuick({ cat: c, item }) : undefined)
   // 'Send bundles to Designer' / 'Send PC builds to Designer': one bundle or build goes to Designer as an offer on its own.
@@ -234,14 +235,24 @@ export function PricesView({ data }: { data: Data }) {
   })
   const hiddenCount = counts.hidden
   const total = counts.total
+  // The side list's own find box: typing narrows the categories (names that start with it first); Enter opens the first.
+  const catNeedle = catQ.trim().toLowerCase()
+  const railCats = !catNeedle ? cats : [...cats.filter((c) => c.name.toLowerCase().startsWith(catNeedle)), ...cats.filter((c) => !c.name.toLowerCase().startsWith(catNeedle) && c.name.toLowerCase().includes(catNeedle))]
   return (
     <div className="view prices">
       <div className="prices-layout">
         {/* Wide screens list the categories down the side; narrow ones pick from the Category drop-down. */}
         {wide && <nav className="cat-rail" aria-label={t('Category')}>
-          <button className={cat === '' ? 'cat on' : 'cat'} aria-pressed={cat === ''} onClick={() => setCat('')}><span>{t('All')}</span><i>{total}</i></button>
-          {cats.map((c) => (
-            <button key={c.id} className={cat === c.id ? 'cat on' : 'cat'} aria-pressed={cat === c.id} onClick={() => setCat(c.id)}><span>{c.name}</span><i>{counts.byCat.get(c.id) ?? 0}</i></button>
+          {cats.length > 6 && <span className="search cat-find">
+            <Icon name="search" size={16} />
+            <input value={catQ} placeholder={t('Find a category…')} aria-label={t('Find a category')} onChange={(e) => setCatQ(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && railCats[0]) { setCat(railCats[0].id); setCatQ('') } if (e.key === 'Escape') setCatQ('') }} />
+            {catQ && <button onClick={() => setCatQ('')} aria-label={t('Clear')}><Icon name="close" size={14} /></button>}
+          </span>}
+          {!catQ && <button className={cat === '' ? 'cat on' : 'cat'} aria-pressed={cat === ''} onClick={() => setCat('')}><span>{t('All')}</span><i>{total}</i></button>}
+          {railCats.length === 0 && <p className="hint cat-none">{t('Nothing matches')}</p>}
+          {railCats.map((c) => (
+            <button key={c.id} className={cat === c.id ? 'cat on' : 'cat'} aria-pressed={cat === c.id} onClick={() => { setCat(c.id); setCatQ('') }}><span>{c.name}</span><i>{counts.byCat.get(c.id) ?? 0}</i></button>
           ))}
         </nav>}
         <div className="prices-main">
@@ -260,7 +271,7 @@ export function PricesView({ data }: { data: Data }) {
             {canEdit && <button className="btn btn-primary" onClick={() => setOpen({ cat: current?.id ?? cats[0].id, item: null })}><Icon name="plus" size={18} />{t('Product')}</button>}
           </div>
           <FilterBar>
-            {!wide && <FilterPick label={t('Category')} value={cat} onChange={setCat} options={[{ value: '', label: t('All categories'), count: total }, ...cats.map((c) => ({ value: c.id, label: c.name, count: counts.byCat.get(c.id) ?? 0 }))]} />}
+            {!wide && <FindPick label={t('Category')} value={cat} onChange={setCat} options={[{ value: '', label: t('All categories'), count: total }, ...cats.map((c) => ({ value: c.id, label: c.name, count: counts.byCat.get(c.id) ?? 0 }))]} />}
             <FilterPick label={t('Stock')} value={stock} onChange={(v) => setStock(v as typeof stock)}
               options={[{ value: '', label: t('All stock'), count: counts.stock[''] }, { value: 'in', label: t('In stock'), count: counts.stock.in }, { value: 'out', label: t('Out of stock'), count: counts.stock.out }, { value: 'soon', label: t('Coming soon'), count: counts.stock.soon },
                 ...(canTags ? [{ value: 'new', label: t('New arrivals'), count: counts.stock.new }, { value: 'back', label: t('Back in stock'), count: counts.stock.back }] : [])]} />
@@ -515,10 +526,13 @@ function PriceCard({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen,
       {catHead && <h3 className="pgrid-head">{catHead}</h3>}
       {groupHead && <h4 className="pgrid-group">{groupHead}</h4>}
       <article className={`pcard${item.hidden ? ' price-hidden' : ''}${item.out ? ' pcard-out' : ''}${red ? ' pcard-cheaper' : ''}${out ? ' part-out' : ''}${tick ? ' with-tick' : ''}${tick?.on ? ' ticked' : ''}`}>
-        {tick && <span className="pcard-tick"><TickBox on={tick.on} onToggle={tick.onToggle} name={item.name} /></span>}
-        <span className="pcard-stock"><StockToggle cat={cat} item={item} canEdit={canEdit} /></span>
+        {/* One row on top: tick box, brand, stock. The stock pill sits in the row (never over the brand), sized to its own word. */}
+        <div className="pcard-head">
+          {tick && <span className="pcard-tick"><TickBox on={tick.on} onToggle={tick.onToggle} name={item.name} /></span>}
+          <span className="pcard-company" dir="auto" onClick={onOpen ? () => { if (!window.getSelection()?.toString()) onOpen() } : undefined}>{item.company || cat.name}</span>
+          <span className="pcard-stock"><StockToggle cat={cat} item={item} canEdit={canEdit} /></span>
+        </div>
         <Opener className="pcard-top" onOpen={onOpen}>
-          <span className="pcard-company" dir="auto">{item.company || cat.name}</span>
           <span className="row-title" dir="auto">{item.name || t('(no name)')}</span>
           <span className="pcard-tags">
             {specsOf(item).map((s) => <Chip key={s} tone="info">{s}</Chip>)}
@@ -578,6 +592,8 @@ function StockToggle({ cat, item, canEdit }: { cat: PriceCategory; item: PriceIt
   return (
     <label className={`${cls} stock-pick`} title={t('Change stock')}>
       <i aria-hidden="true" />
+      <span>{label}</span>
+      <Icon name="down" size={14} />
       <select aria-label={t('Stock')} value={state} onChange={(e) => prices.save(cat.id, item.id, stockPatch(e.target.value as StockState), item).catch(fail)}>
         {states.map((x) => <option key={x} value={x}>{t(STOCK_LABEL[x])}</option>)}
       </select>
@@ -728,9 +744,7 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, cos
       ) : undefined}
     >
       <div className="form">
-        <label><span>{t('Category')}</span>
-          <select value={cat} disabled={ro} onChange={(e) => setCat(e.target.value)}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-        </label>
+        <FindPick form label={t('Category')} value={cat} disabled={ro} onChange={setCat} options={cats.map((c) => ({ value: c.id, label: c.name }))} />
         <label><span>{t('Name')}</span><input dir="auto" value={name} readOnly={ro} onChange={(e) => setName(e.target.value)} /></label>
         {item?.kind && (
           <div className="bk-parts">

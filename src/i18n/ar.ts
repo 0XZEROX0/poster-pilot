@@ -2651,4 +2651,8 @@ export const ar: Record<string, string> = {
   'Move %name: drag, or use the up and down arrow keys': 'تحريك %name: اسحب، أو استخدم أسهم أعلى وأسفل',
   'Change category order': 'تغيير ترتيب الفئات',
   'Move categories up and down in Prices, Categories. The price list shows the categories in that order.': 'تحريك الفئات لأعلى ولأسفل في الأسعار، الفئات. قائمة الأسعار بتعرض الفئات بالترتيب ده.',
+  'Type to find…': 'اكتب للبحث…',
+  'Nothing matches': 'مفيش نتايج',
+  'Find a category…': 'دوّر على فئة…',
+  'Find a category': 'دوّر على فئة',
 }
