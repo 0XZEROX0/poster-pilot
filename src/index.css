@@ -648,6 +648,7 @@ section h2 { font-size: 0.8125rem; font-weight: 600; color: var(--muted); text-t
   .ptable-head .ptable-stock { visibility: hidden; }
   .ptable-stock .stock > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .ptable-stock .stock { padding: 0; width: 30px; justify-content: center; }
+  .ptable-stock .stock > .icon { display: none; }
   /* Only the dot shows; the stock drop-down covers it, so a tap opens the phone's own list. */
   .ptable-stock .stock-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
 }
@@ -665,15 +666,20 @@ section h2 { font-size: 0.8125rem; font-weight: 600; color: var(--muted); text-t
 .stock-in { background: var(--good-soft); color: var(--good); }
 .stock-out { background: var(--bad-soft); color: var(--bad); }
 .stock-soon { background: var(--warn-soft); color: var(--warn); }
-.stock-pick { position: relative; cursor: pointer; padding-inline-end: 6px; }
-.stock-pick select { appearance: auto; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; padding: 0; cursor: pointer; min-height: 0; width: auto; }
-.stock-pick select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+/* The pill shows the chosen word and a small arrow; the real drop-down lies invisible on top, so the pill is only as wide as its word. */
+.stock-pick { position: relative; cursor: pointer; padding-inline-end: 7px; gap: 4px; }
+.stock-pick > .icon { flex: none; opacity: 0.8; }
+.stock-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; appearance: none; border: 0; margin: 0; padding: 0; cursor: pointer; min-height: 0; font: inherit; }
+.stock-pick:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .stock-pick:hover { filter: brightness(1.15); }
 button.stock:hover { filter: brightness(1.15); }
 .pcard { position: relative; }
-.pcard-stock { position: absolute; top: 8px; inset-inline-end: 8px; }
+.pcard-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 0 14px; min-width: 0; }
+.pcard-stock { flex: none; margin-inline-start: auto; }
 .pcard-stock .stock { min-height: 26px; padding: 0 8px; font-size: 0.6875rem; }
-.pcard-company { padding-inline-end: 104px; min-height: 18px; }
+.pcard-head .pcard-company { cursor: pointer; }
+.pcard-company { flex: 1; min-width: 0; min-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcard-head:has(.pcard-tick) { padding-inline-start: 12px; }
 .pcard-out .pcard-prices { opacity: 0.55; }
 
 /* Prices as cards */
@@ -681,7 +687,7 @@ button.stock:hover { filter: brightness(1.15); }
 .pgrid-head { grid-column: 1 / -1; font-size: 1rem; font-weight: 800; margin-top: 8px; }
 .pgrid-group { grid-column: 1 / -1; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent); }
 .pcard { display: flex; flex-direction: column; background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
-.pcard-top { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 10px; text-align: start; min-width: 0; }
+.pcard-top { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 6px 14px 10px; text-align: start; min-width: 0; }
 .pcard-top:hover .row-title { color: var(--accent); }
 /* Name areas open the product but stay selectable, so a name can be copied. No pop-up for view-only roles (.p-static). */
 .ptable-name, .pcard-top { cursor: pointer; user-select: text; -webkit-user-select: text; }
@@ -2114,8 +2120,7 @@ button.hr-person:hover { background: var(--surface-2); }
 .ptable-name.with-tick > .tick { grid-row: span 2; margin-top: 2px; }
 .ptable-name.with-tick > :not(.tick) { grid-column: 2; }
 .ptable-row.ticked { background: var(--accent-soft); }
-.pcard-tick { position: absolute; z-index: 1; top: 10px; inset-inline-start: 12px; display: flex; }
-.pcard.with-tick .pcard-company { padding-inline-start: 26px; }
+.pcard-tick { display: flex; flex: none; }
 .pcard.ticked { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
 .view.prices:has(.bulk-bar) { padding-bottom: 150px; }
 .send-mode { display: grid; gap: 6px; }
@@ -2550,6 +2555,39 @@ a.nav-link { text-decoration: none; -webkit-tap-highlight-color: transparent; }
   .os-bd-meta { grid-area: meta; display: flex; flex-wrap: wrap; gap: 4px 14px; }
   .os-bd-n { font-size: 0.8rem; }
   .os-bd-n small { display: inline; color: var(--muted); }
+}
+
+/* FindPick: a drop-down you can type into (categories). Looks like the other filter drop-downs. */
+.findpick { position: relative; display: grid; gap: 4px; min-width: 0; }
+.findpick-form { gap: 6px; }
+.findpick-form > span { font-size: 0.8125rem; font-weight: 600; color: var(--text-2); }
+.findpick-btn { width: 100%; min-width: 0; min-height: 44px; padding: 8px 34px 8px 12px; border-radius: 12px; border: 1px solid var(--border); background-color: var(--surface); color: var(--text); font: inherit; font-size: 0.9rem; text-align: start; cursor: pointer; box-shadow: 0 1px 2px rgba(14, 21, 36, 0.04); background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+[dir='rtl'] .findpick-btn { padding: 8px 12px 8px 34px; background-position: 13px 50%, 18px 50%; }
+.findpick-btn b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.findpick-btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.findpick-btn:focus-visible, .findpick.open .findpick-btn { outline: 2px solid var(--accent); outline-offset: 1px; }
+.findpick-btn:disabled { opacity: 0.6; cursor: default; }
+.findpick-pop { position: absolute; z-index: 60; top: calc(100% + 6px); inset-inline-start: 0; width: max(100%, 240px); max-width: min(360px, calc(100vw - 24px)); display: grid; gap: 6px; padding: 8px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28); }
+.findpick-pop .search { width: 100%; }
+.findpick-pop ul { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto; display: grid; gap: 1px; }
+.findpick-pop li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 38px; padding: 6px 10px; border-radius: 8px; cursor: pointer; font-size: 0.9rem; }
+.findpick-pop li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.findpick-pop li > i { font-style: normal; font-size: 0.75rem; font-weight: 700; color: var(--muted); }
+.findpick-pop li[aria-selected='true'] { background: var(--accent-soft); }
+.findpick-pop li.on { font-weight: 700; color: var(--accent); }
+.findpick-pop li.none { cursor: default; color: var(--muted); }
+/* Prices side list: a small find box over the categories. */
+.cat-find { margin-bottom: 4px; }
+.cat-find input { font-size: 0.85rem; }
+.cat-none { padding: 6px 10px; margin: 0; }
+.findpick-pop .search { box-shadow: none; border: 1px solid var(--border); min-height: 40px; }
+.findpick .findpick-pop .search input, .findpick .findpick-pop .search input:focus { border: 0; box-shadow: none; outline: none; padding: 0; min-height: 38px; background: none; font-weight: 500; }
+.findpick-pop .search input:focus-visible { outline: none; }
+/* Narrow cards (two to a row on the phone): the stock pill shrinks to its coloured dot, so the brand keeps its room.
+   Tapping the dot still opens the stock list. */
+@media (max-width: 640px) {
+  .pcard-stock .stock { padding: 0; width: 26px; justify-content: center; }
+  .pcard-stock .stock > span, .pcard-stock .stock > .icon { display: none; }
 }
 /* Designer: the kept search or filters hide part of the list. */
 .filter-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--orange) 14%, transparent); border: 1px solid color-mix(in srgb, var(--orange) 40%, transparent); font-size: 0.875rem; color: var(--text); }
