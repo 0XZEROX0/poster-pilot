@@ -3,9 +3,11 @@ import { nameOf, useProfiles } from '../data/profiles'
 import { CardSize } from './CardSize'
 import { useMemo, useState } from 'react'
 import { brandIndex, brandsOf, categoryOf, formatPrice, hasOffer, isBusy, isRedo, marketOf, matchesOffer, offerOf, priceIssues, priceOf, priceQuery, stageOf, titleOf, toNumber } from '../data/logic'
-import { allowed, backend, designer, isOwner, myId, myName, ownOffer } from '../data/store'
-import { approvedText, ReviewCard, saveMode, savedMode, SkippedCard, SwipeDeck } from './Designs'
-import type { Data, MarketHit, Post } from '../data/types'
+import { allowed, backend, designer, isOwner, myId, myName, ownOffer, seesOffers } from '../data/store'
+import { offerCalc, offerTypeLabel, OFFER_TYPES, verdictOf } from '../data/offers'
+import { usePrices } from '../data/prices'
+import { ReviewCard, saveMode, savedMode, SkippedCard, SwipeDeck } from './Designs'
+import type { Data, MarketHit, OfferType, Post, Product } from '../data/types'
 import { t, tn } from '../i18n'
 import { MissingPrices } from './PriceCheck'
 import { Poster } from './Poster'
@@ -26,16 +28,13 @@ const mayRedo = (p: Post) => stageOf(p) === 'offer' && offerOf(p) === 'waiting' 
 const askRedo = (id: string) => backend.updatePost(id, { feedback: 'Redo' })
 /** Management, or anyone who may delete posts, can delete an offer from its card. */
 const mayDelete = () => allowed('delete') || allowed('offers.manage')
-/** The design is made as soon as the offer is added, so it is often ready (and not being made again) before anyone decides. */
-const designReady = (p: Post) => Boolean(p.posterUrl) && p.photoStatus.trim() === 'OK' && !isBusy(p) && !isRedo(p)
 /**
- * Approves an offer. When its design is ready and the person may approve designs, the design is approved with it,
- * so the post goes straight to the Planner; otherwise the design waits under Designs once it is made.
+ * Approves an offer: it leaves Offers and goes to Designer, where its poster waits under Designs once it is made
+ * (the poster maker starts on it when the offer is added, so it is often ready already).
  */
 function approveOffer(p: Post) {
-  const both = designReady(p) && allowed('designs.approve')
-  return backend.updatePost(p.id, { offer: 'Approved', offerBy: myName(), offerNote: '', ...(both ? { feedback: 'Done' as const } : {}) })
-    .then(() => showToast(t(both ? approvedText(p) : designReady(p) ? 'Offer approved. Its design waits under Designs.' : 'Offer approved. Its design shows under Designs when it is made.')))
+  return backend.updatePost(p.id, { offer: 'Approved', offerBy: myName(), offerNote: '' })
+    .then(() => showToast(t('Offer approved. It went to Designer for its poster.')))
 }
 const ago = (ms: number) => new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 
@@ -103,8 +102,32 @@ function BuildingCard({ post: p, onOpen }: { post: Post; onOpen: (id: string) =>
   )
 }
 
-/** One offer waiting for a decision: its design (made automatically), what is in it, who made it, and the decision buttons. */
-function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: string) => void; noBefore: boolean }) {
+/**
+ * The offer added up: each product's list price, their total, the offer price and what the customer saves. The
+ * competitor side is in MarketBox below (checked for this offer by the engine).
+ */
+function OfferMath({ post: p, products }: { post: Post; products: Product[] }) {
+  const { cats } = usePrices()
+  const byName = new Map(products.map((x) => [x.name, x]))
+  const calc = offerCalc(p.items.map((it) => ({ name: it.name, price: byName.get(it.name)?.price ?? '' })), cats)
+  const offer = toNumber(priceOf(p))
+  const v = verdictOf(offer, calc)
+  if (!p.items.length) return null
+  return (
+    <div className="offer-math">
+      <ul>
+        {calc.lines.map((l, i) => <li key={i}><span dir="auto">{l.name}</span><b dir="ltr">{l.ours ? egp(l.ours) : '—'}</b></li>)}
+        {calc.lines.length > 1 && <li className="offer-math-total"><span>{t('Items added up')}</span><b dir="ltr">{calc.total ? egp(calc.total) : '—'}</b></li>}
+        <li className="offer-math-total"><span>{t('Offer price')}</span><b dir="ltr">{offer ? egp(offer) : '—'}</b></li>
+      </ul>
+      {p.offerType === 'gift' && p.giftMin ? <p className="small">{tn('Free with any order above %n EGP', { n: p.giftMin.toLocaleString('en-US') })}</p> : null}
+      {v.saving !== null && v.saving !== 0 && <p className={`small ${v.saving > 0 ? 'good' : 'bad'}`}>{v.saving > 0 ? t('The customer saves') : t('More than the items cost on their own by')} <b dir="ltr">{egp(Math.abs(v.saving))} ({Math.abs(v.savingPct ?? 0)}%)</b></p>}
+    </div>
+  )
+}
+
+/** One offer waiting for a decision: its kind, what is in it added up, the competitor prices, who made it, and the decision buttons. */
+function OfferCard({ post: p, onOpen, noBefore, products }: { post: Post; onOpen: (id: string) => void; noBefore: boolean; products: Product[] }) {
   useProfiles()
   const back = useSendTo(p)
   const [deleting, setDeleting] = useState(false)
@@ -117,7 +140,8 @@ function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: str
   // Redo (with an optional note). A sent-back offer goes back to waiting with it; without a note that is only for
   // its maker or the owner (the same people as Send again).
   const plainBack = p.createdBy === myId() || isOwner()
-  const showRedo = rejected ? mayNote(p) || plainBack : mayRedo(p) && (mayEdit || mayNote(p))
+  // A waiting offer's poster is not shown here (it is for Designer once approved), so only a sent-back one offers Redo.
+  const showRedo = rejected && (mayNote(p) || plainBack)
   const redoBox = useRedo(p, (extra = {}) => backend.updatePost(p.id, { ...(rejected ? { offer: '' as const } : {}), feedback: 'Redo', ...extra })
     .then(() => showToast(t(extra.redoAsk ? 'Making the design again with your note' : 'Making the design again'))), { label: 'Redo design', className: 'btn btn-ghost', plainOk: rejected ? plainBack : mayEdit })
   const remove = () => backend.removePost(p.id).then(() => showToast(t('Deleted')))
@@ -125,17 +149,19 @@ function OfferCard({ post: p, onOpen, noBefore }: { post: Post; onOpen: (id: str
   const again = () => backend.updatePost(p.id, { offer: '' }).then(() => showToast(t('Sent for approval again')))
   return (
     <article className={`card offer${rejected ? ' card-problem' : ''}`}>
-      {/* The design, made automatically when the offer was added. A sent-back offer only shows one it already has. */}
-      {(approved ? Boolean(p.posterUrl) : (!rejected || Boolean(p.posterUrl))) && <div className="card-poster"><Poster post={p} zoom /></div>}
+      {/* Offers are decided on their products and price; the poster is for Designer once approved. A design that was
+          sent back from Designer shows here with its poster, so its maker sees what to change. */}
+      {rejected && Boolean(p.posterUrl) && <div className="card-poster"><Poster post={p} zoom /></div>}
       <div className="card-body">
+        {p.offerType && <p><Chip tone="info">{t(offerTypeLabel(p.offerType))}</Chip></p>}
         <h3 dir="auto">{titleOf(p)}</h3>
-        {p.items.length > 1 && <ul className="offer-items">{p.items.map((it, i) => <li key={i} dir="auto">{it.name}</li>)}</ul>}
         <p className="price offer-price">
           <span dir="ltr"><b>{formatPrice(priceOf(p))} EGP</b>{hasOffer(p) && <> <s>{formatPrice(p.priceBefore)}</s></>}</span> <span className="muted">· {p.style}</span>
         </p>
         {noBefore && <p><Chip tone="bad">{t('No Price before')}</Chip></p>}
         {p.details && <p className="muted small" dir="auto">{p.details}</p>}
         {approved && <p className="post-state"><StageChip post={p} /></p>}
+        <OfferMath post={p} products={products} />
         {!rejected && !approved && <MarketBox post={p} />}
         <p className="muted small">{p.createdByName ? `${t('Made by')} ${nameOf(p.createdBy, p.createdByName)}` : t('Added in the sheet')}</p>
         {!approved && <RedoNoteResult post={p} />}
@@ -194,33 +220,37 @@ function sortOffers(list: Post[], order: Order) {
 }
 
 type Show = '' | 'offers' | 'designs' | 'building' | 'back' | 'skipped'
-const SHOWS: { id: Exclude<Show, ''>; label: string }[] = [
-  { id: 'offers', label: 'Offers' }, { id: 'designs', label: 'Designs' }, { id: 'building', label: 'Being built' }, { id: 'back', label: 'Sent back' },
-  { id: 'skipped', label: 'Skipped' },
+const SHOWS: { id: Exclude<Show, ''>; label: string; part: Part }[] = [
+  { id: 'offers', label: 'Waiting for approval', part: 'offers' }, { id: 'back', label: 'Sent back', part: 'offers' },
+  { id: 'designs', label: 'Designs', part: 'designs' }, { id: 'building', label: 'Being built', part: 'designs' }, { id: 'skipped', label: 'Skipped', part: 'designs' },
 ]
+/** Which app this is: Offers (in Shop) or Designer. */
+export type Part = 'offers' | 'designs'
 
 /**
- * Offers and their designs in one place (Offers and Review were two apps before the design was made on the offer):
- * offers waiting for approval, finished designs waiting for theirs, sent-back offers and skipped posters. Once approved, a post leaves Designer for the Planner (where it gets its date and time).
+ * Two apps on one screen. Offers (in Shop, perm 'offers.page'): offers waiting for a decision, added up and compared
+ * with the competitors, and offers that were sent back. Designer: approved offers' posters waiting for approval, posters
+ * being built, and skipped ones. Once a design is approved, the post leaves Designer for the Planner.
  */
-export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) => void }) {
-  const [query, setQuery] = useKept('offers.search', '')
-  const [category, setCategory] = useKept('offers.category', '')
-  const [show, setShow] = useKept<Show>('offers.show', '')
-  const [brand, setBrand] = useKept('offers.brand', '')
+export function OffersView({ data, onOpen, part = 'designs' }: { data: Data; onOpen: (id: string) => void; part?: Part }) {
+  // Each app keeps its own search and filters.
+  const k = part === 'offers' ? 'deals' : 'offers'
+  const [query, setQuery] = useKept(`${k}.search`, '')
+  const [category, setCategory] = useKept(`${k}.category`, '')
+  const [show, setShow] = useKept<Show>(`${k}.show`, '')
+  const [brand, setBrand] = useKept(`${k}.brand`, '')
+  const [type, setType] = useKept<'' | OfferType>('deals.type', '')
   const [mode, setModeState] = useState(savedMode)
   const setMode = (m: 'cards' | 'swipe') => { setModeState(m); saveMode(m) }
-  // What a role sees here is what it saw on the two pages before: Offers, and Review (designs).
   const sees = designer()
-  const seesOffers = sees.offers
-  const seesDesigns = sees.designs
-  const pending = seesOffers ? data.posts.filter((p) => stageOf(p) === 'offer') : []
+  const seesDesigns = part === 'designs' && sees.designs
+  const pending = part === 'offers' && seesOffers() ? data.posts.filter((p) => stageOf(p) === 'offer') : []
   const designsAll = seesDesigns ? data.posts.filter((p) => stageOf(p) === 'review') : []
   // Skipped posters that do have a poster: the ones worth a second look.
   const skippedAll = seesDesigns ? data.posts.filter((p) => stageOf(p) === 'skipped' && (p.posterUrl || p.kind)) : []
   // Posters still being made (an offer sent to Designer and approved at once, or a design being made again): shown with
   // their 'being built' tile so they do not vanish from Designer until the poster is ready (perm 'designs.building').
-  const buildingAll = sees.building ? data.posts.filter((p) => !p.kind && stageOf(p) === 'building') : []
+  const buildingAll = part === 'designs' && sees.building ? data.posts.filter((p) => !p.kind && stageOf(p) === 'building') : []
   const all = [...pending, ...designsAll, ...buildingAll, ...skippedAll]
   // Search by item name (also category, brand and style), like the other pages, or by price (500 EGP either way).
   const [order, setOrderState] = useState<Order>(savedOrder)
@@ -239,7 +269,11 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
   const brandOn = brand !== '' && all.some((p) => brandMap.get(p.id)!.includes(brand))
   const okBrand = (p: Post) => !brandOn || brandMap.get(p.id)!.includes(brand)
   const okCategory = (p: Post) => !categoryOn(all, category) || categoryOf(p) === category
-  const found = all.filter((p) => okCategory(p) && okBrand(p) && matchesOffer(p, query))
+  // The kind of offer (Offers only): one product, hardware bundle, accessories bundle, full build, gift, other.
+  const types = OFFER_TYPES.filter((x) => pending.some((p) => p.offerType === x.id))
+  const typeOn = part === 'offers' && type !== '' && types.some((x) => x.id === type)
+  const okType = (p: Post) => !typeOn || p.offerType === type
+  const found = all.filter((p) => okCategory(p) && okBrand(p) && okType(p) && matchesOffer(p, query))
   // A price search in the list order shows the closest price first.
   const want = priceQuery(query)
   const sorted = want !== null && order === 'list'
@@ -263,40 +297,41 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
   const swipe = active === 'designs' && mode === 'swipe'
   // Category numbers follow the Show choice and the search, so they count what picking them would list.
   const inShow = (p: Post) => matchesOffer(p, query) && (active ? inGroup[active](p) : !skippedAll.includes(p))
-  const forCategory = all.filter((p) => inShow(p) && okBrand(p))
-  const forBrand = all.filter((p) => inShow(p) && okCategory(p))
+  const forCategory = all.filter((p) => inShow(p) && okBrand(p) && okType(p))
+  const forBrand = all.filter((p) => inShow(p) && okCategory(p) && okType(p))
+  const forType = all.filter((p) => inShow(p) && okCategory(p) && okBrand(p))
   // Every brand any of these posts has, A to Z with Other last; each counts what picking it would show.
   const brandNames = [...new Set(all.flatMap((p) => brandMap.get(p.id)!))].sort((a, b) => (a === 'Other' ? 1 : b === 'Other' ? -1 : a.localeCompare(b)))
   const bulk = useBulk(swipe ? [] : listed.map((p) => p.id))
-  if (!all.length) return <Empty icon="offer" text={t('Nothing is waiting. A new offer shows up here with its design until it is approved.')} />
+  if (!all.length) return <Empty icon={part === 'offers' ? 'offer' : 'designer'} text={t(part === 'offers' ? 'No offers are waiting. Press New offer to put one together: it shows here, added up and compared with the competitors, until it is approved and goes to Designer.' : 'Nothing is waiting. Approved offers show up here with their designs.')} />
   const post = (id: string) => listed.find((p) => p.id === id)
   // Only a waiting offer that someone else made can be decided, the same as on its card.
   const open = (id: string) => { const p = post(id); return p && stageOf(p) === 'offer' && offerOf(p) === 'waiting' && !ownOffer(p) ? p : null }
   const design = (id: string) => { const p = post(id); return p && designsAll.includes(p) ? p : null }
   const actions: BulkAction[] = [
-    ...(allowed('offers.approve') || seesDesigns ? [
-      // A waiting offer is approved (with its design when that is ready); a finished design is approved.
+    ...((part === 'offers' && allowed('offers.approve')) || seesDesigns ? [
+      // Offers: a waiting offer is approved and goes to Designer. Designer: a finished design is approved.
       { label: 'Approve', icon: 'check', tone: 'primary' as const, run: (id: string) => { const p = open(id); if (p && allowed('offers.approve')) return approveOffer(p); return design(id) ? backend.updatePost(id, { feedback: 'Done' }) : false } },
     ] : []),
     ...(allowed('offers.approve') ? [
       { label: mayChoose() ? 'Send to maker' : 'Send back', run: (id: string) => { const p = post(id); return p && maySendBack(p) ? sendToMaker(p) : false } },
     ] : []),
-    // Makes the design again: a waiting offer's (one that is being made already is skipped), or a finished one.
-    ...(mayEditOffer() ? [{ label: 'Redo design', icon: 'redo', run: (id: string) => { const p = post(id); if (p && mayRedo(p)) return askRedo(id); const d = design(id); return d && !d.kind ? askRedo(id) : false } }] : []),
+    // Makes a finished design again (Designer only).
+    ...(part === 'designs' && mayEditOffer() ? [{ label: 'Redo design', icon: 'redo', run: (id: string) => { const p = post(id); if (p && mayRedo(p)) return askRedo(id); const d = design(id); return d && !d.kind ? askRedo(id) : false } }] : []),
     ...(seesDesigns ? [
       { label: 'Skip', icon: 'skip', run: (id: string) => (design(id) ? backend.updatePost(id, { feedback: 'ignore' }) : false) },
       // Skipped posters show only under their own chip, so this is offered there only.
       ...(active === 'skipped' ? [{ label: 'Back to Designs', icon: 'redo', run: (id: string) => { const p = post(id); return p && skippedAll.includes(p) ? backend.updatePost(id, { feedback: '' }) : false } }] : []),
     ] : []),
     // Asks the engine for fresh competitor prices, like Check again on each card. Sent-back offers have no prices.
-    { label: 'Check prices again', icon: 'redo', run: (id: string) => { const p = post(id); return p && stageOf(p) === 'offer' && offerOf(p) === 'waiting' ? backend.updatePost(id, { marketAsk: Date.now() }) : false } },
+    ...(part === 'offers' ? [{ label: 'Check prices again', icon: 'redo', run: (id: string) => { const p = post(id); return p && stageOf(p) === 'offer' && offerOf(p) === 'waiting' ? backend.updatePost(id, { marketAsk: Date.now() }) : false } }] : []),
     // A post on the Facebook schedule is skipped: the engine would refuse to delete it until its schedule is cancelled.
     ...(mayDelete() ? [{ label: 'Delete', icon: 'trash', tone: 'danger' as const, confirm: true, run: (id: string) => { const p = post(id); return p && !onSchedule(p) ? backend.removePost(id) : false } }] : []),
   ]
   const card = (p: Post) => designsAll.includes(p) ? <ReviewCard post={p} onOpen={onOpen} />
     : buildingAll.includes(p) ? <BuildingCard post={p} onOpen={onOpen} />
     : skippedAll.includes(p) ? <SkippedCard post={p} onOpen={onOpen} />
-    : <OfferCard post={p} onOpen={onOpen} noBefore={priceIssues(p, data.products).missing} />
+    : <OfferCard post={p} onOpen={onOpen} noBefore={priceIssues(p, data.products).missing} products={data.products} />
   const cards = (list: Post[]) => <div className="cards">{list.map((p) => <Pick key={p.id} bulk={bulk} id={p.id} show={actions.length > 0}>{card(p)}</Pick>)}</div>
   const group = (id: Exclude<Show, ''>, title: string) => lists[id].length > 0 && (
     <section>
@@ -304,15 +339,15 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
       {cards(lists[id])}
     </section>
   )
-  const chips = SHOWS.filter((x) => totals[x.id] > 0)
+  const chips = SHOWS.filter((x) => x.part === part && totals[x.id] > 0)
   // The search and filters are kept between visits, so say plainly when they hide part of the list (the menu number
   // counts everything), with one button that shows it all again.
   const scopeTotal = active ? totals[active] : all.filter((p) => !skippedAll.includes(p)).length
-  const narrowed = Boolean(query.trim()) || categoryOn(all, category) || brandOn
+  const narrowed = Boolean(query.trim()) || categoryOn(all, category) || brandOn || typeOn
   const hiddenNote = narrowed && listed.length < scopeTotal && (
     <p className="filter-note" role="status">
       <span>{query.trim() ? tn('Showing %shown of %total: the search "%q" and filters hide the rest.', { shown: listed.length, total: scopeTotal, q: query.trim() }) : tn('Showing %shown of %total: the filters hide the rest.', { shown: listed.length, total: scopeTotal })}</span>
-      <button className="link" onClick={() => { setQuery(''); setCategory(''); setBrand('') }}>{t('Show all')}</button>
+      <button className="link" onClick={() => { setQuery(''); setCategory(''); setBrand(''); setType('') }}>{t('Show all')}</button>
     </p>
   )
   return (
@@ -332,6 +367,10 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (id: string) 
         {chips.length > 1 && (
           <FilterPick label={t('Show')} value={active || ''} onChange={(v) => setShow(v as Show)}
             options={[{ value: '', label: t('All'), count: sorted.filter((p) => !skippedAll.includes(p)).length }, ...chips.map((x) => ({ value: x.id, label: t(x.label), count: lists[x.id].length }))]} />
+        )}
+        {part === 'offers' && types.length > 0 && (
+          <FilterPick label={t('Kind of offer')} value={typeOn ? type : ''} onChange={(v) => setType(v as '' | OfferType)}
+            options={[{ value: '', label: t('All kinds'), count: forType.length }, ...types.map((x) => ({ value: x.id, label: t(x.label), count: forType.filter((p) => p.offerType === x.id).length }))]} />
         )}
         <CategoryPick posts={forCategory} from={all} value={category} onChange={setCategory} />
         {brandNames.length > 1 && (

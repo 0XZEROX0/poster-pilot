@@ -12,12 +12,13 @@ import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, onSnapsh
 //   roles/{id}       { name, perms, pages }                    the roles the owner made, and what each may do
 
 /** What a role may do. The same list is in firestore.rules, which is what really enforces it. */
-export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote', 'fix.items', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish'] as const
+export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote', 'fix.items', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page'] as const
 export type Perm = (typeof PERMS)[number]
 export const PERM_LABEL: Record<Perm, [string, string]> = {
-  'offers.view': ['See offers', 'See the offers in Designer and their price comparison, without approving or changing anything.'],
+  'offers.page': ['Open Offers', 'Open Offers in Shop: put an offer together (what kind of offer, its products and its price), see the products added up and how the price compares with the competitors, and follow it until it is approved and goes to Designer.'],
+  'offers.view': ['See offers', 'See the offers and their price comparison, without approving or changing anything.'],
   'offers.create': ['Create offers', 'Make a new post and edit its items, prices and caption.'],
-  'offers.approve': ['Approve offers', 'Approve or send back offers made by other people.'],
+  'offers.approve': ['Approve offers', 'Approve or send back offers made by other people. An approved offer goes to Designer for its poster.'],
   'offers.manage': ['Manage all offers', 'For management: edit any offer (products, prices, caption), also after it was approved, and delete it, as long as it is not on the Facebook schedule or posted. Approved offers wait in the Planner.'],
   'designs.approve': ['Approve designs', 'Approve, redo or skip finished posters (Designs).'],
   fix: ['Fix problems', 'Retry, change photos and ignore errors in Fix.'],
@@ -106,22 +107,25 @@ export const PAGES = ['prices', 'builder', 'offers', 'review', 'fix', 'calendar'
 export type Page = (typeof PAGES)[number]
 /** The pages that show posts. Which of them a role sees decides which posts it may read. */
 export const POST_PAGES: Page[] = ['offers', 'review', 'fix', 'calendar', 'posted', 'database']
-/** The app where offers and their designs are approved (it was Offers and Review, then Offers & Approvals). */
+/** The app where designs (posters) are approved (it was Review, then Offers & Approvals). Its tab id is still `offers`. */
 export const OFFERS_APP = 'Designer'
-export const PAGE_LABEL: Record<Page, string> = { prices: 'Prices', builder: 'Builder', offers: OFFERS_APP, review: 'Designs', fix: 'Fix', calendar: 'Planner', posted: 'Posted', database: 'Database' }
 /**
- * Stored page ids that are one app in the menu now. Offers and Review (designs) became the one Designer app, but roles
- * keep both ids (they also decide which posts a role may read, in the rules too), so Settings > Roles shows one
- * Designer page that gives or takes both together. A role saved with only one of them keeps what it had until changed.
+ * Role pages. 'offers' is the Offers app in Shop (tab `deals`) and 'review' is Designer (tab `offers`, an old name).
+ * Each also decides which posts a role may read (offers, designs), in the rules too.
  */
-export const PAGE_PARTS: Partial<Record<Page, Page[]>> = { offers: ['offers', 'review'] }
+export const PAGE_LABEL: Record<Page, string> = { prices: 'Prices', builder: 'Builder', offers: 'Offers', review: OFFERS_APP, fix: 'Fix', calendar: 'Planner', posted: 'Posted', database: 'Database' }
+/**
+ * Stored page ids that are one app in the menu. From 2026-11-30 to 2026-12-15 Offers and Designs were one Designer app;
+ * Offers has its own app in Shop again, so none are joined now. Roles saved then have both, so they keep both apps.
+ */
+export const PAGE_PARTS: Partial<Record<Page, Page[]>> = {}
 export const partsOf = (p: Page): Page[] => PAGE_PARTS[p] ?? [p]
 /** Whether a role has a menu page: 'all' of its stored ids, 'some' of them, or 'none'. */
 export const pageState = (pages: Page[], p: Page): 'all' | 'some' | 'none' => {
   const n = partsOf(p).filter((x) => pages.includes(x)).length
   return n === 0 ? 'none' : n === partsOf(p).length ? 'all' : 'some'
 }
-/** The pages as Settings > Roles shows them (Designs is part of Designer). */
+/** The pages as Settings > Roles shows them. */
 export const MENU_PAGES: Page[] = PAGES.filter((p) => !Object.entries(PAGE_PARTS).some(([k, parts]) => k !== p && parts!.includes(p)))
 /** One part of the app in Settings > Roles: the pages it adds to the menu and its permissions, in small sections. */
 export type PermGroup = { id: string; title: string; hint: string; icon: string; pages: Page[]; sections: { title: string; perms: Perm[] }[]; perms: Perm[] }
@@ -131,16 +135,16 @@ const group = (g: Omit<PermGroup, 'perms'>): PermGroup => ({ ...g, perms: g.sect
  * can be given it. Only the screen is arranged here: the stored permission ids never change.
  */
 export const PERM_GROUPS: PermGroup[] = [
-  group({ id: 'prices', title: 'Prices and Builder', hint: 'The price list, PC builds and bundles, and quotes.', icon: 'prices', pages: ['prices', 'builder'], sections: [
+  group({ id: 'prices', title: 'Shop', hint: 'The price list, PC builds and bundles, quotes, and offers.', icon: 'prices', pages: ['prices', 'builder', 'offers'], sections: [
     { title: 'Price list', perms: ['prices.edit', 'prices.soon', 'prices.categories', 'prices.order', 'prices.bulk', 'prices.builds', 'prices.quick', 'prices.tags', 'prices.filters'] },
     { title: 'Hidden prices', perms: ['prices.web', 'cost'] },
     { title: 'Website', perms: ['prices.weblink', 'prices.webpage', 'prices.webpage.link', 'prices.webpage.publish', 'prices.onlybuild'] },
     { title: 'Send to Designer', perms: ['prices.designer', 'prices.bundles.send', 'prices.builds.send'] },
     { title: 'Send to a member', perms: ['prices.sendto'] },
     { title: 'Quotes', perms: ['quotes.all', 'quotes.discount', 'quotes.edit'] },
+    { title: 'Offers', perms: ['offers.page', 'offers.view', 'offers.create', 'offers.approve', 'offers.manage'] },
   ] }),
-  group({ id: 'designer', title: OFFERS_APP, hint: 'Offers and their designs in one place, fixing problems, and the database.', icon: 'designer', pages: ['offers', 'fix', 'database'], sections: [
-    { title: 'Offers', perms: ['offers.view', 'offers.create', 'offers.approve', 'offers.manage'] },
+  group({ id: 'designer', title: OFFERS_APP, hint: 'The posters of approved offers, fixing problems, and the database.', icon: 'designer', pages: ['review', 'fix', 'database'], sections: [
     { title: 'Designs', perms: ['designs.approve', 'designs.building', 'designs.sendto', 'designs.redonote'] },
     { title: 'Photos, fixes and captions', perms: ['builds.photos', 'fix', 'fix.items', 'templates.edit'] },
     { title: 'Deleting', perms: ['delete'] },
@@ -215,7 +219,7 @@ export function newCode(): string {
 
 const out = (access: Access): Standing => ({ access, role: '', roleName: '', perms: [], pages: [] })
 /** Permissions that came after roles were first saved. A role saved before one existed (no `v`, or a lower one) keeps seeing it, so nothing disappears. */
-const ROLE_VERSION = 24
+const ROLE_VERSION = 25
 // HR is off unless the owner ticks it for a role (they test it with some people first), so 'hr.clock' is not given to older roles.
 // Quick view of builds and bundles only shows what the role already sees, so roles saved before it get it too.
 // Everyone already in gets the bell (notifications), the Hub (their own tasks), messages, the New arrival / Back in stock tags
@@ -249,7 +253,10 @@ const ADDED_IF: [number, Perm, Perm[]][] = [[5, 'prices.bundles.send', ['designs
   // Changing the order of categories goes to roles saved before it that manage categories. The database rules hold the same.
   [23, 'prices.order', ['prices.categories']],
   // Marking products Coming soon goes to roles saved before it that edit prices (they could already set the stock).
-  [24, 'prices.soon', ['prices.edit']]]
+  [24, 'prices.soon', ['prices.edit']],
+  // The Offers app in Shop goes to roles saved before it that could already see, make, approve or manage offers.
+  // The database rules hold the same.
+  [25, 'offers.page', ['offers.view', 'offers.create', 'offers.approve', 'offers.manage']]]
 export const asRole = (id: string, data: { name?: string; perms?: string[]; pages?: string[]; v?: number } | undefined): RoleDef | null => {
   if (!data) return null
   const v = typeof data.v === 'number' ? data.v : 1

@@ -3,7 +3,9 @@ import { buildCaption, commonTitle, duplicatesOf, formatPrice, maxItems, stageOf
 import { allowed, backend, myName } from '../data/store'
 import { autoHero, POSTER_SLOTS } from '../data/bundles'
 import { slotOf } from '../data/builder'
-import type { BuildHero, Data, NewPost, Post, PostBuild, PostItem, Product } from '../data/types'
+import type { BuildHero, Data, NewPost, OfferType, Post, PostBuild, PostItem, Product } from '../data/types'
+import { giftLine, offerCalc, OFFER_TYPES, verdictOf } from '../data/offers'
+import { usePrices } from '../data/prices'
 import { t, tn } from '../i18n'
 import { ProductSearch } from './ProductSearch'
 import { Sheet } from './Sheet'
@@ -19,7 +21,11 @@ import { VersionPicker, type PickedVersion } from './VersionPicker'
 // which part stands in the middle of the poster.
 // A bundle ('Send bundles to Designer') comes with `startBundle`: its products are the items, one offer with all of them,
 // each with its own photo, name and place on the poster, like a design made by adding the products (up to 4).
-export function NewPostSheet({ data, onClose, start, startPrices, startBuild, startBundle }: { data: Data; onClose: () => void; start?: Product[]; startPrices?: { before: string; after: string }; startBuild?: PostBuild; startBundle?: boolean }) {
+// On the Offers page (`offer`, perm 'offers.page') it is "New offer": the person says what kind of offer it is, and the
+// form adds up the products and compares the offer price with the competitors before it is sent for approval.
+export function NewPostSheet({ data, onClose, start, startPrices, startBuild, startBundle, offer = false }: { data: Data; onClose: () => void; start?: Product[]; startPrices?: { before: string; after: string }; startBuild?: PostBuild; startBundle?: boolean; offer?: boolean }) {
+  const [offerType, setOfferType] = useState<OfferType | ''>('')
+  const [giftMin, setGiftMin] = useState('')
   const [picked, setPicked] = useState<Product[]>(start ?? [])
   const fromPrices = Boolean(start)
   // One offer for each ticked product, or one offer with them all (only up to 3).
@@ -60,6 +66,7 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild, st
   const items: PostItem[] = fromPhotos
     ? versions.map((v) => ({ category: picked[0].category, name: picked[0].name, manualPhoto: v.src, nextPhoto: false, ...(v.label.trim() ? { label: v.label.trim() } : {}) }))
     : picked.map((p): PostItem => ({ category: p.category, name: p.name, manualPhoto: '', nextPhoto: false }))
+  const gift = Math.round(toNumber(giftMin))
   const draft: NewPost = {
     items,
     ...(variants ? { variants: true, title: title.trim() || (fromPhotos ? picked[0].name : commonTitle(picked.map((p) => p.name))) } : {}),
@@ -67,6 +74,8 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild, st
     priceBefore: before, priceAfter, style, details, captionStyle, postDate, postTime,
     ...(build ? { build } : {}),
     ...(STORIES_ON && story ? { story: 'fb+ig' as const } : {}),
+    ...(offer && offerType ? { offerType } : {}),
+    ...(offer && offerType === 'gift' && gift > 0 ? { giftMin: gift, details: details.trim() || giftLine(gift) } : {}),
   }
   // Posts that already use these products, so the same offer is not made twice by accident.
   const dup = duplicatesOf(picked.map((p) => p.name), data.posts)
@@ -96,6 +105,8 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild, st
     if (selfApprove) await backend.updatePost(id, { offer: 'Approved', offerBy: myName(), offerNote: '' })
   }
   async function create() {
+    if (offer && !offerType) return setError(t('Choose what kind of offer this is.'))
+    if (offer && offerType === 'gift' && gift <= 0) return setError(t('Type the order amount the gift comes with.'))
     if (!picked.length) return setError(t('Pick at least one product.'))
     if (eachOn) {
       setBusy(true)
@@ -114,14 +125,26 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild, st
     if (variants && items.length < 2) return setError(t(picked.length === 1 ? 'Tap at least 2 versions on the website photos.' : 'Pick at least 2 versions.'))
     if (picked.length > max) return setError(t(startBundle ? 'Up to 4 products on one poster. Remove some.' : 'Up to 3 products. Tick "Versions of one product" for 4.'))
     await send(draft)
-    showToast(t(selfApprove ? 'Offer sent to Designer. Its design waits under Designs.' : fromPrices ? 'Offer sent to Designer' : 'Post created'))
+    showToast(t(offer ? 'Offer sent for approval' : selfApprove ? 'Offer sent to Designer. Its design waits under Designs.' : fromPrices ? 'Offer sent to Designer' : 'Post created'))
     onClose()
   }
-  const createLabel = eachOn ? tn('Send %n offers', { n: picked.length }) : fromPrices ? t(dup.same.length ? 'Send anyway' : 'Send to Designer') : t(dup.same.length ? 'Create anyway' : 'Create offer')
+  const createLabel = offer ? t(dup.same.length ? 'Send anyway' : 'Send for approval') : eachOn ? tn('Send %n offers', { n: picked.length }) : fromPrices ? t(dup.same.length ? 'Send anyway' : 'Send to Designer') : t(dup.same.length ? 'Create anyway' : 'Create offer')
 
   return (
-    <Sheet title={t(fromPrices ? 'Send to Designer' : 'New design')} onClose={onClose} footer={<button className="btn btn-primary" disabled={busy} onClick={create}><Icon name={fromPrices ? 'designer' : 'plus'} size={18} />{createLabel}</button>}>
+    <Sheet title={t(offer ? 'New offer' : fromPrices ? 'Send to Designer' : 'New design')} onClose={onClose} footer={<button className="btn btn-primary" disabled={busy} onClick={create}><Icon name={offer ? 'check' : fromPrices ? 'designer' : 'plus'} size={18} />{createLabel}</button>}>
       <div className="form narrow">
+        {offer && <>
+          <label><span>{t('Kind of offer')}</span>
+            <select value={offerType} onChange={(e) => { setOfferType(e.target.value as OfferType | ''); setError('') }} autoFocus>
+              <option value="">{t('Choose…')}</option>
+              {OFFER_TYPES.map((x) => <option key={x.id} value={x.id}>{t(x.label)}</option>)}
+            </select>
+          </label>
+          {offerType && <p className="hint">{t(OFFER_TYPES.find((x) => x.id === offerType)!.hint)}</p>}
+          {offerType === 'gift' && (
+            <label><span>{t('Free with any order above (EGP)')}</span><input inputMode="numeric" dir="ltr" value={giftMin} placeholder="1000" onChange={(e) => { setGiftMin(e.target.value); setError('') }} /></label>
+          )}
+        </>}
         {fromPrices && !startBundle && picked.length > 1 && (
           <div className="send-mode">
             <div className="seg" role="group" aria-label={t('How to send them')}>
@@ -164,7 +187,7 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild, st
               ))}
             </div>
           )}
-          {picked.length < max && !fromPhotos && !build && <ProductSearch products={data.products} skip={picked.map((p) => p.name)} onPick={add} autoFocus />}
+          {picked.length < max && !fromPhotos && !build && <ProductSearch products={data.products} skip={picked.map((p) => p.name)} onPick={add} autoFocus={!offer} />}
         </label>
         {build ? <BuildParts build={build} onHero={setHero} /> : <>
         <p className="hint">{error ? <b className="bad">{error}</b> : t(startBundle ? 'Every product of the bundle is its own item on the poster, with its own photo. Up to 4.' : variants ? 'Pick the product, then tap its versions on the website photos. Or add up to 4 products from the list.' : 'Add up to 3 products.')}</p>
@@ -193,6 +216,7 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild, st
           <label><span>{t('Price before')}</span><input inputMode="numeric" dir="ltr" value={before} onChange={(e) => setPriceBefore(e.target.value)} /></label>
           <label><span>{t('Offer price (optional)')}</span><input inputMode="numeric" dir="ltr" value={priceAfter} onChange={(e) => setPriceAfter(e.target.value)} /></label>
         </div>
+        {offer && picked.length > 0 && <OfferCalcBox products={fromPhotos ? picked.slice(0, 1) : picked} price={toNumber(priceAfter || before)} />}
         </>}
         <div className="two">
           <label><span>{t('Style')}</span>
@@ -256,5 +280,47 @@ function BuildParts({ build, onHero }: { build: PostBuild; onHero: (h: BuildHero
         </select>
       </label>
     </>
+  )
+}
+
+const egp = (n: number) => `${n.toLocaleString('en-US')} EGP`
+
+/**
+ * The offer added up while it is made: each product's list price and the cheapest in-stock competitor price (from the
+ * price list's daily competitor check), both totals, and how the offer price compares. The offer card checks the
+ * competitors again for the offer itself once it is sent.
+ */
+function OfferCalcBox({ products, price }: { products: Product[]; price: number }) {
+  const { cats, loaded } = usePrices()
+  const calc = offerCalc(products, cats)
+  const v = verdictOf(price, calc)
+  return (
+    <div className={`market offer-calc market-${v.tone === 'unknown' ? 'partial' : v.tone}`}>
+      <div className="market-head"><b>{t('Offer calculation')}</b></div>
+      <table className="offer-calc-table">
+        <thead><tr><th>{t('Product')}</th><th>{t('Our price')}</th><th>{t('Cheapest competitor')}</th></tr></thead>
+        <tbody>
+          {calc.lines.map((l, i) => (
+            <tr key={i}>
+              <td dir="auto">{l.name}</td>
+              <td dir="ltr">{l.ours ? egp(l.ours) : '—'}</td>
+              <td>{l.best ? <><a href={l.best.url} target="_blank" rel="noreferrer" dir="ltr">{egp(l.best.price)}</a> <span className="muted small">{l.best.shop}</span></> : <span className="muted small">{loaded ? t('Not found at the shops') : t('Loading…')}</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr><th>{t('Total')}</th><th dir="ltr">{calc.total ? egp(calc.total) : '—'}</th><th dir="ltr">{calc.market ? egp(calc.market) : calc.found ? tn('%a of %b found', { a: calc.found, b: calc.lines.length }) : '—'}</th></tr>
+          <tr><th>{t('Offer price')}</th><th dir="ltr" colSpan={2}>{price ? egp(price) : '—'}</th></tr>
+        </tfoot>
+      </table>
+      {v.saving !== null && v.saving !== 0 && <p className="small">{v.saving > 0 ? t('The customer saves') : t('More than the items cost on their own by')} <b dir="ltr">{egp(Math.abs(v.saving))} ({Math.abs(v.savingPct ?? 0)}%)</b></p>}
+      {v.vsMarket !== null && (
+        <p className="market-verdict small">
+          <span>{v.vsMarket <= 0 ? t('You are cheaper by') : t('You are more expensive by')} <b dir="ltr">{egp(Math.abs(v.vsMarket))} ({Math.abs(v.vsMarketPct ?? 0)}%)</b></span>
+          {v.tone === 'high' && <span className="market-warn"><Icon name="fix" size={16} />{t('Check this price before sending it.')}</span>}
+        </p>
+      )}
+      <p className="hint">{t('Competitor prices come from the daily price list check. The offer is checked again at the shops once it is sent.')}</p>
+    </div>
   )
 }
