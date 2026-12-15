@@ -46,3 +46,10 @@ status of every page made here (webPage.state done/live): publish -> 'live'; dra
 (perm `prices.webpage.publish`) writes webPage.publish; the engine marks it live and "Publish pages" (after "Save to
 the app") publishes it through the WooCommerce batch API. The engine looks again every 15 minutes while any page is
 done or live (gate.js), and at once when the price list version moves.
+
+## Combo main photo (case + power supply)
+
+"Compose Main Photo" in "Static OS - Make product pages" (xaWdLQQXxzGR2ZB1) lives only in n8n. For a combo it now
+downloads the power supply photo itself and puts it into the page as a data URL, because Cloudflare's browser cannot load
+xigmatek.com photos. xigmatek.com hangs up on browser User-Agents and only answers `User-Agent: n8n` (the same rule as
+"Download Main Photo"), so the download uses that header for xigmatek.com.
