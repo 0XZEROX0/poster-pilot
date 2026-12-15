@@ -16,3 +16,10 @@ links paragraph; Create Product sends rank_math_focus_keyword / _title / _descri
 First page (X870 AORUS INFINITY) scored 78 without these.
 Assemble Product (assemble_product.js) splits long paragraphs only at real sentence ends, so "M.2" and
 "PCIe 5.0" no longer cut a sentence in half.
+
+## Asks by itself (2026-12-15)
+"What to do" also asks for a page for any product added to the price list since 2026-12-15 06:30 UTC (newAt, last
+3 days) that has no webPage, no website link and is not marked "Not on the website". So a new product gets its page
+even when the app that added it did not ask (an old app left open, or a role without "Make website pages").
+A close website product only stops the page ("maybe") when the product lines agree: ROG Strix vs TUF, Ventus vs
+Gaming Trio and the like are other products. An empty brand falls back to the first word of the name.

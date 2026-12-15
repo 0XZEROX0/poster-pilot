@@ -26,7 +26,7 @@ for (const d of docs) {
   const items = dv(f.items) || {};
   for (const pid of Object.keys(items)) {
     const v = items[pid] || {};
-    prods.push({ cat, catName, pid, name: String(v.name || '').trim(), company: String(v.company || ''), specs: v.specs, kind: v.kind, web: v.web, page: v.webPage && typeof v.webPage === 'object' ? v.webPage : null });
+    prods.push({ cat, catName, pid, name: String(v.name || '').trim(), company: String(v.company || ''), specs: v.specs, kind: v.kind, web: v.web, webNo: v.webNo === true, newAt: ms(v.newAt), page: v.webPage && typeof v.webPage === 'object' ? v.webPage : null });
   }
 }
 if (!prods.length) throw new Error('The price list came back empty; stopping.');
@@ -56,6 +56,23 @@ for (const p of prods.filter(p => p.page && p.page.state === 'done' && p.page.dr
   const w = byId.get(Number(p.page.draft));
   if (w && w.status === 'publish') setPage(p, { state: 'live', note: 'The page is published on the website.', draft: Number(p.page.draft), url: w.url || p.page.url, name: p.page.name || w.name });
 }
+// A product added to the price list since this went live gets its page asked here too, so it does not depend on the
+// app that added it (an old app still open on a phone, or a role without "Make website pages", never asks).
+const AUTO_SINCE = Date.parse('2026-12-15T06:30:00Z');
+const AUTO_DAYS = 3 * 24 * 3600000;
+for (const p of prods) {
+  if (p.page || !plain(p) || (p.web && p.web.id) || p.webNo) continue;
+  if (p.newAt >= AUTO_SINCE && NOW - p.newAt < AUTO_DAYS) { p.page = { state: 'asked', at: p.newAt, byName: 'Static OS' }; p.auto = true; }
+}
+// Product lines (ROG Strix vs TUF, Ventus vs Gaming Trio...): a line word only on each side means another product, not a
+// close one, so it does not stop the page.
+const LINE = new Set(['rog', 'strix', 'tuf', 'prime', 'proart', 'dual', 'aorus', 'eagle', 'windforce', 'elite', 'ventus', 'suprim',
+  'inspire', 'shadow', 'trio', 'tomahawk', 'mortar', 'carbon', 'twin', 'aero', 'pulse', 'nitro', 'hellhound', 'challenger', 'phantom',
+  'taichi', 'steel', 'legend', 'hero', 'extreme', 'master', 'vision', 'astral', 'expert', 'pro', 'neo']);
+const lineClash = (name, r) => {
+  const a = new Set(WEBMATCH.words(name)), b = new Set(WEBMATCH.words(r.w.name + ' ' + (r.option ? r.option.name : '')));
+  return [...a].some(w => LINE.has(w) && !b.has(w)) && [...b].some(w => LINE.has(w) && !a.has(w));
+};
 let start = null;
 const asked = prods.filter(p => p.page && p.page.state === 'asked').sort((a, b) => ms(a.page.at) - ms(b.page.at));
 for (const p of asked) {
@@ -65,13 +82,13 @@ for (const p of asked) {
     const live = W.filter(w => w.status === 'publish' && (w.type === 'variable' || !owner.has(w.id)));
     const r = WEBMATCH.best(p.name, live);
     if (r && r.sure) { setPage(p, { state: 'onsite', note: 'Already on the website as "' + r.w.name + '". It is linked within the hour and its stock follows the price list.', near: r.w.name }); continue; }
-    if (r && r.score >= 75) { setPage(p, { state: 'maybe', note: 'The website has a close product: "' + r.w.name + '" (' + (r.doubts[0] || 'check it') + '). Link it from the Website box, or press Make the page anyway.', near: r.w.name }); continue; }
+    if (r && r.score >= 75 && !lineClash(p.name, r)) { setPage(p, { state: 'maybe', note: 'The website has a close product: "' + r.w.name + '" (' + (r.doubts[0] || 'check it') + '). Link it from the Website box, or press Make the page anyway.', near: r.w.name }); continue; }
     // Drafts and pages waiting on the website (made earlier but not published yet) also stop a second page.
     const hidden = W.filter(w => w.status !== 'publish');
     const d = WEBMATCH.best(p.name, hidden);
-    if (d && d.score >= 80) { setPage(p, { state: 'maybe', note: 'The website already has a ' + (d.w.status || 'hidden') + ' page for "' + d.w.name + '" (not published). Publish that one, or press Make the page anyway.', near: d.w.name }); continue; }
+    if (d && d.score >= 80 && !lineClash(p.name, d)) { setPage(p, { state: 'maybe', note: 'The website already has a ' + (d.w.status || 'hidden') + ' page for "' + d.w.name + '" (not published). Publish that one, or press Make the page anyway.', near: d.w.name }); continue; }
   }
-  if (working.length || start) continue;   // waits as 'asked' for its turn
+  if (working.length || start) { if (p.auto) setPage(p, { state: 'asked' }); continue; }   // waits as 'asked' for its turn
   start = p;
   setPage(p, { state: 'working', note: 'Making the page: finding the official specs and photos, writing the title and description.' });
 }
@@ -81,5 +98,5 @@ sd.watch = prods.some(p => p.page && ['asked', 'working', 'done'].includes(p.pag
 const specs = s => (s == null ? '' : typeof s === 'string' ? s : JSON.stringify(s)).slice(0, 4000);
 return [{ json: {
   writes, notes,
-  start: start ? { cat: start.cat, pid: start.pid, name: start.name, brand: start.company, type: start.catName, specs: specs(start.specs) } : null,
+  start: start ? { cat: start.cat, pid: start.pid, name: start.name, brand: start.company || start.name.split(/\s+/)[0], type: start.catName, specs: specs(start.specs) } : null,
 } }];
