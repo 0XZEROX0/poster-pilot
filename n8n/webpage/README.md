@@ -23,3 +23,12 @@ Assemble Product (assemble_product.js) splits long paragraphs only at real sente
 even when the app that added it did not ask (an old app left open, or a role without "Make website pages").
 A close website product only stops the page ("maybe") when the product lines agree: ROG Strix vs TUF, Ventus vs
 Gaming Trio and the like are other products. An empty brand falls back to the first word of the name.
+
+## Make the page from a link (2026-12-15)
+When the specs were not found (or it failed / a close product stopped it), a person with "Make a page from a link"
+(perm `prices.webpage.link`) pastes the product's page link in the product window. The app asks with
+`webPage.link` (+ force). "What to do" passes `link` to "Make product pages", where "Has a link?" (after Detect Brand)
+skips the brand workflows: "Link Page" (Serper page reader) -> "Link Data" (link_data.js: page text = specs, the
+page's own photos = official photos) -> Brand Data.
+Photo check ("AI Photo Check") runs on Claude since 2026-12-15 (the Gemini key failed); ASUS keeps up to 18 photos so
+its card-with-box photo (last in the gallery) can be the main image.

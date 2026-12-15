@@ -98,5 +98,5 @@ sd.watch = prods.some(p => p.page && ['asked', 'working', 'done'].includes(p.pag
 const specs = s => (s == null ? '' : typeof s === 'string' ? s : JSON.stringify(s)).slice(0, 4000);
 return [{ json: {
   writes, notes,
-  start: start ? { cat: start.cat, pid: start.pid, name: start.name, brand: start.company || start.name.split(/\s+/)[0], type: start.catName, specs: specs(start.specs) } : null,
+  start: start ? { cat: start.cat, pid: start.pid, name: start.name, brand: start.company || start.name.split(/\s+/)[0], type: start.catName, specs: specs(start.specs), link: String((start.page && start.page.link) || '') } : null,
 } }];

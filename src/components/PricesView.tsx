@@ -954,12 +954,16 @@ function WebPageBox({ cat, item, canEdit }: { cat: string; item: PriceItem; canE
   const page = item.webPage
   const can = canEdit && allowed('prices.webpage') && !item.kind
   const busyNow = webPageBusy(page)
+  // Specs not found (or it failed, or a close product stopped it): paste the product's page to read them from (perm 'prices.webpage.link').
+  const canLink = can && allowed('prices.webpage.link') && !busyNow && !item.web && !!page && (page.state === 'nospecs' || page.state === 'failed' || page.state === 'maybe')
+  const [link, setLink] = useState('')
   // A linked product needs no page, unless its link is to the page made here (to show where the draft is).
   if (!page && (!can || item.web)) return null
-  const ask = async (force?: boolean) => {
+  const ask = async (force?: boolean, from?: string) => {
     setBusy(true)
     try {
-      await prices.askWebPage(cat, item.id, force)
+      await prices.askWebPage(cat, item.id, force, from)
+      if (from) setLink('')
       showToast(t('Asked. The page is made in the next few minutes.'))
     } catch (e) {
       fail(e)
@@ -988,8 +992,18 @@ function WebPageBox({ cat, item, canEdit }: { cat: string; item: PriceItem; canE
           {page.state === 'done' && page.draft ? <p><a className="btn btn-ghost" href={draftEditUrl(page.draft)} target="_blank" rel="noreferrer"><Icon name="link" size={18} />{t('Open the draft to check and publish')}</a></p> : null}
           {page.state === 'maybe' && <p className="hint">{t('If it is the same product, link it above. If it is not, make the page anyway.')}{page.near ? <> <span dir="auto">({page.near})</span></> : null}</p>}
           {page.note && page.state !== 'done' && page.state !== 'asked' && page.state !== 'working' && <p className={page.state === 'failed' ? 'hint bad' : 'hint'} dir="auto">{page.note}</p>}
+          {page.link && <p className="hint" dir="auto">{t('From this page:')} <a href={page.link} target="_blank" rel="noreferrer">{page.link}</a></p>}
           {busyNow ? null : page.state !== 'done' && page.state !== 'onsite' && (page.state === 'asked' || page.state === 'working') && <p className="hint bad">{t('This has taken too long. Try again.')}</p>}
         </>
+      )}
+      {canLink && (
+        <div className="web-link-ask">
+          <p className="hint">{t('Have the product page? Paste its link (the maker\'s page, or a shop page) and the page is made from what it says and shows.')}</p>
+          <div className="row-sub">
+            <input type="url" inputMode="url" dir="ltr" value={link} placeholder="https://…" aria-label={t('Product page link')} onChange={(e) => setLink(e.target.value)} />
+            <button className="btn btn-ghost" disabled={busy || !/^https?:\/\/\S+\.\S+/i.test(link.trim())} onClick={() => ask(true, link.trim())}><Icon name="link" size={18} />{t('Make the page from this link')}</button>
+          </div>
+        </div>
       )}
       {can && !busyNow && !item.web && (
         <div className="web-actions">
