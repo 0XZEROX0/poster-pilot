@@ -12,11 +12,34 @@ for (const it of $input.all()) {
   if (j.error || !j.id) { failed[req.parent === null ? 'simple' : req.parent] = String((j.error && j.error.message) || j.message || 'no answer').slice(0, 200); continue; }
   // Every product and option read in this run, by id (ids are unique on the website).
   byId[j.id] = j;
-  if (req.parent !== null && req.parent !== undefined) (optionsOf[req.parent] = optionsOf[req.parent] || []).push(j);
+  // Options are grouped by their own parent_id: the item pairing of a request that returns a list is not reliable
+  // (seen 2026-12-15: a simple product was filed as the "options" of another product).
+  const parent = Number(j.parent_id) || null;
+  if (parent) (optionsOf[parent] = optionsOf[parent] || []).push(j);
 }
 const decode = s => String(s || '').replace(/&#215;|&times;|×/gi, 'x').replace(/&amp;/g, '&').replace(/&#\d+;/g, ' ');
 const tok = s => decode(s).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 const DRY = $('Settings').first().json.dryRun !== false;
+// Warranty text for the website's warranty box, from the price list products linked to one website product (see
+// "What to send"). One warranty when there is one product, or when every option of the website product is linked and
+// all have the same warranty; otherwise each linked option with its own ("3 Years Warranty (Box) · 1 Year Warranty
+// (Tray)"), so an option that is not in the price list never shows a warranty that is not its own.
+const span = y => { if (Number.isInteger(y)) return y === 1 ? '1 Year' : y + ' Years'; const m = Math.round(y * 12); return m === 1 ? '1 Month' : m + ' Months'; };
+const optName = v => decode((v.attributes || []).map(a => a.option).join(' ')).replace(/\s+/g, ' ').trim();
+const warrantyText = (p, rows, chosenId) => {
+  const links = (p.want.warranty && p.want.warranty.links) || [];
+  if (!links.length) return null;
+  if (p.type !== 'variable') return span(links[0].years) + ' Warranty';
+  const label = l => { const vid = l.variation || (l.name === p.name ? chosenId : null); const r = vid && rows.find(v => v.id === vid); return (r && optName(r)) || l.option || l.name; };
+  const all = new Set(links.map(l => l.variation || (l.name === p.name ? chosenId : null)).filter(Boolean));
+  const same = new Set(links.map(l => l.years)).size === 1;
+  // Options that differ only by colour have one warranty, so an unlinked colour does not need its own label.
+  const colourOnly = v => (v.attributes || []).length && (v.attributes || []).every(a => /colou?r/i.test(a.name || ''));
+  if (same && rows.length && rows.every(v => all.has(v.id) || colourOnly(v))) return span(links[0].years) + ' Warranty';
+  const byYears = {};
+  for (const l of links) (byYears[l.years] = byYears[l.years] || []).push(label(l));
+  return Object.entries(byYears).sort((a, b) => Number(b[0]) - Number(a[0])).map(([y, ls]) => span(Number(y)) + ' Warranty (' + [...new Set(ls)].join(', ') + ')').join(' · ');
+};
 const out = [];
 plans.forEach(p => {
   const rows = p.type === 'variable' ? (optionsOf[p.id] || []).slice() : (byId[p.id] ? [byId[p.id]] : []);
@@ -50,8 +73,13 @@ plans.forEach(p => {
   } else { body.stock_status = p.want.stock; if (p.want.stock !== 'instock') body.backorders = 'no'; }
   // A new name belongs to the product itself; for a product with options that is a second change, to the main product.
   if (p.want.name && p.type !== 'variable') body.name = p.want.name;
+  // The warranty box belongs to the product itself too (for a product with options: a change to the main product,
+  // joined with the other options' in "Group into batches").
+  const wText = p.send.warranty ? warrantyText(p, rows, target.id) : null;
+  if (wText && p.type !== 'variable') { body.meta_data = [{ key: '_warranty', value: wText }]; p.wText = wText; }
   // Settings.dryRun: everything is worked out, but nothing is sent.
   out.push({ json: { ...p, variation: p.type === 'variable' ? target.id : null, option: p.type === 'variable' ? decode((target.attributes || []).map(a => a.option).join(' ')).replace(/\s+/g, ' ').trim() : null, method: DRY ? '' : 'PUT', url, body, dry: DRY, error: '' } });
+  if (wText && p.type === 'variable') out.push({ json: { ...p, part: 'warranty', wText, variation: null, method: DRY ? '' : 'PUT', url: `https://static-eg.com/wp-json/wc/v3/products/${p.id}`, body: { meta_data: [{ key: '_warranty', value: wText }] }, dry: DRY, error: '' } });
   if (p.want.name && p.type === 'variable') out.push({ json: { ...p, part: 'name', variation: null, method: DRY ? '' : 'PUT', url: `https://static-eg.com/wp-json/wc/v3/products/${p.id}`, body: { name: p.want.name }, dry: DRY, error: '' } });
 });
 return out;
