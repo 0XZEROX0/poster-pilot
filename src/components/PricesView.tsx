@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { nameOf } from '../data/profiles'
-import { bulkPatches, bundleProducts, groupKey, casePsu, productOf, fieldLabel, loadWebProducts, matches, money, newProductId, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, STOCK_LABEL, stockOf, stockPatch, TAG_LABEL, tagOf, usePrices, webNameDiff, webNeedsOption, webNeedsReview, webPending, webStockLabel, type ItemPatch, type StockState, type PriceCategory, type PriceChange, type PriceItem, type WebAlt, type WebOption, type WebProduct } from '../data/prices'
+import { bulkPatches, bundleProducts, groupKey, casePsu, productOf, fieldLabel, loadWebProducts, matches, money, newProductId, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, STOCK_LABEL, stockOf, stockPatch, TAG_LABEL, tagOf, usePrices, webNameDiff, webNeedsOption, webNeedsReview, webPending, webStockLabel, webPageBusy, wantsWebPage, draftEditUrl, type WebPageState, type ItemPatch, type StockState, type PriceCategory, type PriceChange, type PriceItem, type WebAlt, type WebOption, type WebProduct } from '../data/prices'
 import { costKey, costs, lowestPrice, profitOf, profitText, setCostShown, useCosts, useCostShown, type CostMap } from '../data/costs'
 import { allowed } from '../data/store'
 import { locale, t, tn } from '../i18n'
@@ -445,7 +445,16 @@ function KindChip({ item }: { item: PriceItem }) {
 
 function WebChip({ item }: { item: PriceItem }) {
   const w = item.web
-  if (!w) return null
+  const page = item.webPage
+  if (!w) {
+    // Its page on the website is being made, or could not be made (shown to everyone, so nobody thinks it is online).
+    if (!page) return null
+    if (page.state === 'failed' || page.state === 'nospecs' || (!webPageBusy(page) && (page.state === 'asked' || page.state === 'working'))) return <Chip tone="bad">{t("Couldn't add to website")}</Chip>
+    if (page.state === 'asked' || page.state === 'working') return <Chip tone="info">{t('Adding to website…')}</Chip>
+    if (page.state === 'maybe') return <Chip tone="warn">{t('Maybe on the website')}</Chip>
+    return null
+  }
+  if (page?.state === 'done' && page.draft === w.id && !w.error) return <Chip tone="info">{t('Website draft')}</Chip>
   if (webNeedsReview(item)) return <Chip tone="warn">{t('Needs review')}</Chip>
   if (webNeedsOption(item)) return <Chip tone="warn">{t('Choose website option')}</Chip>
   if (w.error) return <Chip tone="bad">{t('Website error')}</Chip>
@@ -694,6 +703,9 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, cos
         const id = item?.id ?? newProductId()
         await prices.save(cat, id, patch, item)
         if (canCost && costNow !== cost0) await costs.save(cat, id, patch.name!, costNow, cost0)
+        // A new product gets its page on static-eg.com made by itself (perm 'Make website pages'). The engine first
+        // looks for it on the website, so a product that is already there is only linked.
+        if (!item && allowed('prices.webpage') && wantsWebPage({ name: patch.name!, kind: undefined, web: undefined })) await prices.askWebPage(cat, id).catch(() => {})
       }
       showToast(t('Saved'))
       onClose()
@@ -902,6 +914,7 @@ function WebSection({ cat, item, canEdit, onName }: { cat: string; item: PriceIt
           {!w.ok && onConfirm.length > 0 && <p className="hint bad">{t('Confirming will change on the website')}: {onConfirm.map(what).join(', ')}{onConfirm.includes('stock') ? ` (${t(STOCK_LABEL[stockOf(item)])})` : ''}</p>}
         </div>
       )}
+      <WebPageBox cat={cat} item={item} canEdit={canEdit} />
       {w && <NameChoice cat={cat} item={item} canEdit={canEdit} onName={onName} />}
       {canLink && (
         <div className="web-actions">
@@ -915,6 +928,63 @@ function WebSection({ cat, item, canEdit, onName }: { cat: string; item: PriceIt
       )}
       {picking && <WebPicker start={item.name} onPick={pick} />}
     </section>
+  )
+}
+
+/**
+ * The product's page on static-eg.com made by the engine (perm 'Make website pages'): where it is, a link to the draft
+ * to check and publish, and Make a website page / Try again / Make the page anyway.
+ */
+function WebPageBox({ cat, item, canEdit }: { cat: string; item: PriceItem; canEdit: boolean }) {
+  const [busy, setBusy] = useState(false)
+  const page = item.webPage
+  const can = canEdit && allowed('prices.webpage') && !item.kind
+  const busyNow = webPageBusy(page)
+  // A linked product needs no page, unless its link is to the page made here (to show where the draft is).
+  if (!page && (!can || item.web)) return null
+  const ask = async (force?: boolean) => {
+    setBusy(true)
+    try {
+      await prices.askWebPage(cat, item.id, force)
+      showToast(t('Asked. The page is made in the next few minutes.'))
+    } catch (e) {
+      fail(e)
+    }
+    setBusy(false)
+  }
+  const when = page?.at ? new Date(page.at).toLocaleString(locale()) : ''
+  const STATE: Record<WebPageState, [string, 'good' | 'warn' | 'info' | 'bad']> = {
+    asked: ['Website page: waiting to start', 'info'],
+    working: ['Website page: being made', 'info'],
+    done: ['Website page: draft ready', 'good'],
+    live: ['Website page: published', 'good'],
+    failed: ['Website page: failed', 'bad'],
+    nospecs: ['Website page: specs not found', 'warn'],
+    onsite: ['Already on the website', 'good'],
+    maybe: ['A close product is on the website', 'warn'],
+  }
+  return (
+    <div className="web-page">
+      {page && (
+        <>
+          <div className="row-sub"><Chip tone={STATE[page.state][1]}>{t(STATE[page.state][0])}</Chip>{when && <small className="muted">{when}{page.byName ? ` · ${page.byName}` : ''}</small>}</div>
+          {page.state === 'asked' && <p className="hint">{t('Static OS looks for it on the website first. If it is not there, it writes the title, description and specs and picks the photos. This takes a few minutes.')}</p>}
+          {page.state === 'working' && <p className="hint">{t('Writing the title, description and specs and preparing the photos. This takes a few minutes.')}</p>}
+          {page.state === 'done' && <p className="hint">{t('A draft page was made and linked to this product. Customers do not see it until someone checks it and publishes it on the website.')}</p>}
+          {page.state === 'done' && page.draft ? <p><a className="btn btn-ghost" href={draftEditUrl(page.draft)} target="_blank" rel="noreferrer"><Icon name="link" size={18} />{t('Open the draft to check and publish')}</a></p> : null}
+          {page.state === 'maybe' && <p className="hint">{t('If it is the same product, link it above. If it is not, make the page anyway.')}{page.near ? <> <span dir="auto">({page.near})</span></> : null}</p>}
+          {page.note && page.state !== 'done' && page.state !== 'asked' && page.state !== 'working' && <p className={page.state === 'failed' ? 'hint bad' : 'hint'} dir="auto">{page.note}</p>}
+          {busyNow ? null : page.state !== 'done' && page.state !== 'onsite' && (page.state === 'asked' || page.state === 'working') && <p className="hint bad">{t('This has taken too long. Try again.')}</p>}
+        </>
+      )}
+      {can && !busyNow && !item.web && (
+        <div className="web-actions">
+          {page?.state === 'maybe'
+            ? <button className="btn btn-ghost" disabled={busy} onClick={() => ask(true)}><Icon name="plus" size={18} />{t('Make the page anyway')}</button>
+            : <button className="btn btn-ghost" disabled={busy} onClick={() => ask()}><Icon name="plus" size={18} />{page && page.state !== 'onsite' ? t('Try again') : t('Make a website page')}</button>}
+        </div>
+      )}
+    </div>
   )
 }
 
