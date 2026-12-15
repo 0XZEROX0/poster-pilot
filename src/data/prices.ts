@@ -50,6 +50,8 @@ export type PriceItem = {
   web?: WebLink
   /** Someone said this product is not on the website (or unlinked it): the engine stops suggesting a link for it. */
   webNo?: boolean
+  /** Making its page on static-eg.com (perm 'prices.webpage'): asked by the app, then the engine's progress. */
+  webPage?: WebPage
   /** When the product was first added to the price list (ms). Products from before this existed have none. */
   newAt?: number
   /** When it last came back in stock after being out of stock (ms), in the app or from the website. */
@@ -110,6 +112,34 @@ export type WebLink = {
   /** A person kept this confirmed link although the engine thought it looked wrong. */
   keep?: boolean
 }
+
+/**
+ * A website page made for a price list product that is not on static-eg.com yet (perm 'prices.webpage').
+ * The app writes 'asked' (a new product, or Make a website page); the engine (n8n "Static OS - New product pages")
+ * first looks for it on the website: 'onsite' (found, suggested as its link) or 'maybe' (a close product is there,
+ * a person decides), else 'working' while "Static OS - Make product pages" writes the text and photos, then 'done'
+ * (a draft page, linked to this product; 'live' once someone published it), 'failed' or 'nospecs' (the official specs
+ * were not found).
+ * `force`: make the page even if a close product is on the website.
+ */
+export type WebPageState = 'asked' | 'working' | 'done' | 'live' | 'failed' | 'nospecs' | 'onsite' | 'maybe'
+export type WebPage = { state: WebPageState; note?: string; draft?: number; url?: string; name?: string; at?: number; byName?: string; force?: boolean; near?: string }
+const PAGE_STATES: WebPageState[] = ['asked', 'working', 'done', 'live', 'failed', 'nospecs', 'onsite', 'maybe']
+export const webPageOf = (v: unknown): WebPage | undefined => {
+  const o = v as Record<string, unknown> | null | undefined
+  if (!o || typeof o !== 'object' || !PAGE_STATES.includes(o.state as WebPageState)) return undefined
+  const str = (x: unknown) => (typeof x === 'string' && x ? x : undefined)
+  return { state: o.state as WebPageState, note: str(o.note), draft: typeof o.draft === 'number' ? o.draft : undefined, url: str(o.url), name: str(o.name), at: millis(o.at) || undefined, byName: str(o.byName), force: o.force === true || undefined, near: str(o.near) }
+}
+/** The page is being looked for or made: no second request until it ends (or has waited this long). */
+export const WEB_PAGE_STUCK_MS = 45 * 60_000
+export function webPageBusy(page: WebPage | undefined, now = Date.now()): boolean {
+  return !!page && (page.state === 'asked' || page.state === 'working') && (!page.at || now - page.at < WEB_PAGE_STUCK_MS)
+}
+/** Whether a new product gets its website page made by itself: not a build or bundle, not already linked. */
+export const wantsWebPage = (item: Pick<PriceItem, 'kind' | 'web' | 'name'>) => !item.kind && !item.web && item.name.trim().length > 0
+/** Where a person opens the draft page on the website to check and publish it. */
+export const draftEditUrl = (id: number) => `https://static-eg.com/wp-admin/post.php?post=${id}&action=edit`
 
 /** Another close website product the engine found, to pick with one tap. */
 export type WebAlt = { id: number; name: string; score?: number; variation?: number; option?: string }
@@ -262,7 +292,7 @@ const show = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 
 export function diff(before: PriceItem | null, patch: ItemPatch): FieldChange[] {
   const out: FieldChange[] = []
   for (const [k, v] of Object.entries(patch)) {
-    if (k === 'newAt' || k === 'backAt') continue
+    if (k === 'newAt' || k === 'backAt' || k === 'webPage') continue
     if (k === 'specs') {
       const was = before?.specs ?? {}
       for (const [sk, sv] of Object.entries((v as Record<string, string>) ?? {})) if ((was[sk] ?? '') !== sv) out.push({ f: `specs.${sk}`, from: was[sk] ?? '', to: sv })
@@ -381,7 +411,7 @@ export function categoryOf(id: string, d: DocumentData): PriceCategory {
   const raw = (d.items ?? {}) as Record<string, DocumentData>
   const items = Object.entries(raw)
     .filter(([, v]) => v && typeof v === 'object')
-    .map(([pid, v]) => ({ n: typeof v.n === 'number' ? v.n : Number.MAX_SAFE_INTEGER, at: millis(v.at), item: { id: pid, name: String(v.name ?? ''), in: num(v.in), alone: num(v.alone), online: num(v.online) ?? undefined, onlineSale: num(v.onlineSale) ?? undefined, web: webOf(v.web), webNo: v.webNo === true || undefined, warranty: num(v.warranty), company: String(v.company ?? ''), group: v.group ? String(v.group) : undefined, specs: v.specs ?? undefined, hidden: v.hidden === true || undefined, out: v.out === true || v.soon === true || undefined, soon: v.soon === true || undefined, at: millis(v.at) || undefined, byName: v.byName || undefined, newAt: millis(v.newAt) || undefined, backAt: millis(v.backAt) || undefined, mkt: mktFrom(v.mkt), mktAsk: typeof v.mktAsk === 'number' ? v.mktAsk : undefined, mktIgnore: ignoreFrom(v.mktIgnore), kind: v.kind === 'build' || v.kind === 'bundle' ? v.kind : undefined, parts: partsOf(v.parts) } as PriceItem }))
+    .map(([pid, v]) => ({ n: typeof v.n === 'number' ? v.n : Number.MAX_SAFE_INTEGER, at: millis(v.at), item: { id: pid, name: String(v.name ?? ''), in: num(v.in), alone: num(v.alone), online: num(v.online) ?? undefined, onlineSale: num(v.onlineSale) ?? undefined, web: webOf(v.web), webNo: v.webNo === true || undefined, webPage: webPageOf(v.webPage), warranty: num(v.warranty), company: String(v.company ?? ''), group: v.group ? String(v.group) : undefined, specs: v.specs ?? undefined, hidden: v.hidden === true || undefined, out: v.out === true || v.soon === true || undefined, soon: v.soon === true || undefined, at: millis(v.at) || undefined, byName: v.byName || undefined, newAt: millis(v.newAt) || undefined, backAt: millis(v.backAt) || undefined, mkt: mktFrom(v.mkt), mktAsk: typeof v.mktAsk === 'number' ? v.mktAsk : undefined, mktIgnore: ignoreFrom(v.mktIgnore), kind: v.kind === 'build' || v.kind === 'bundle' ? v.kind : undefined, parts: partsOf(v.parts) } as PriceItem }))
     .sort((a, b) => a.n - b.n || a.at - b.at || a.item.name.localeCompare(b.item.name))
     .map((x) => x.item)
   return { id, name: String(d.name ?? id), order: typeof d.order === 'number' ? d.order : 99, items: byGroup(items), ...(d.tab ? { tab: String(d.tab) } : {}) }
@@ -477,6 +507,11 @@ export interface PriceBackend {
    * Not a price change: no history line, no new version, the website is not touched.
    */
   mark(cat: string, id: string, patch: { mktAsk?: number; mktIgnore?: MktIgnore | null }): Promise<void>
+  /**
+   * Asks the engine to make the product's page on static-eg.com (perm 'prices.webpage'). Not a price change: no history
+   * line. The version goes up so the engine sees the request at its next check (every 2 minutes).
+   */
+  askWebPage(cat: string, id: string, force?: boolean): Promise<void>
   /** The latest changes, newest first: all of them, or one product's. */
   history(max: number, product?: { cat: string; pid: string }): Promise<PriceChange[]>
 }
@@ -591,6 +626,14 @@ function firestorePrices(db: Firestore): PriceBackend {
       await updateDoc(doc(db, 'prices', cat), fields)
       // Check again starts the competitor check at once instead of at its daily run.
       if (patch.mktAsk !== undefined) nudgeEngine(getAuth(db.app), ['pricecheck'])
+    },
+    async askWebPage(cat, id, force) {
+      const { byName } = who()
+      const page: WebPage = { state: 'asked', at: Date.now(), byName, ...(force ? { force: true } : {}) }
+      const batch = writeBatch(db)
+      batch.update(doc(db, 'prices', cat), { [`items.${id}.webPage`]: page })
+      batch.set(doc(db, 'prices', '_meta'), { version: increment(1), at: serverTimestamp() }, { merge: true })
+      await batch.commit()
     },
     async history(max, product) {
       const q = product
@@ -763,6 +806,15 @@ function localPrices(): PriceBackend {
         return next
       }))
       persist()
+    },
+    async askWebPage(cat, id, force) {
+      // The demo has no engine: the page "is made" a moment later.
+      edit(cat, (items) => items.map((i) => (i.id === id ? { ...i, webPage: { state: 'asked', at: Date.now(), byName: 'Demo', force: force || undefined } } : i)))
+      persist()
+      setTimeout(() => {
+        edit(cat, (items) => items.map((i) => (i.id === id ? { ...i, webPage: { state: 'done', at: Date.now(), draft: 1, note: 'Draft page made on the website. Check it and publish it there.' } } : i)))
+        persist()
+      }, 2500)
     },
     async history(max, product) {
       return log.filter((l) => !product || (l.cat === product.cat && l.pid === product.pid)).slice(0, max)
