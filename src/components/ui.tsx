@@ -147,16 +147,9 @@ export function FilterBar({ children, className = '' }: { children: ReactNode; c
   return <div className={`fbar ${className}`}>{children}</div>
 }
 
-/** A labelled filter drop-down, the one look used on every page. */
-export function FilterPick({ label, value, onChange, options, disabled }: { label: string; value: string; onChange: (v: string) => void; options: FilterOption[]; disabled?: boolean }) {
-  return (
-    <label className="ff">
-      <span>{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
-        {options.map((o) => <option key={o.value} value={o.value}>{o.count !== undefined ? `${o.label} (${o.count.toLocaleString(locale())})` : o.label}</option>)}
-      </select>
-    </label>
-  )
+/** A labelled filter drop-down, the one look used on every page. You can type into it to find an option (see FindPick). */
+export function FilterPick(props: { label: string; value: string; onChange: (v: string) => void; options: FilterOption[]; disabled?: boolean }) {
+  return <FindPick {...props} />
 }
 
 /**
@@ -169,6 +162,7 @@ export function FindPick({ label, value, onChange, options, disabled, form, plac
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
   const box = useRef<HTMLDivElement>(null)
+  const [toEnd, setToEnd] = useState(false)
   const list = useRef<HTMLUListElement>(null)
   const text = (o: FilterOption) => (o.count !== undefined ? `${o.label} (${o.count.toLocaleString(locale())})` : o.label)
   const chosen = options.find((o) => o.value === value) ?? options[0]
@@ -185,7 +179,12 @@ export function FindPick({ label, value, onChange, options, disabled, form, plac
     return () => document.removeEventListener('pointerdown', away)
   }, [open])
   useEffect(() => { list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }) }, [at, open])
-  const start = () => { if (disabled) return; setQ(''); setAt(Math.max(0, options.findIndex((o) => o.value === value))); setOpen(true) }
+  const start = () => { if (disabled) return; setQ(''); setAt(Math.max(0, options.findIndex((o) => o.value === value)))
+    // Near the far edge of the screen the list opens toward the other side, so it never runs off screen.
+    const r = box.current?.getBoundingClientRect()
+    const rtl = document.documentElement.dir === 'rtl'
+    setToEnd(r ? (rtl ? r.right - 260 < 0 : r.left + 260 > window.innerWidth) : false)
+    setOpen(true) }
   const pick = (o: FilterOption | undefined) => { if (!o) return; setOpen(false); if (o.value !== value) onChange(o.value) }
   const onKey = (e: KeyEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setAt((i) => Math.min(shown.length - 1, i + 1)) }
@@ -201,7 +200,7 @@ export function FindPick({ label, value, onChange, options, disabled, form, plac
         <b dir="auto">{chosen ? text(chosen) : ''}</b>
       </button>
       {open && (
-        <div className="findpick-pop">
+        <div className={`findpick-pop${toEnd ? ' to-end' : ''}`}>
           <span className="search">
             <Icon name="search" size={16} />
             <input autoFocus value={q} placeholder={placeholder ?? t('Type to find…')} aria-label={t('Search')} onChange={(e) => { setQ(e.target.value); setAt(0) }} onKeyDown={onKey} />
