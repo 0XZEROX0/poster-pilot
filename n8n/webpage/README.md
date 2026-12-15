@@ -1,0 +1,18 @@
+# Website pages for new products
+
+- **Static OS - New product pages** (`PCwQXXQJogeYuUTL`, folder Website sync): built by `node n8n/webpage/build.cjs`
+  (gate.js + ../website/match.js + plan.js). Every 2 minutes, only when `prices/_meta` version moved (or every 30 min
+  while pages are asked / being made / waiting to be published). Handles `items.<pid>.webPage.state == 'asked'`:
+  onsite / maybe / working (+ starts the maker), working > 45 min -> failed, done + published -> live.
+- **Static OS - Make product pages** (`xaWdLQQXxzGR2ZB1`, folder of Yousef's copies): input cat, pid, name, brand, type,
+  specs. Code nodes kept here: products_to_make.js, test_product.js, done_for_app.js, nospecs_for_app.js. Every end
+  moves the price list version so the next waiting product starts.
+- App side: `webPage` in src/data/prices.ts, Website page box + chips in PricesView, perm `prices.webpage`.
+
+## SEO for Rank Math (2026-12-15)
+Node "SEO for Rank Math" (seo_for_rank_math.js) sits between Attach Images and Create Product in
+"Static OS - Make product pages". It adds slug, Rank Math title, meta description and an internal/external
+links paragraph; Create Product sends rank_math_focus_keyword / _title / _description / _primary_product_cat.
+First page (X870 AORUS INFINITY) scored 78 without these.
+Assemble Product (assemble_product.js) splits long paragraphs only at real sentence ends, so "M.2" and
+"PCIe 5.0" no longer cut a sentence in half.

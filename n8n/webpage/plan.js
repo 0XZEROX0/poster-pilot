@@ -1,0 +1,85 @@
+// "What to do" Code node of "Static OS - New product pages". build.cjs puts ../website/match.js (WEBMATCH) in front.
+// A price list product whose webPage.state is 'asked' (Static OS asks when a new product is added, or Try again):
+//   - already linked to the website            -> 'onsite' (nothing to make, the website sync keeps its stock)
+//   - the website has it for sure (by name)    -> 'onsite' (the hourly "Website link" links it and syncs the stock)
+//   - the website has something close          -> 'maybe' (a person checks; "Make the page anyway" asks with force)
+//   - otherwise (or force)                     -> 'working' and "Static OS - Make product pages" is started for it.
+// One page is made at a time: when one is 'working' (and not stuck), the others wait as 'asked' and start when the
+// working one ends (it moves the price list version). 'working' for 45 minutes -> 'failed' ("took too long").
+// 'done' pages whose draft is now published on the website -> 'live'.
+const PROJECT = 'poster-pilot-8d35e';
+const base = `projects/${PROJECT}/databases/(default)/documents`;
+const STUCK = 45 * 60000;
+const NOW = Date.now();
+const dv = v => { if (!v || typeof v !== 'object') return null; if ('stringValue' in v) return v.stringValue; if ('booleanValue' in v) return v.booleanValue; if ('integerValue' in v) return Number(v.integerValue); if ('doubleValue' in v) return Number(v.doubleValue); if ('timestampValue' in v) return v.timestampValue; if ('nullValue' in v) return null; if ('mapValue' in v) { const o = {}; const f = (v.mapValue && v.mapValue.fields) || {}; for (const k of Object.keys(f)) o[k] = dv(f[k]); return o; } if ('arrayValue' in v) return ((v.arrayValue && v.arrayValue.values) || []).map(dv); return null; };
+const ev = v => { if (v === null || v === undefined) return { nullValue: null }; if (typeof v === 'string') return { stringValue: v }; if (typeof v === 'boolean') return { booleanValue: v }; if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }; if (Array.isArray(v)) return { arrayValue: { values: v.map(ev) } }; const fields = {}; for (const k of Object.keys(v)) if (v[k] !== undefined) fields[k] = ev(v[k]); return { mapValue: { fields } }; };
+const ms = v => { if (typeof v === 'number') return v; const t = Date.parse(v || ''); return Number.isFinite(t) ? t : 0; };
+
+// ---------- the price list ----------
+const docs = $('Read price list').all().flatMap(i => i.json.documents || []);
+const prods = [];
+for (const d of docs) {
+  const cat = d.name.split('/').pop();
+  if (cat.startsWith('_')) continue;
+  const f = d.fields || {};
+  const catName = String(dv(f.name) || cat);
+  const items = dv(f.items) || {};
+  for (const pid of Object.keys(items)) {
+    const v = items[pid] || {};
+    prods.push({ cat, catName, pid, name: String(v.name || '').trim(), company: String(v.company || ''), specs: v.specs, kind: v.kind, web: v.web, page: v.webPage && typeof v.webPage === 'object' ? v.webPage : null });
+  }
+}
+if (!prods.length) throw new Error('The price list came back empty; stopping.');
+
+// ---------- the website (web/products, saved every hour by "Website link") ----------
+const wdoc = ($('Read website catalog').first() || {}).json || {};
+const cat0 = dv((wdoc.fields || {}).items) || {};
+const W = Object.keys(cat0).map(id => { const w = cat0[id] || {}; return { id: Number(id), name: String(w.n || ''), type: String(w.t || 'simple'), status: String(w.v || ''), url: w.u, options: (w.o || []).map(o => ({ id: o.i, name: o.n, price: o.p, sale: o.s, stock: o.st })) }; })
+  .filter(w => w.name && w.status !== 'trash');
+const byId = new Map(W.map(w => [w.id, w]));
+const owner = new Map();
+for (const p of prods) if (p.web && p.web.id && p.web.ok && !p.web.variation) owner.set(Number(p.web.id), p);
+
+// ---------- decide ----------
+const writes = [];
+const notes = [];
+const setPage = (p, page, extra) => {
+  const item = { webPage: { ...page, at: NOW, byName: p.page && p.page.byName || undefined } };
+  writes.push({ update: { name: `${base}/prices/${p.cat}`, fields: { items: ev({ [p.pid]: { ...item, ...(extra || {}) } }) } }, updateMask: { fieldPaths: [`items.${p.pid}.webPage`] }, currentDocument: { exists: true } });
+  notes.push(p.name + ': ' + page.state);
+};
+const plain = p => p.kind !== 'build' && p.kind !== 'bundle' && p.name;
+let working = prods.filter(p => p.page && p.page.state === 'working' && NOW - ms(p.page.at) < STUCK);
+for (const p of prods.filter(p => p.page && p.page.state === 'working' && NOW - ms(p.page.at) >= STUCK))
+  setPage(p, { state: 'failed', note: 'Making the page took too long and stopped. Press Try again.' });
+for (const p of prods.filter(p => p.page && p.page.state === 'done' && p.page.draft)) {
+  const w = byId.get(Number(p.page.draft));
+  if (w && w.status === 'publish') setPage(p, { state: 'live', note: 'The page is published on the website.', draft: Number(p.page.draft), url: w.url || p.page.url, name: p.page.name || w.name });
+}
+let start = null;
+const asked = prods.filter(p => p.page && p.page.state === 'asked').sort((a, b) => ms(a.page.at) - ms(b.page.at));
+for (const p of asked) {
+  if (!plain(p)) { setPage(p, { state: 'failed', note: 'PC builds and bundles get their website page by hand.' }); continue; }
+  if (p.web && p.web.id) { setPage(p, { state: 'onsite', note: 'Already linked to the website: ' + (p.web.name || p.web.id) + '.' }); continue; }
+  if (!p.page.force) {
+    const live = W.filter(w => w.status === 'publish' && (w.type === 'variable' || !owner.has(w.id)));
+    const r = WEBMATCH.best(p.name, live);
+    if (r && r.sure) { setPage(p, { state: 'onsite', note: 'Already on the website as "' + r.w.name + '". It is linked within the hour and its stock follows the price list.', near: r.w.name }); continue; }
+    if (r && r.score >= 75) { setPage(p, { state: 'maybe', note: 'The website has a close product: "' + r.w.name + '" (' + (r.doubts[0] || 'check it') + '). Link it from the Website box, or press Make the page anyway.', near: r.w.name }); continue; }
+    // Drafts and pages waiting on the website (made earlier but not published yet) also stop a second page.
+    const hidden = W.filter(w => w.status !== 'publish');
+    const d = WEBMATCH.best(p.name, hidden);
+    if (d && d.score >= 80) { setPage(p, { state: 'maybe', note: 'The website already has a ' + (d.w.status || 'hidden') + ' page for "' + d.w.name + '" (not published). Publish that one, or press Make the page anyway.', near: d.w.name }); continue; }
+  }
+  if (working.length || start) continue;   // waits as 'asked' for its turn
+  start = p;
+  setPage(p, { state: 'working', note: 'Making the page: finding the official specs and photos, writing the title and description.' });
+}
+// Something still asked, being made or waiting to go live: look again every 30 minutes even if nothing changes.
+const sd = $getWorkflowStaticData('global');
+sd.watch = prods.some(p => p.page && ['asked', 'working', 'done'].includes(p.page.state));
+const specs = s => (s == null ? '' : typeof s === 'string' ? s : JSON.stringify(s)).slice(0, 4000);
+return [{ json: {
+  writes, notes,
+  start: start ? { cat: start.cat, pid: start.pid, name: start.name, brand: start.company, type: start.catName, specs: specs(start.specs) } : null,
+} }];

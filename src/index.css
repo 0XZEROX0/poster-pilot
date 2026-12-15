@@ -2589,3 +2589,6 @@ a.nav-link { text-decoration: none; -webkit-tap-highlight-color: transparent; }
   .pcard-stock .stock { padding: 0; width: 26px; justify-content: center; }
   .pcard-stock .stock > span, .pcard-stock .stock > .icon { display: none; }
 }
+/* Designer: the kept search or filters hide part of the list. */
+.filter-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--orange) 14%, transparent); border: 1px solid color-mix(in srgb, var(--orange) 40%, transparent); font-size: 0.875rem; color: var(--text); }
+.filter-note .link { font-weight: 600; }
