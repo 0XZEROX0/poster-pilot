@@ -11,7 +11,7 @@ import { followups, phoneOk } from '../data/followups'
 import { track } from '../data/activity'
 import { locale, t, tn } from '../i18n'
 import { Sheet } from './Sheet'
-import { Avatar, Chip, Empty, Icon, SearchBox, showToast } from './ui'
+import { Avatar, Chip, Empty, Icon, Pressable, SearchBox, showToast } from './ui'
 
 const loadDraft = (): Build => {
   try {
@@ -399,7 +399,7 @@ export function BuilderView() {
                   return (
                     <Fragment key={line.id}>
                     <div className={`bx-part${bad ? ' bx-bad' : ''}`}>
-                      <button className="bx-pick" onClick={() => setPicking(line.id)} title={t('Change')}>
+                      <Pressable className="bx-pick" onPress={() => setPicking(line.id)} title={t('Change')}>
                         <Thumb src={photoOf(live?.item)} label={SHORT[slot.key] ?? '•'} />
                         <span className="bx-what">
                           <span className="bx-label">{t(slot.label)}</span>
@@ -412,7 +412,7 @@ export function BuilderView() {
                             {live?.item.out && <Chip tone="warn">{t(live.item.soon ? 'Coming soon' : 'Out of stock')}</Chip>}
                           </span>
                         </span>
-                      </button>
+                      </Pressable>
                       <div className="bx-side-of-part">
                         <b className="bx-price">{money(unit * line.qty)}</b>
                         {costOn && line.cat && line.pid && <span className="bx-cost-line">{t('Cost')} {money(costMap[costKey(line.cat, line.pid)] === undefined ? null : costMap[costKey(line.cat, line.pid)] * line.qty)}</span>}
@@ -577,7 +577,7 @@ export function FindResults({ cats, search, parts, lines, onAdd }: { cats: Price
         const inQuote = lines.some((l) => l.pid === item.id)
         return (
           <li key={`${c.id}/${item.id}`}>
-            <button className={`pick-item${bad ? ' pick-bad' : ''}`} onClick={() => onAdd(c.id, item)}>
+            <Pressable className={`pick-item${bad ? ' pick-bad' : ''}`} onPress={() => onAdd(c.id, item)}>
               <Thumb src={photoOf(item)} label={SHORT[slot.key] ?? '•'} small />
               <span className="pick-main">
                 <span className="row-title" dir="auto">{item.name}</span>
@@ -594,7 +594,7 @@ export function FindResults({ cats, search, parts, lines, onAdd }: { cats: Price
                 <b>{money(item.alone ?? item.in)}</b>
                 <small className="bx-find-act">{taken ? tn('Replace %s', { s: t(slot.label) }) : tn('Add as %s', { s: t(slot.label) })}</small>
               </span>
-            </button>
+            </Pressable>
           </li>
         )
       })}
@@ -634,7 +634,7 @@ export function PickSheet({ cats, line, others, onPick, onClear, onClose }: { ca
         <ul className="pick-list">
           {list.slice(0, 300).map(({ cat: c, item, bad }) => (
             <li key={`${c.id}/${item.id}`}>
-              <button className={`pick-item${item.id === line.pid ? ' on' : ''}${bad ? ' pick-bad' : ''}`} onClick={() => onPick(c.id, item)}>
+              <Pressable className={`pick-item${item.id === line.pid ? ' on' : ''}${bad ? ' pick-bad' : ''}`} onPress={() => onPick(c.id, item)}>
                 <Thumb src={photoOf(item)} label={SHORT[slot.key] ?? '•'} small />
                 <span className="pick-main">
                   <span className="row-title" dir="auto">{item.name}</span>
@@ -650,7 +650,7 @@ export function PickSheet({ cats, line, others, onPick, onClear, onClose }: { ca
                   <b>{money(item.alone ?? item.in)}</b>
                   {item.in !== null && item.in !== item.alone && <small className="muted">{t('In build')} {money(item.in)}</small>}
                 </span>
-              </button>
+              </Pressable>
             </li>
           ))}
         </ul>

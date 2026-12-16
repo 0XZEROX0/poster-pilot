@@ -784,6 +784,8 @@ button.stock:hover { filter: brightness(1.15); }
 .pick-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .pick-item { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); text-align: start; }
 .pick-item:hover { outline: 1px solid var(--accent); }
+.pick-item, .bx-pick { cursor: pointer; user-select: text; -webkit-user-select: text; }
+.pick-item:focus-visible, .bx-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pick-item.on { outline: 2px solid var(--accent); }
 .pick-bad { opacity: 0.6; }
 .pick-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
