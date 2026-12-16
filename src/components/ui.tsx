@@ -289,3 +289,29 @@ export function NavLink({ to, onGo, className = '', children, ...rest }: { to: s
   }
   return <a href={`#/${to}`} className={`nav-link${className ? ` ${className}` : ''}`} onClick={click} {...rest}>{children}</a>
 }
+
+/**
+ * A clickable box whose text can still be selected and copied (a <button> blocks that).
+ * Opens on click, Enter or Space, but not when the click only ended a text selection.
+ */
+export function Pressable({ className, title, onPress, children }: { className: string; title?: string; onPress: () => void; children: ReactNode }) {
+  const down = useRef<{ x: number; y: number } | null>(null)
+  return (
+    <div
+      className={className}
+      role="button"
+      tabIndex={0}
+      title={title}
+      onPointerDown={(e) => { down.current = { x: e.clientX, y: e.clientY } }}
+      onClick={(e) => {
+        // A drag (selecting text) or a double/triple click (selecting a word or line) is not a press.
+        const at = down.current
+        const dragged = at ? Math.hypot(e.clientX - at.x, e.clientY - at.y) > 5 : false
+        if (!dragged && e.detail <= 1) onPress()
+      }}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onPress() } }}
+    >
+      {children}
+    </div>
+  )
+}

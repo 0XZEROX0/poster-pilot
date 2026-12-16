@@ -8,7 +8,7 @@ import { t, tn } from '../i18n'
 import { FindResults, PART_GROUPS, PickSheet, SHORT, Thumb } from './BuilderView'
 import { CostEye } from './CostEye'
 import { Sheet } from './Sheet'
-import { Chip, Icon, SearchBox, showToast } from './ui'
+import { Chip, Icon, Pressable, SearchBox, showToast } from './ui'
 
 // Prices > "Build / bundle" (perm 'prices.builds', with 'prices.edit'): a small Builder in a window. Pick the parts,
 // see the price, the build discount, cost and profit like in the Builder, set a discount or the final price, and save
@@ -222,7 +222,7 @@ export function BundleSheet({ cats, cat: startCat, item, onClose, onSaved }: { c
                   const c = line.cat && line.pid ? costMap[costKey(line.cat, line.pid)] : undefined
                   return (
                     <div key={line.id} className={`bx-part${bad ? ' bx-bad' : ''}`}>
-                      <button className="bx-pick" onClick={() => setPicking(line.id)} title={t('Change')}>
+                      <Pressable className="bx-pick" onPress={() => setPicking(line.id)} title={t('Change')}>
                         <Thumb src={photoOf(lv?.item)} label={SHORT[slot.key] ?? '•'} />
                         <span className="bx-what">
                           <span className="bx-label">{t(slot.label)}</span>
@@ -234,7 +234,7 @@ export function BundleSheet({ cats, cat: startCat, item, onClose, onSaved }: { c
                             {lv?.item.out && <Chip tone="warn">{t(lv.item.soon ? 'Coming soon' : 'Out of stock')}</Chip>}
                           </span>
                         </span>
-                      </button>
+                      </Pressable>
                       <div className="bx-side-of-part">
                         <b className="bx-price">{money(unit * line.qty)}</b>
                         {costOn && line.pid && <span className="bx-cost-line">{t('Cost')} {money(c === undefined ? null : c * line.qty)}</span>}
