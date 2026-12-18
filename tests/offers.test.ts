@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cheapestHit, giftLine, offerCalc, verdictOf } from '../src/data/offers'
+import { BUILD_OFFER_MAX, cheapestHit, giftLine, offerBuildOf, offerCalc, offerCost, verdictOf } from '../src/data/offers'
 import type { PriceCategory, PriceItem } from '../src/data/prices'
 
 const hit = (shop: string, price: number, inStock: boolean | null = true) => ({ shop, price, inStock, title: '', url: 'https://x' })
@@ -36,5 +36,24 @@ describe('offer calculation', () => {
   })
   it('writes the gift line', () => {
     expect(giftLine(1000)).toBe('Free with any order above 1,000 EGP')
+  })
+})
+
+describe('full PC build offers', () => {
+  const pc: PriceCategory[] = [
+    { id: 'cpu', name: 'CPU', order: 0, items: [item('Ryzen 5 7600', 9000)] },
+    { id: 'case', name: 'Case', order: 1, items: [item('Osiris II', 3000)] },
+  ]
+  it('turns the products into a PC build with parts by category, more than 3 allowed', () => {
+    const names = ['Ryzen 5 7600', 'Osiris II', 'Unknown fan', 'A', 'B']
+    const b = offerBuildOf(names.map((name) => ({ name })), pc, 'case')
+    expect(b.parts).toHaveLength(5)
+    expect(b.parts.slice(0, 3).map((p) => p.slot)).toEqual(['cpu', 'case', 'extra'])
+    expect(b.hero).toBe('case')
+    expect(offerBuildOf(Array.from({ length: 30 }, (_, i) => ({ name: `x${i}` })), pc).parts).toHaveLength(BUILD_OFFER_MAX)
+  })
+  it('adds up the cost, and has no total while a cost is missing', () => {
+    expect(offerCost([{ name: 'Ryzen 5 7600' }, { name: 'Osiris II' }], pc, { 'cpu/Ryzen 5 7600': 8000, 'case/Osiris II': 2500 })).toEqual({ lines: [8000, 2500], total: 10500 })
+    expect(offerCost([{ name: 'Ryzen 5 7600' }, { name: 'Nope' }], pc, { 'cpu/Ryzen 5 7600': 8000 })).toEqual({ lines: [8000, null], total: null })
   })
 })

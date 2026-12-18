@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -383,8 +383,9 @@ service cloud.firestore {
         && (!('albumOf' in request.resource.data) || (can('schedule.together') && request.resource.data.get('kind', '') == 'image'
           && request.resource.data.albumOf is list && request.resource.data.albumOf.size() >= 2 && request.resource.data.albumOf.size() <= 10))
         && request.resource.data.get('photoStatus', '') == ''
-        // A PC build sent from Prices carries its parts (for its poster): only with 'Send PC builds to Designer'.
-        && (!('build' in request.resource.data) || (can('prices.builds.send') && buildOk(request.resource.data.build)))
+        // A PC build sent from Prices carries its parts (for its poster): only with 'Send PC builds to Designer'. A full PC
+        // build offer made on the Offers page carries its parts too (its kind is checked by offerTypeOk above).
+        && (!('build' in request.resource.data) || ((can('prices.builds.send') || request.resource.data.get('offerType', '') == 'build') && buildOk(request.resource.data.build)))
         && (!('story' in request.resource.data) || can('schedule'))
         && request.resource.data.get('zone', 'offer') == 'offer'
         // A post together is saved in one step with its designs, already approved with its time (or Post now) and its
