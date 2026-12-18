@@ -7,6 +7,7 @@ import { casePsu, matches, photoOf, money, parseMoney, specChips, usePrices, use
 import { buildCost, costKey, profitOf, profitText, useCosts, useCostShown } from '../data/costs'
 import { allowed, isOwner, myId, myName } from '../data/store'
 import { CostEye } from './CostEye'
+import { AskListSheet, AskPriceSheet, AskWaiting, useWaitingAsks } from './AskPrice'
 import { followups, phoneOk } from '../data/followups'
 import { track } from '../data/activity'
 import { locale, t, tn } from '../i18n'
@@ -51,6 +52,10 @@ export function BuilderView() {
   const [watching, setWatching] = useState(false)
   // The pop-up that saves this quotation for the online team to follow up with the customer.
   const [following, setFollowing] = useState(false)
+  // Asking the managers for a better price, and (for those who get the requests) the list of waiting ones.
+  const [asking, setAsking] = useState(false)
+  const [askList, setAskList] = useState(false)
+  const waitingAsks = useWaitingAsks()
   // The search over every part in the price list, at the top of the Builder.
   const [find, setFind] = useKept('builder.find', '')
   const lastShared = useRef('')
@@ -336,6 +341,7 @@ export function BuilderView() {
               <div className="bx-links">
                 {seeCost && <CostEye compact />}
                 {(allowed('quotes.all') || allowed('quotes.discount') || allowed('quotes.edit')) && <button className="chip-btn" onClick={() => setWatching(true)}><span className="live-dot" aria-hidden="true" />{t('Live quotes')}</button>}
+                {allowed('quotes.asks') && <button className={`chip-btn${waitingAsks ? ' ask-chip' : ''}`} onClick={() => setAskList(true)}><Icon name="bell" size={16} />{t('Price requests')}{waitingAsks > 0 && <b className="ask-count">{waitingAsks}</b>}</button>}
                 <button className="chip-btn" onClick={() => setSaved(true)}><Icon name="clock" size={16} />{t('Saved quotes')}</button>
                 {sure ? (
                   <span className="clear-confirm">
@@ -457,6 +463,7 @@ export function BuilderView() {
             <label className="bl-extra"><span>{t('Extra discount')}</span><input inputMode="numeric" value={build.extra ? String(build.extra) : ''} placeholder="0" onChange={(e) => { const v = parseMoney(e.target.value); if (v !== undefined) patch({ extra: v ?? 0 }) }} /></label>
             {given > 0 && <div className="bl-grant"><span>{!editing && grant ? tn('Extra discount from %name', { name: grant.byName || t('Someone') }) : t('Extra discount given')}</span><b>−{money(given)}</b></div>}
             <div className="bl-grand"><span>{t('TOTAL')}</span><b>{money(sum.total)} <small>EGP</small></b></div>
+            {!editing && <AskWaiting />}
             {sum.discount > 0 && <p className="bx-saved">{tn('The customer saves %n', { n: money(sum.discount) })}</p>}
             {seeCost && filled.length > 0 && (
               <div className={`bx-cost${costOn ? ' on' : ''}`}>
@@ -476,6 +483,7 @@ export function BuilderView() {
               <button className="btn" onClick={preview}><Icon name="expand" size={18} />{t('Preview quotation')}</button>
               <button className="btn" onClick={shareImage} disabled={shooting}><Icon name="image" size={18} />{shooting ? t('Making the picture…') : phonePrint() ? t('Share as picture') : t('Copy as picture')}</button>
               {!editing && <button className="btn" disabled={busy} onClick={save}>{build.id ? t('Save changes') : t('Save quote')}</button>}
+              {!editing && allowed('quotes.ask') && <button className="btn" onClick={() => (filled.length ? setAsking(true) : showToast(t('Pick at least one product first.')))}><Icon name="bell" size={18} />{t('Ask for a better price')}</button>}
               {!editing && allowed('followups.save') && <button className="btn" onClick={() => (filled.length ? setFollowing(true) : showToast(t('Pick at least one product first.')))}><Icon name="phone" size={18} />{t('Save for follow-up')}</button>}
             </div>
           </div>
@@ -491,6 +499,8 @@ export function BuilderView() {
 
       {pickingLine && <PickSheet cats={cats} line={pickingLine} others={parts.filter((p) => p.line !== pickingLine.id)} onPick={(cat, item) => { choose(pickingLine, cat, item); setPicking(null) }} onClear={() => { setLine(pickingLine.id, (l) => emptyLine(l.slot)); setPicking(null) }} onClose={() => setPicking(null)} />}
       {watching && <LiveSheet onCopy={(b) => { setBuild({ customer: b.customer, sales: build.sales, lines: complete(b.lines), extra: b.extra + b.grant, buildDiscount: b.buildDiscount }); setWatching(false); setSure(false); void grants.clearMine() }} onEdit={startEditing} onClose={() => setWatching(false)} />}
+      {asking && <AskPriceSheet build={{ ...build, lines: filled }} given={given} total={sum.total} onClose={() => setAsking(false)} />}
+      {askList && <AskListSheet onClose={() => setAskList(false)} />}
       {following && <FollowUpSheet build={{ ...build, extra: build.extra + given, lines: filled }} total={sum.total} onDone={(who) => { patch({ customer: who.name, phone: who.phone }); setFollowing(false) }} onClose={() => setFollowing(false)} />}
       {saved && <SavedSheet onOpen={(q) => { setBuild({ ...q, id: q.by === myId() || q.by === 'demo-you' || isOwner() ? q.id : undefined, lines: complete(q.lines) }); setSaved(false); setSure(false); void grants.clearMine() }} onClose={() => setSaved(false)} />}
       {createPortal(<QuotePrint build={build} lines={filled} sum={sum} prices={printPrices} />, document.body)}

@@ -12,7 +12,7 @@ import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, onSnapsh
 //   roles/{id}       { name, perms, pages }                    the roles the owner made, and what each may do
 
 /** What a role may do. The same list is in firestore.rules, which is what really enforces it. */
-export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote', 'fix.items', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost'] as const
+export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote', 'fix.items', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'quotes.ask', 'quotes.asks'] as const
 export type Perm = (typeof PERMS)[number]
 export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.page': ['Open Offers', 'Open Offers in Shop: put an offer together (what kind of offer, its products and its price), see the products added up and how the price compares with the competitors, and follow it until it is approved and goes to Designer.'],
@@ -99,6 +99,8 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   'hr.auto': ['Automatic penalties', 'Switch automatic penalties on or off, add, change and remove the automatic rules, choose the day they start and who is left out. Each morning the system gives the penalties those rules set for yesterday.'],
   'hr.staff': ['Add employees without an account', 'Add an employee who does not use Static OS (HR, Shifts or Attendance device), so their shifts and attendance from the attendance machine show in HR. Changing their shifts needs Manage HR.'],
   hr: ['Manage HR', "Set the shop location, everyone's shifts and days off, fix clock-in times, give penalties, and see everyone's attendance and the monthly report."],
+  'quotes.ask': ['Ask for a better price', "An Ask for a better price button in the Builder: the quote goes to everyone who gets better price requests, with a sound, and their answer (an extra discount or no better price) comes back with a sound too."],
+  'quotes.asks': ['Get better price requests', "Hear a sound and see it on screen when someone asks for a better price from the Builder, see their quote, and answer: give an extra discount (needs 'Give extra discount') or say there is no better price, with a short reply."],
   'quotes.edit': ['Edit live quotes', "Change someone's quote while they build it (from Live quotes): parts, quantities, build discount and extra discount. They see each change at once, with your name."],
 }
 /** 'owner', or the id of a role in `roles`. */
@@ -142,7 +144,7 @@ export const PERM_GROUPS: PermGroup[] = [
     { title: 'Website', perms: ['prices.weblink', 'prices.webpage', 'prices.webpage.link', 'prices.webpage.publish', 'prices.onlybuild'] },
     { title: 'Send to Designer', perms: ['prices.designer', 'prices.bundles.send', 'prices.builds.send'] },
     { title: 'Send to a member', perms: ['prices.sendto'] },
-    { title: 'Quotes', perms: ['quotes.all', 'quotes.discount', 'quotes.edit'] },
+    { title: 'Quotes', perms: ['quotes.all', 'quotes.discount', 'quotes.edit', 'quotes.ask', 'quotes.asks'] },
     { title: 'Offers', perms: ['offers.page', 'offers.view', 'offers.create', 'offers.approve', 'offers.manage', 'offers.cost'] },
   ] }),
   group({ id: 'designer', title: OFFERS_APP, hint: 'The posters of approved offers, fixing problems, and the database.', icon: 'designer', pages: ['review', 'fix', 'database'], sections: [
@@ -195,7 +197,7 @@ export type RoleDef = { id: string; name: string; perms: Perm[]; pages: Page[] }
 /** The two roles every system starts with. The owner can change what they may do. */
 export const BUILT_IN: RoleDef[] = [
   { id: 'admin', name: 'Admin', perms: [...PERMS], pages: [...PAGES] },
-  { id: 'member', name: 'Member', perms: PERMS.filter((p) => p !== 'people' && p !== 'cost' && p !== 'offers.cost' && p !== 'activity.view' && p !== 'activity.where' && p !== 'quotes.all' && p !== 'quotes.discount' && p !== 'quotes.edit' && p !== 'tickets.edit' && p !== 'social.delete' && p !== 'orders' && p !== 'orders.edit' && p !== 'orders.change' && p !== 'orders.delete' && p !== 'hr.clock' && p !== 'hr.fix' && p !== 'hr' && p !== 'health.view' && p !== 'offers.manage' && p !== 'prices.categories' && p !== 'prices.order' && p !== 'prices.builds' && p !== 'prices.bulk' && p !== 'hr.device' && p !== 'hr.staff' && p !== 'hr.leave' && p !== 'hr.rules' && p !== 'hr.auto' && p !== 'hr.report' && p !== 'hr.kpis' && p !== 'hr.mykpi' && p !== 'hr.bonus' && p !== 'hr.pen' && p !== 'leads' && p !== 'leads.edit' && p !== 'leads.delete' && p !== 'hub.admin' && p !== 'hub.all' && p !== 'hub.edit' && p !== 'hub.progress' && p !== 'hub.delete' && p !== 'designs.redonote' && p !== 'followups' && p !== 'followups.edit' && p !== 'followups.delete'), pages: [...PAGES] },
+  { id: 'member', name: 'Member', perms: PERMS.filter((p) => p !== 'people' && p !== 'cost' && p !== 'offers.cost' && p !== 'activity.view' && p !== 'activity.where' && p !== 'quotes.all' && p !== 'quotes.discount' && p !== 'quotes.edit' && p !== 'quotes.asks' && p !== 'tickets.edit' && p !== 'social.delete' && p !== 'orders' && p !== 'orders.edit' && p !== 'orders.change' && p !== 'orders.delete' && p !== 'hr.clock' && p !== 'hr.fix' && p !== 'hr' && p !== 'health.view' && p !== 'offers.manage' && p !== 'prices.categories' && p !== 'prices.order' && p !== 'prices.builds' && p !== 'prices.bulk' && p !== 'hr.device' && p !== 'hr.staff' && p !== 'hr.leave' && p !== 'hr.rules' && p !== 'hr.auto' && p !== 'hr.report' && p !== 'hr.kpis' && p !== 'hr.mykpi' && p !== 'hr.bonus' && p !== 'hr.pen' && p !== 'leads' && p !== 'leads.edit' && p !== 'leads.delete' && p !== 'hub.admin' && p !== 'hub.all' && p !== 'hub.edit' && p !== 'hub.progress' && p !== 'hub.delete' && p !== 'designs.redonote' && p !== 'followups' && p !== 'followups.edit' && p !== 'followups.delete'), pages: [...PAGES] },
 ]
 export type Member = { uid: string; email: string; name: string; role: Role; joinedAt: number }
 export type JoinRequest = { uid: string; email: string; name: string; createdAt: number }
@@ -220,13 +222,13 @@ export function newCode(): string {
 
 const out = (access: Access): Standing => ({ access, role: '', roleName: '', perms: [], pages: [] })
 /** Permissions that came after roles were first saved. A role saved before one existed (no `v`, or a lower one) keeps seeing it, so nothing disappears. */
-const ROLE_VERSION = 26
+const ROLE_VERSION = 27
 // HR is off unless the owner ticks it for a role (they test it with some people first), so 'hr.clock' is not given to older roles.
 // Quick view of builds and bundles only shows what the role already sees, so roles saved before it get it too.
 // Everyone already in gets the bell (notifications), the Hub (their own tasks), messages, the New arrival / Back in stock tags
 // and hearing about their own penalties and warnings. Saving a Builder quote for follow-up is plain shop work, so everyone gets it too,
-// and so are the Brand and Price filters in Prices.
-const ADDED_IN: [number, Perm][] = [[2, 'prices.web'], [4, 'prices.quick'], [9, 'notify'], [10, 'hub'], [11, 'hub.chat'], [13, 'prices.tags'], [15, 'hr.mypen'], [19, 'followups.save'], [20, 'prices.filters']]
+// and so are the Brand and Price filters in Prices, and asking for a better price from the Builder.
+const ADDED_IN: [number, Perm][] = [[2, 'prices.web'], [4, 'prices.quick'], [9, 'notify'], [10, 'hub'], [11, 'hub.chat'], [13, 'prices.tags'], [15, 'hr.mypen'], [19, 'followups.save'], [20, 'prices.filters'], [27, 'quotes.ask']]
 // Sending bundles (and later PC builds) to Designer goes to roles saved before it that approve designs or send products to Designer.
 const ADDED_IF: [number, Perm, Perm[]][] = [[5, 'prices.bundles.send', ['designs.approve', 'prices.designer']], [6, 'prices.builds.send', ['designs.approve', 'prices.designer']],
   // Choosing the photos of PC build parts goes to roles saved before it that could already change a poster's photos.
@@ -259,7 +261,10 @@ const ADDED_IF: [number, Perm, Perm[]][] = [[5, 'prices.bundles.send', ['designs
   // The database rules hold the same.
   [25, 'offers.page', ['offers.view', 'offers.create', 'offers.approve', 'offers.manage']],
   // Seeing cost in offers goes to roles saved before it that could already see cost in Prices and the Builder.
-  [26, 'offers.cost', ['cost']]]
+  [26, 'offers.cost', ['cost']],
+  // Getting better price requests from the Builder goes to roles saved before it that could already give an extra discount.
+  // The database rules hold the same.
+  [27, 'quotes.asks', ['quotes.discount']]]
 export const asRole = (id: string, data: { name?: string; perms?: string[]; pages?: string[]; v?: number } | undefined): RoleDef | null => {
   if (!data) return null
   const v = typeof data.v === 'number' ? data.v : 1

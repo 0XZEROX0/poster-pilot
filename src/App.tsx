@@ -14,6 +14,7 @@ import { applyEditToStored, builderOpen, edits } from './data/builder'
 import { HEALTH_URL, spanLabel, useHealth, watchHealth } from './data/health'
 import { firestore } from './data/firebase'
 import { ClockPrompt } from './components/ClockPrompt'
+import { AskAlerts } from './components/AskPrice'
 import { allowed, designer, isOwner, myId, ownOffer, postWork, seesDesigner, seesOffers, seesPage, signIn, signOutNow, useSession } from './data/store'
 import { OFFERS_APP, type Perm } from './data/team'
 import { locale, t, tn, useLang } from './i18n'
@@ -331,6 +332,7 @@ export default function App() {
         {overlay?.kind === 'settings' && <SettingsSheet session={session} onClose={close} />}
       </Suspense>
       {(session.mode === 'demo' || session.access === 'in') && (allowed('hr.clock') || allowed('hr')) && <ClockPrompt />}
+      {(session.mode === 'demo' || session.access === 'in') && (allowed('quotes.asks') || allowed('quotes.ask')) && <AskAlerts />}
       <Toast />
     </>
   )
