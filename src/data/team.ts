@@ -12,7 +12,7 @@ import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, onSnapsh
 //   roles/{id}       { name, perms, pages }                    the roles the owner made, and what each may do
 
 /** What a role may do. The same list is in firestore.rules, which is what really enforces it. */
-export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote', 'fix.items', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'quotes.ask', 'quotes.asks'] as const
+export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote', 'fix.items', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product'] as const
 export type Perm = (typeof PERMS)[number]
 export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.page': ['Open Offers', 'Open Offers in Shop: put an offer together (what kind of offer, its products and its price), see the products added up and how the price compares with the competitors, and follow it until it is approved and goes to Designer.'],
@@ -85,6 +85,8 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   orders: ['See website orders', 'See the Orders page: the orders customers place on static-eg.com, with their name, phone, address, items, payments and log, and message them on WhatsApp. Without Handle orders, nothing can be changed.'],
   'orders.edit': ['Handle website orders', 'Confirm, complete and cancel orders (the website order changes too), set the pickup or delivery date and time, the agreed price and payments, and add steps to the log. Changing what an order holds needs Change order details, removing it needs Delete orders. Only the owner can take a step out.'],
   'orders.change': ['Change order details', 'Change what an order holds after it is placed: the items and quantities (for example when the customer adds more at pickup), pickup or delivery, the delivery fee, the name, phone and address. Each change is written in the order log. A website order changes in the app only; the order on the website stays as it was.'],
+  'orders.product': ['Product filter in Orders', 'A Product drop-down on the Orders list: pick or type a product and see only the orders that hold it. It works together with the search and the other filters.'],
+  'sales.product': ['Sales by product', 'In Orders > Sales, a Product drop-down that shows only the orders that hold one product, and Product in the Sales breakdown: every product sold in the period with its orders, pieces sold and sales (and profit for roles that see cost).'],
   'orders.delete': ['Delete orders', 'Remove an order from the app for good (a website order stays on the website). The owner can always do it.'],
   'hr.clock': ['Clock in and out', "Open HR to clock in and out at the shop (only from inside the shop's location), and see their own shifts, late minutes and penalties."],
   'hr.fix': ['Fix clock-ins and clock-outs', 'Add or correct a clock-in or clock-out for anyone who forgot, from HR (Today and Report). Cannot give penalties, change shifts or see employee files.'],
@@ -159,7 +161,8 @@ export const PERM_GROUPS: PermGroup[] = [
     { title: 'Facebook and Instagram', perms: ['social.delete'] },
   ] }),
   group({ id: 'orders', title: 'Orders', hint: 'Orders from static-eg.com and orders added by hand.', icon: 'cart', pages: [], sections: [
-    { title: '', perms: ['orders', 'orders.edit', 'orders.change', 'orders.delete'] },
+    { title: 'Orders', perms: ['orders', 'orders.edit', 'orders.change', 'orders.delete'] },
+    { title: 'Filters', perms: ['orders.product', 'sales.product'] },
   ] }),
   group({ id: 'leads', title: 'Leads', hint: 'Customers who asked about a product online, and following up with them.', icon: 'user', pages: [], sections: [
     { title: '', perms: ['leads', 'leads.edit', 'leads.delete'] },
@@ -198,7 +201,7 @@ export type RoleDef = { id: string; name: string; perms: Perm[]; pages: Page[] }
 /** The two roles every system starts with. The owner can change what they may do. */
 export const BUILT_IN: RoleDef[] = [
   { id: 'admin', name: 'Admin', perms: [...PERMS], pages: [...PAGES] },
-  { id: 'member', name: 'Member', perms: PERMS.filter((p) => p !== 'people' && p !== 'cost' && p !== 'offers.cost' && p !== 'activity.view' && p !== 'activity.where' && p !== 'quotes.all' && p !== 'quotes.discount' && p !== 'quotes.edit' && p !== 'quotes.asks' && p !== 'tickets.edit' && p !== 'social.delete' && p !== 'orders' && p !== 'orders.edit' && p !== 'orders.change' && p !== 'orders.delete' && p !== 'hr.clock' && p !== 'hr.fix' && p !== 'hr' && p !== 'health.view' && p !== 'offers.manage' && p !== 'prices.categories' && p !== 'prices.order' && p !== 'prices.builds' && p !== 'prices.bulk' && p !== 'hr.device' && p !== 'hr.staff' && p !== 'hr.leave' && p !== 'hr.rules' && p !== 'hr.auto' && p !== 'hr.report' && p !== 'hr.kpis' && p !== 'hr.mykpi' && p !== 'hr.bonus' && p !== 'hr.pen' && p !== 'leads' && p !== 'leads.edit' && p !== 'leads.delete' && p !== 'hub.admin' && p !== 'hub.all' && p !== 'hub.edit' && p !== 'hub.progress' && p !== 'hub.delete' && p !== 'designs.redonote' && p !== 'followups' && p !== 'followups.edit' && p !== 'followups.delete'), pages: [...PAGES] },
+  { id: 'member', name: 'Member', perms: PERMS.filter((p) => p !== 'people' && p !== 'cost' && p !== 'offers.cost' && p !== 'activity.view' && p !== 'activity.where' && p !== 'quotes.all' && p !== 'quotes.discount' && p !== 'quotes.edit' && p !== 'quotes.asks' && p !== 'tickets.edit' && p !== 'social.delete' && p !== 'orders' && p !== 'orders.edit' && p !== 'orders.change' && p !== 'orders.delete' && p !== 'orders.product' && p !== 'sales.product' && p !== 'hr.clock' && p !== 'hr.fix' && p !== 'hr' && p !== 'health.view' && p !== 'offers.manage' && p !== 'prices.categories' && p !== 'prices.order' && p !== 'prices.builds' && p !== 'prices.bulk' && p !== 'hr.device' && p !== 'hr.staff' && p !== 'hr.leave' && p !== 'hr.rules' && p !== 'hr.auto' && p !== 'hr.report' && p !== 'hr.kpis' && p !== 'hr.mykpi' && p !== 'hr.bonus' && p !== 'hr.pen' && p !== 'leads' && p !== 'leads.edit' && p !== 'leads.delete' && p !== 'hub.admin' && p !== 'hub.all' && p !== 'hub.edit' && p !== 'hub.progress' && p !== 'hub.delete' && p !== 'designs.redonote' && p !== 'followups' && p !== 'followups.edit' && p !== 'followups.delete'), pages: [...PAGES] },
 ]
 export type Member = { uid: string; email: string; name: string; role: Role; joinedAt: number }
 export type JoinRequest = { uid: string; email: string; name: string; createdAt: number }
@@ -223,7 +226,7 @@ export function newCode(): string {
 
 const out = (access: Access): Standing => ({ access, role: '', roleName: '', perms: [], pages: [] })
 /** Permissions that came after roles were first saved. A role saved before one existed (no `v`, or a lower one) keeps seeing it, so nothing disappears. */
-const ROLE_VERSION = 28
+const ROLE_VERSION = 29
 // HR is off unless the owner ticks it for a role (they test it with some people first), so 'hr.clock' is not given to older roles.
 // Quick view of builds and bundles only shows what the role already sees, so roles saved before it get it too.
 // Everyone already in gets the bell (notifications), the Hub (their own tasks), messages, the New arrival / Back in stock tags
@@ -267,7 +270,9 @@ const ADDED_IF: [number, Perm, Perm[]][] = [[5, 'prices.bundles.send', ['designs
   [27, 'offers.style', ['offers.approve']],
   // Getting better price requests from the Builder goes to roles saved before it that could already give an extra discount.
   // The database rules hold the same.
-  [28, 'quotes.asks', ['quotes.discount']]]
+  [28, 'quotes.asks', ['quotes.discount']],
+  // The Product filters in Orders and Sales go to roles saved before them that could already open Orders.
+  [29, 'orders.product', ['orders', 'orders.edit', 'orders.change', 'orders.delete']], [29, 'sales.product', ['orders', 'orders.edit', 'orders.change', 'orders.delete']]]
 export const asRole = (id: string, data: { name?: string; perms?: string[]; pages?: string[]; v?: number } | undefined): RoleDef | null => {
   if (!data) return null
   const v = typeof data.v === 'number' ? data.v : 1

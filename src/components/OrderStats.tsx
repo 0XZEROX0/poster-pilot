@@ -4,8 +4,8 @@ import { cairoNow } from '../data/logic'
 import { monthsBetween, NO_LINKS, orderCosts, type CostEntry, type CostLinks, type CostLogs, type SavedCosts, type SavedLine } from '../data/orderCosts'
 import { bestMatches, plainName } from '../data/nameMatch'
 import { costKey } from '../data/costMath'
-import { orderCategory, PERIOD_LABEL, PERIODS, periodDays, periodRange, statsOf, sumsBy, toKeep, webIndex, type CostCtx, type OrderLine, type Period, type Sums } from '../data/orderStats'
-import { isManual, matchesOrder, orderNo, orders, SOURCE_LABEL, stepBy, type Order } from '../data/orders'
+import { orderCategory, PERIOD_LABEL, PERIODS, periodDays, periodRange, statsOf, sumsBy, sumsByProduct, toKeep, webIndex, type CostCtx, type OrderLine, type Period, type Sums } from '../data/orderStats'
+import { hasProduct, isManual, matchesOrder, orderNo, productsIn, orders, SOURCE_LABEL, stepBy, type Order } from '../data/orders'
 import { matches, usePrices, type PriceItem } from '../data/prices'
 import { allowed } from '../data/store'
 import { locale, t, tn } from '../i18n'
@@ -39,17 +39,36 @@ export function OrderStats({ onOpen }: { onOpen: (o: Order) => void }) {
   const [category, setCategory] = useKept('sales.category', '')
   // Store pickup or home delivery, the same filter as on the orders list.
   const [how, setHow] = useKept<'' | 'pickup' | 'delivery'>('sales.delivery', '')
-  const byHow = useMemo(() => (list && how ? list.filter((o) => o.delivery === how) : list), [list, how])
-  // Each filter's numbers follow the other filter.
+  // Only orders that hold one product (its productKey); '' = any. Needs 'Product filter and sales by product'.
+  const canProduct = allowed('sales.product')
+  const [productKept, setProduct] = useKept('sales.product', '')
+  const product = canProduct ? productKept : ''
+  // A product nobody ordered in this period falls back to all products.
+  const activeProduct = product && (list ?? []).some((o) => hasProduct(o, product)) ? product : ''
+  // A category with no orders in this period falls back to all of them.
+  const active = (list ?? []).some((o) => catOf(o) === category) ? category : ''
+  // The filters work together; each drop-down's numbers follow the other filters.
+  const pass = (o: Order, skip: 'how' | 'cat' | 'product' | '' = '') =>
+    (skip === 'how' || !how || o.delivery === how)
+    && (skip === 'cat' || !active || catOf(o) === active)
+    && (skip === 'product' || hasProduct(o, activeProduct))
   const counts = useMemo(() => {
     const m = new Map<string, number>()
-    for (const o of byHow ?? []) m.set(catOf(o), (m.get(catOf(o)) ?? 0) + 1)
+    for (const o of list ?? []) if (pass(o, 'cat')) m.set(catOf(o), (m.get(catOf(o)) ?? 0) + 1)
+    if (active && !m.has(active)) m.set(active, 0)
     return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  }, [byHow, catOf])
-  // A category with no orders in this period falls back to all of them.
-  const active = counts.some(([c]) => c === category) ? category : ''
-  const shown = useMemo(() => (byHow && active ? byHow.filter((o) => catOf(o) === active) : byHow), [byHow, active, catOf])
-  const howCount = (h: '' | 'pickup' | 'delivery') => (list ?? []).filter((o) => (!h || o.delivery === h) && (!active || catOf(o) === active)).length
+  }, [list, catOf, how, active, activeProduct]) // eslint-disable-line react-hooks/exhaustive-deps
+  const products = useMemo(() => {
+    if (!canProduct || !list) return []
+    const found = productsIn(list.filter((o) => pass(o, 'product')))
+    if (activeProduct && !found.some((p) => p.value === activeProduct)) {
+      const known = productsIn(list).find((p) => p.value === activeProduct)
+      if (known) found.push({ ...known, count: 0 })
+    }
+    return found
+  }, [list, canProduct, how, active, activeProduct, catOf]) // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => (list ? list.filter((o) => (!how || o.delivery === how) && (!active || catOf(o) === active) && hasProduct(o, activeProduct)) : list), [list, how, active, activeProduct, catOf])
+  const howCount = (h: '' | 'pickup' | 'delivery') => (list ?? []).filter((o) => (!h || o.delivery === h) && (!active || catOf(o) === active) && hasProduct(o, activeProduct)).length
 
   useEffect(() => {
     let live = true
@@ -65,7 +84,11 @@ export function OrderStats({ onOpen }: { onOpen: (o: Order) => void }) {
       <FilterBar>
         <FilterPick label={t('Period')} value={period} onChange={(v) => setPeriod(v as Period)} options={PERIODS.map((p) => ({ value: p, label: t(PERIOD_LABEL[p]) }))} />
         <FilterPick label={t('Category')} value={active} onChange={setCategory} disabled={!counts.length}
-          options={[{ value: '', label: t('All categories'), count: byHow?.length ?? 0 }, ...counts.map(([c, n]) => ({ value: c, label: t(c), count: n }))]} />
+          options={[{ value: '', label: t('All categories'), count: (list ?? []).filter((o) => pass(o, 'cat')).length }, ...counts.map(([c, n]) => ({ value: c, label: t(c), count: n }))]} />
+        {canProduct && (
+          <FilterPick label={t('Product')} value={activeProduct} onChange={setProduct} disabled={!products.length}
+            options={[{ value: '', label: t('All products'), count: (list ?? []).filter((o) => pass(o, 'product')).length }, ...products]} />
+        )}
         <FilterPick label={t('Pickup or delivery')} value={how} onChange={(v) => setHow(v as '' | 'pickup' | 'delivery')}
           options={[{ value: '', label: t('Both'), count: howCount('') }, { value: 'pickup', label: t('Store pickup'), count: howCount('pickup') }, { value: 'delivery', label: t('Home delivery'), count: howCount('delivery') }]} />
         {period === 'custom' && (
@@ -248,6 +271,7 @@ function Body({ list, ctx, days, catOf, onCategory, onOpen, costRole, kit }: { l
         rep: () => sumsBy(list, ctx, (o) => o.rep).map(([k, x]) => [k || 'No sales rep', x] as [string, Sums]),
         category: () => byCat,
         app: () => ([['Website', s.website], ['Added in the app', s.manual]] as [string, Sums][]).filter(([, x]) => x.orders > 0).sort((a, b) => b[1].sales - a[1].sales),
+        product: () => sumsByProduct(list, ctx),
       }} />
 
       {showProfit && kit && s.lines.length > 0 && <CostFix lines={s.lines} kit={kit} />}
@@ -271,24 +295,29 @@ function Body({ list, ctx, days, catOf, onCategory, onOpen, costRole, kit }: { l
   )
 }
 
-type SplitBy = 'source' | 'rep' | 'category' | 'app'
-const SPLIT_LABEL: Record<SplitBy, string> = { source: 'Where the customer ordered', rep: 'Sales rep', category: 'Category', app: 'Website or added in the app' }
+type SplitBy = 'source' | 'rep' | 'category' | 'app' | 'product'
+const SPLIT_LABEL: Record<SplitBy, string> = { source: 'Where the customer ordered', rep: 'Sales rep', category: 'Category', app: 'Website or added in the app', product: 'Product' }
 
 /** The sales split one way at a time (picked in a drop-down): one calm row per name, biggest sales first, with a thin
  * bar for its share of the sales, then the orders, completed and (for cost roles) profit in quiet text. */
 function Breakdown({ rows, all, profit, costRole }: { rows: Record<SplitBy, () => [string, Sums][]>; all: Sums; profit: (x: Sums) => string | null; costRole?: boolean }) {
-  const [by, setBy] = useKept<SplitBy>('sales.split', 'source', (v) => typeof v === 'string' && v in SPLIT_LABEL)
+  const canProduct = allowed('sales.product')
+  const [kept, setBy] = useKept<SplitBy>('sales.split', 'source', (v) => typeof v === 'string' && v in SPLIT_LABEL)
+  const by: SplitBy = kept === 'product' && !canProduct ? 'source' : kept
+  // By product, each row's middle number is the pieces sold (completed orders) instead of the completed orders.
+  const perProduct = by === 'product'
   const list = rows[by]()
+  const units = perProduct ? list.reduce((n, [, x]) => n + (x.units ?? 0), 0) : 0
   const top = Math.max(1, ...list.map(([, x]) => x.sales))
   const share = (x: Sums) => (all.sales > 0 ? Math.round((x.sales / all.sales) * 100) : 0)
   return (
     <section className={`os-bd card${costRole ? ' cost' : ''}`}>
       <div className="os-bd-head">
         <h3>{t('Sales breakdown')}</h3>
-        <FilterPick label={t('Show by')} value={by} onChange={(v) => setBy(v as SplitBy)} options={(Object.keys(SPLIT_LABEL) as SplitBy[]).map((k) => ({ value: k, label: t(SPLIT_LABEL[k]) }))} />
+        <FilterPick label={t('Show by')} value={by} onChange={(v) => setBy(v as SplitBy)} options={(Object.keys(SPLIT_LABEL) as SplitBy[]).filter((k) => k !== 'product' || canProduct).map((k) => ({ value: k, label: t(SPLIT_LABEL[k]) }))} />
       </div>
       <div className="os-bd-cols" aria-hidden="true">
-        <span>{t(SPLIT_LABEL[by])}</span><span>{t('Share of sales')}</span><span className="num">{t('Orders')}</span><span className="num">{t('Completed')}</span>{costRole && <span className="num">{t('Profit')}</span>}<span className="num">{t('Sales')}</span>
+        <span>{t(SPLIT_LABEL[by])}</span><span>{t('Share of sales')}</span><span className="num">{t('Orders')}</span><span className="num">{t(perProduct ? 'Pieces sold' : 'Completed')}</span>{costRole && <span className="num">{t('Profit')}</span>}<span className="num">{t('Sales')}</span>
       </div>
       <ol className="os-bd-list">
         {list.map(([label, x]) => (
@@ -297,7 +326,7 @@ function Breakdown({ rows, all, profit, costRole }: { rows: Record<SplitBy, () =
             <span className="os-bd-share"><span className="os-bd-bar"><i style={{ width: `${(x.sales / top) * 100}%` }} /></span><small>{share(x)}%</small></span>
             <span className="os-bd-meta">
               <span className="num os-bd-n"><small>{t('Orders')} </small>{x.orders.toLocaleString(locale())}</span>
-              <span className="num os-bd-n"><small>{t('Completed')} </small>{x.completed.toLocaleString(locale())}</span>
+              <span className="num os-bd-n"><small>{t(perProduct ? 'Pieces sold' : 'Completed')} </small>{(perProduct ? x.units ?? 0 : x.completed).toLocaleString(locale())}</span>
               {costRole && <span className="num os-bd-n os-bd-profit" dir="ltr"><small>{t('Profit')} </small>{profit(x)}</span>}
             </span>
             <b className="num os-bd-sales" dir="ltr">{money(x.sales)}</b>
@@ -309,7 +338,7 @@ function Breakdown({ rows, all, profit, costRole }: { rows: Record<SplitBy, () =
         <span className="os-bd-share" />
             <span className="os-bd-meta">
               <span className="num os-bd-n"><small>{t('Orders')} </small>{all.orders.toLocaleString(locale())}</span>
-              <span className="num os-bd-n"><small>{t('Completed')} </small>{all.completed.toLocaleString(locale())}</span>
+              <span className="num os-bd-n"><small>{t(perProduct ? 'Pieces sold' : 'Completed')} </small>{(perProduct ? units : all.completed).toLocaleString(locale())}</span>
               {costRole && <span className="num os-bd-n os-bd-profit" dir="ltr"><small>{t('Profit')} </small>{profit(all)}</span>}
             </span>
             <b className="num os-bd-sales" dir="ltr">{money(all.sales)}</b>

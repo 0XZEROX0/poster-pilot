@@ -2782,4 +2782,13 @@ export const ar: Record<string, string> = {
   'None of these can be approved here.': 'لا يمكن الموافقة على أي من هذه هنا.',
   'Choose the design when approving offers': 'اختيار التصميم عند الموافقة على العروض',
   'When you approve an offer, a window asks for its design style, caption layout and details line before it goes to Designer. A different style makes its design again. Without it, Approve sends the offer with the default style.': 'عند الموافقة على عرض، تظهر نافذة لاختيار شكل التصميم وشكل الكابشن وسطر التفاصيل قبل ذهابه إلى المصمم. اختيار شكل مختلف يعيد عمل التصميم. بدونها، الموافقة ترسل العرض بالشكل الافتراضي.',
+  'All products': 'كل المنتجات',
+  'Filters': 'الفلاتر',
+  'Pieces sold': 'القطع المباعة',
+  'No order matches the search and the filters.': 'لا يوجد طلب يطابق البحث والفلاتر.',
+  'No order here has this product.': 'لا يوجد طلب هنا فيه هذا المنتج.',
+  'Product filter in Orders': 'فلتر المنتج في الطلبات',
+  'A Product drop-down on the Orders list: pick or type a product and see only the orders that hold it. It works together with the search and the other filters.': 'قائمة منتج في قائمة الطلبات: اختر أو اكتب منتجًا لترى الطلبات التي فيها هذا المنتج فقط. تعمل مع البحث وباقي الفلاتر.',
+  'Sales by product': 'المبيعات حسب المنتج',
+  'In Orders > Sales, a Product drop-down that shows only the orders that hold one product, and Product in the Sales breakdown: every product sold in the period with its orders, pieces sold and sales (and profit for roles that see cost).': 'في الطلبات > المبيعات، قائمة منتج تعرض الطلبات التي فيها منتج واحد فقط، و"المنتج" في تفاصيل المبيعات: كل منتج بيع في الفترة مع عدد الطلبات والقطع المباعة والمبيعات (والربح للأدوار التي ترى التكلفة).',
 }

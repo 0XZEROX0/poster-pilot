@@ -7,7 +7,7 @@ import { PERIOD_LABEL, PERIODS, periodDays, periodRange, type Period } from '../
 import { nudgeEngine } from '../data/nudge'
 import { nameOf } from '../data/profiles'
 import {
-  applyStep, byTimeToComplete, CATEGORIES, contacted, DEFAULT_REPS, inFilter, isManual, LIST_FILTER_LABEL, LIST_FILTERS, progressSteps, quickSteps, saleOf, stepButton, leftOf, matchesOrder, orderNo, orders, paidOf, PAY_METHODS, priceOf, switchDraft, progressOf, SOURCE_LABEL, STATUS_LABEL, stepBy, timeLabel, undoOf, moves, waMessage, waNumber, WEB_LABEL, whereNow,
+  applyStep, byTimeToComplete, hasProduct, productsIn, CATEGORIES, contacted, DEFAULT_REPS, inFilter, isManual, LIST_FILTER_LABEL, LIST_FILTERS, progressSteps, quickSteps, saleOf, stepButton, leftOf, matchesOrder, orderNo, orders, paidOf, PAY_METHODS, priceOf, switchDraft, progressOf, SOURCE_LABEL, STATUS_LABEL, stepBy, timeLabel, undoOf, moves, waMessage, waNumber, WEB_LABEL, whereNow,
   type ListFilter, type Order, type Step, type StepKind,
 } from '../data/orders'
 import { allowed, isOwner } from '../data/store'
@@ -99,6 +99,10 @@ export function OrdersView() {
   const [sort, setSort] = useKept<Sort>('orders.sort', 'newest')
   const [search, setSearch] = useKept('orders.search', '')
   const [how, setHow] = useKept<'' | 'pickup' | 'delivery'>('orders.delivery', '')
+  // Only orders that hold one product (its productKey); '' = any. Needs 'Product filter in Orders'.
+  const canProduct = allowed('orders.product')
+  const [productKept, setProduct] = useKept('orders.product', '')
+  const product = canProduct ? productKept : ''
   const [selected, setSelected] = useState<string | null>(null)
   const [view, setView] = useKept<'list' | 'stats'>('orders.view', 'list')
   const [form, setForm] = useState<{ edit?: Order } | null>(null)
@@ -114,7 +118,8 @@ export function OrdersView() {
 
   useEffect(() => orders.watchOpen((list) => { setOpen(list); setError('') }, (e) => setError(String(e))), [])
   // Closed orders are read once, only when someone looks for them.
-  const wantClosed = filter === 'all' || filter === 'completed' || filter === 'cancelled' || search.trim().length >= 3
+  // The search now keeps the Status choice, so closed orders are only needed when that choice can list them.
+  const wantClosed = filter === 'all' || filter === 'completed' || filter === 'cancelled'
   useEffect(() => {
     if (!wantClosed || closed) return
     orders.loadClosed().then(setClosed, (e) => setError(String(e)))
@@ -143,25 +148,37 @@ export function OrdersView() {
     if (extra && !byId.has(extra.id)) byId.set(extra.id, extra)
     return [...byId.values()]
   }, [open, closed, extra, placed, days?.from, days?.to]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Status numbers follow the Pickup or delivery choice, so each one counts what picking it would list.
-  const counts = useMemo(() => filterSums((open ?? []).filter((x) => !how || x.delivery === how)), [open, how])
-  const byStatus = useMemo(() => (days && placed ? filterSums(how ? all.filter((x) => x.delivery === how) : all) : null), [all, days, placed, how])
-  /** Pickup and delivery numbers follow the Status choice (no number until the orders it needs are loaded). */
+  // Every filter works together with the search: an order is listed only when it passes all of them.
+  // Each drop-down's numbers follow the OTHER filters and the search, so a number says what picking it would list.
+  const q = search.trim()
+  const pass = (x: Order, skip: 'how' | 'product' | 'status' | '' = '') =>
+    (skip === 'how' || !how || x.delivery === how)
+    && (skip === 'product' || hasProduct(x, product))
+    && (skip === 'status' || inFilter(x, filter))
+    && (!q || matchesOrder(x, q))
+  const counts = useMemo(() => filterSums((open ?? []).filter((x) => pass(x, 'status'))), [open, how, product, q]) // eslint-disable-line react-hooks/exhaustive-deps
+  const byStatus = useMemo(() => (days && placed ? filterSums(all.filter((x) => pass(x, 'status'))) : null), [all, days, placed, how, product, q]) // eslint-disable-line react-hooks/exhaustive-deps
+  /** Pickup and delivery numbers follow the other choices (no number until the orders they need are loaded). */
   const howCount = (h: '' | 'pickup' | 'delivery') => {
     if (!days && (filter === 'all' || filter === 'completed' || filter === 'cancelled') && !closed) return undefined
     if (days && !placed) return undefined
-    return all.filter((x) => (!h || x.delivery === h) && inFilter(x, filter)).length
+    return all.filter((x) => (!h || x.delivery === h) && pass(x, 'how')).length
   }
+  /** The products in the orders the other choices list, each with how many orders hold it. The picked one stays listed at 0. */
+  const productOptions = useMemo(() => {
+    if (!canProduct) return []
+    const found = productsIn(all.filter((x) => pass(x, 'product')))
+    if (product && !found.some((p) => p.value === product)) {
+      found.push({ value: product, label: productsIn(all).find((p) => p.value === product)?.label ?? product, count: 0 })
+    }
+    return found
+  }, [all, canProduct, how, product, filter, q]) // eslint-disable-line react-hooks/exhaustive-deps
   /** Totals for the picked days (every status), shown above the list. */
   const summary = useMemo(() => (days && placed ? filterSums(all) : null), [all, days, placed])
   const today2 = (open ?? []).filter((x) => x.date === today).length
 
   const list = all
-    .filter((x) => {
-      if (how && x.delivery !== how) return false
-      if (search.trim()) return matchesOrder(x, search)
-      return inFilter(x, filter)
-    })
+    .filter((x) => pass(x))
     // Newest placed first, whatever the status; or time to complete (store pickups by the customer's day, then the rest newest first).
     .sort((a, b) => (sort === 'newest' ? b.placedAt - a.placedAt : byTimeToComplete(a, b)))
   const current = all.find((x) => x.id === selected) ?? (desktop ? list[0] : undefined)
@@ -211,7 +228,7 @@ export function OrdersView() {
       <FilterBar>
         <FilterPick label={t('Date')} value={period} onChange={(v) => setPeriod(v as Period | 'all')}
           options={[{ value: 'all', label: t('Any date') }, ...PERIODS.map((p) => ({ value: p, label: t(PERIOD_LABEL[p]) }))]} />
-        <FilterPick label={t('Status')} value={filter} onChange={(v) => { setFilter(v as Filter); setSearch('') }}
+        <FilterPick label={t('Status')} value={filter} onChange={(v) => setFilter(v as Filter)}
           options={FILTERS.map((f) => {
             // With days picked, every status shows how many of those days' orders it has.
             const n = days ? (byStatus ? byStatus[f].n : 0) : (f === 'new' || f === 'open' || f === 'confirmed' || f === 'out') ? counts[f].n : 0
@@ -219,6 +236,10 @@ export function OrdersView() {
           })} />
         <FilterPick label={t('Pickup or delivery')} value={how} onChange={(v) => setHow(v as '' | 'pickup' | 'delivery')}
           options={[{ value: '', label: t('Both'), count: howCount('') }, { value: 'pickup', label: t('Store pickup'), count: howCount('pickup') }, { value: 'delivery', label: t('Home delivery'), count: howCount('delivery') }]} />
+        {canProduct && (
+          <FilterPick label={t('Product')} value={product} onChange={setProduct}
+            options={[{ value: '', label: t('All products') }, ...productOptions]} />
+        )}
         <FilterPick label={t('Sort')} value={sort} onChange={(v) => setSort(v as Sort)}
           options={[{ value: 'newest', label: t('Newest first') }, { value: 'due', label: t('Time to complete') }]} />
         {period === 'custom' && (
@@ -233,7 +254,7 @@ export function OrdersView() {
           {SUM_TILES.map(({ f, label, cls }) => {
             const v = summary?.[f]
             return (
-              <button key={f} type="button" className={`or-sum-tile ${cls}${filter === f && !search.trim() ? ' on' : ''}`} onClick={() => { setFilter(f); setSearch('') }}>
+              <button key={f} type="button" className={`or-sum-tile ${cls}${filter === f ? ' on' : ''}`} onClick={() => setFilter(f)}>
                 <small>{t(label)}</small>
                 <b>{v ? v.n.toLocaleString(locale()) : '…'}</b>
                 <span dir="ltr">{v ? money(v.sum) : ''}</span>
@@ -248,7 +269,7 @@ export function OrdersView() {
       <div className={desktop ? 'mt-split' : ''}>
         <div className="mt-list">
           {open === null || (days && placed === null) ? <p className="muted">{t('Loading…')}</p>
-            : list.length === 0 ? <Empty icon="cart" text={search.trim() ? t('No order matches the search.') : days ? t('No orders here for these days.') : filter !== 'completed' && filter !== 'cancelled' ? t('No open orders. New website orders show up here by themselves.') : t('No orders here.')} />
+            : list.length === 0 ? <Empty icon="cart" text={q ? t('No order matches the search and the filters.') : product ? t('No order here has this product.') : days ? t('No orders here for these days.') : filter !== 'completed' && filter !== 'cancelled' ? t('No open orders. New website orders show up here by themselves.') : t('No orders here.')} />
               : list.map((x) => {
                 const now = whereNow(x)
                 const left = leftOf(x)
