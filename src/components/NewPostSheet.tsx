@@ -229,6 +229,9 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild, st
         </div>
         {offer && picked.length > 0 && <OfferCalcBox products={fromPhotos ? picked.slice(0, 1) : picked} price={toNumber(priceAfter || before)} />}
         </>}
+        {/* A new offer is only its kind, products and price: its design style, caption layout and details are chosen
+            when it is approved (ApproveOfferSheet), and its date and time in the Planner. */}
+        {!offer && <>
         <div className="two">
           <label><span>{t('Style')}</span>
             <select value={style} onChange={(e) => setStyle(e.target.value)}>{data.styles.map((s) => <option key={s}>{s}</option>)}</select>
@@ -260,6 +263,7 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild, st
             <pre className="caption-preview" dir="auto">{buildCaption(eachOn ? eachDraft(picked[0]) : draft, data.templates)}</pre>
           </label>
         )}
+        </>}
       </div>
     </Sheet>
   )
