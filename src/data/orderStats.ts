@@ -2,7 +2,7 @@ import { addDays } from './logic'
 import { costAt, costKey, type CostHist, type CostMap } from './costMath'
 import type { CostLinks, SavedCosts } from './orderCosts'
 import { plainName } from './nameMatch'
-import { isManual, saleOf, type Order } from './orders'
+import { isManual, productKey, saleOf, type Order } from './orders'
 
 // Sales and profit of orders (website and added by hand), for a period. Pure sums; the page reads the orders.
 //
@@ -172,6 +172,8 @@ export type Sums = {
   profit: number
   costed: number
   uncosted: number
+  /** By product only: how many pieces of it the completed orders sold. */
+  units?: number
 }
 const zero = (): Sums => ({ orders: 0, completed: 0, cancelled: 0, open: 0, openValue: 0, sales: 0, delivery: 0, average: 0, profit: 0, costed: 0, uncosted: 0 })
 const r2 = (n: number) => Math.round(n * 100) / 100
@@ -224,6 +226,40 @@ export function sumsBy(list: Order[], ctx: CostCtx | null, key: (o: Order) => st
     add(m.get(k)!, r)
   }
   return [...m.entries()].map(([k, s]) => [k, finish(s)] as [string, Sums]).sort((a, b) => b[1].sales - a[1].sales || b[1].orders - a[1].orders)
+}
+
+/**
+ * Sums per product (by productKey), biggest sales first. An order counts once for each product it holds. Its sale (the
+ * agreed price) is shared out over its items by their website totals (evenly when there are none), so the products add
+ * up to the same sales as the orders. Profit counts the items whose cost is known.
+ */
+export function sumsByProduct(list: Order[], ctx: CostCtx | null): [string, Sums][] {
+  const m = new Map<string, { label: string; s: Sums }>()
+  for (const r of rowsOf(list, ctx)) {
+    const items = r.o.items
+    const whole = items.reduce((n, x) => n + (x.total || 0), 0)
+    const seen = new Set<string>()
+    items.forEach((it, i) => {
+      const k = productKey(it.name)
+      if (!k) return
+      let e = m.get(k)
+      if (!e) { e = { label: it.name.trim().replace(/\s+/g, ' '), s: zero() }; m.set(k, e) }
+      const s = e.s
+      const first = !seen.has(k)
+      seen.add(k)
+      const sale = r.sale * (whole > 0 ? (it.total || 0) / whole : 1 / items.length)
+      const qty = it.qty || 1
+      if (first) s.orders++
+      if (r.open) { if (first) s.open++; s.openValue += sale; return }
+      if (!r.done) { if (first) s.cancelled++; return }
+      if (first) s.completed++
+      s.units = (s.units ?? 0) + qty
+      s.sales += sale
+      const unit = r.lines?.[i]?.unit ?? null
+      if (unit === null) { if (first) s.uncosted++ } else { if (first) s.costed++; s.profit += sale - unit * qty }
+    })
+  }
+  return [...m.values()].map(({ label, s }) => [label, finish(s)] as [string, Sums]).sort((a, b) => b[1].sales - a[1].sales || b[1].orders - a[1].orders)
 }
 
 // ---------- what kind of order it is ----------

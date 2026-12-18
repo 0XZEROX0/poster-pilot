@@ -294,6 +294,28 @@ export function matchesOrder(o: Order, search: string): boolean {
   return q.replace(/^#/, '').split(/\s+/).every((w) => hay.includes(w)) || (digits.length >= 4 && o.phone.replace(/\D/g, '').includes(digits))
 }
 
+/** One name per product, so the same product written with other spacing or capitals counts once (for the Product filters). */
+export const productKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase()
+const productLabel = (name: string) => name.trim().replace(/\s+/g, ' ')
+/** Does the order hold this product (a productKey)? An empty key means any product. */
+export const hasProduct = (o: Pick<Order, 'items'>, key: string) => !key || o.items.some((i) => productKey(i.name) === key)
+/** Every product in these orders with how many of the orders hold it, most ordered first, then by name. */
+export function productsIn(list: Pick<Order, 'items'>[]): { value: string; label: string; count: number }[] {
+  const m = new Map<string, { label: string; count: number }>()
+  for (const o of list) {
+    const seen = new Set<string>()
+    for (const it of o.items) {
+      const k = productKey(it.name)
+      if (!k || seen.has(k)) continue
+      seen.add(k)
+      const e = m.get(k)
+      if (e) e.count++
+      else m.set(k, { label: productLabel(it.name), count: 1 })
+    }
+  }
+  return [...m].map(([value, e]) => ({ value, ...e })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+}
+
 export { waNumber, paperDate }
 
 /** 5:00 PM style, from 17:00. */
