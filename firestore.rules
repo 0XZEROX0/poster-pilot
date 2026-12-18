@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -31,7 +31,7 @@ service cloud.firestore {
       return role == 'owner' ? allPerms()
         : exists(rolePath(role)) ? get(rolePath(role)).data.perms
         : role == 'admin' ? allPerms()
-        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.comment', 'comment.templates', 'comment.photos', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'fix.items', 'followups.save', 'prices.filters', 'prices.weblink', 'prices.soon']
+        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.comment', 'comment.templates', 'comment.photos', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'fix.items', 'followups.save', 'prices.filters', 'prices.weblink', 'prices.soon', 'offers.style']
         : [];
     }
     // Pages a role is shown. A role only reads the posts that belong to its pages: every post carries
@@ -170,13 +170,22 @@ service cloud.firestore {
       // not on Facebook yet, asking for a new poster (Redo). A sent-back one goes back to waiting.
       let redo = keys.hasAny(['redoAsk']) && ('designs.redonote' in p) && was.get('kind', '') == '' && redoAskOk(now.get('redoAsk', null))
         && was.get('fbPostId', '') == '' && now.get('feedback', '') == 'Redo' && edits.get('feedback', 'Redo') == 'Redo';
+      // "Choose the design when approving offers" (its own permission; roles saved before it that approve offers have it):
+      // approving a waiting offer may set its design style, caption layout and details line in the same write, and ask
+      // for its design again (Redo) when the style is new. Nothing else may change with it.
+      let styled = keys.hasAny(['style', 'captionStyle', 'details']) && was.get('kind', '') == '' && was.get('offer', '') != 'Approved'
+        && now.get('offer', '') == 'Approved' && keys.hasOnly(['offer', 'offerBy', 'offerNote', 'style', 'captionStyle', 'details', 'feedback', 'retriedAt', 'webAdd', 'appEdits', 'appDirty', 'appEditedAt'])
+        && (!keys.hasAny(['feedback']) || (now.get('feedback', '') == 'Redo' && edits.get('feedback', 'Redo') == 'Redo'))
+        && now.get('style', '') is string && now.get('style', '').size() <= 200 && now.get('captionStyle', '') is string && now.get('captionStyle', '').size() <= 200
+        && now.get('details', '') is string && now.get('details', '').size() <= 2000
+        && canNew('offers.style', 27, ['offers.approve']);
       return (!keys.hasAny(['postDate', 'postTime']) || ('schedule' in p))
         // "Post now" publishes on Facebook and Instagram at once: only someone who may schedule can ask for it.
         && (!keys.hasAny(['postNow']) || ('schedule' in p))
         // Also posting it as a story (where, and how long after the post) belongs to scheduling too.
         && (!keys.hasAny(['story', 'storyDelay', 'storyDesign']) || ('schedule' in p))
         && (!keys.hasAny(['redoAsk']) || redo)
-        && (!keys.hasAny(['feedback']) || redo || (feedbackOk(now.get('feedback', ''), was.get('feedback', ''), was.get('kind', '') != '', p) && feedbackOk(edits.get('feedback', now.get('feedback', '')), was.get('feedback', ''), was.get('kind', '') != '', p)))
+        && (!keys.hasAny(['feedback']) || redo || styled || (feedbackOk(now.get('feedback', ''), was.get('feedback', ''), was.get('kind', '') != '', p) && feedbackOk(edits.get('feedback', now.get('feedback', '')), was.get('feedback', ''), was.get('kind', '') != '', p)))
         // 'Manage all offers' (management) may also delete any post that is not on the schedule.
         && (!keys.hasAny(['appDeleted']) || p.hasAny(['delete', 'offers.manage']))
         // "Delete from Facebook and Instagram" takes a published post off the Page and Instagram for good: only with
@@ -207,7 +216,7 @@ service cloud.firestore {
         && (!keys.hasAny(['priceIgnored']) || (p.hasAny(['offers.approve', 'designs.approve', 'fix', 'offers.manage']) && now.get('priceIgnored', '') is string && now.get('priceIgnored', '').size() <= 2000))
         // Asking for the website photos of the items, for the photo picker.
         && (!keys.hasAny(['photoAsk']) || p.hasAny(['offers.create', 'fix', 'designs.approve', 'offers.manage']))
-        && (!keys.hasAny(['items', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details', 'caption', 'captionStyle', 'media', 'places']) || p.hasAny(['offers.create', 'fix', 'fix.items', 'designs.approve', 'offers.manage']) || (was.get('kind', '') != '' && ('schedule' in p)))
+        && (!keys.hasAny(['items', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details', 'caption', 'captionStyle', 'media', 'places']) || p.hasAny(['offers.create', 'fix', 'fix.items', 'designs.approve', 'offers.manage']) || (was.get('kind', '') != '' && ('schedule' in p)) || styled)
         // The parts of a PC build poster (changed in Fix, or by someone who approves): only on a PC build, still a build.
         && (!keys.hasAny(['build']) || (p.hasAny(['fix.items', 'offers.approve', 'designs.approve', 'offers.manage']) && 'build' in was && buildOk(now.get('build', null)) && buildOk(edits.get('build', now.get('build', null)))))
         && customOk(now) && customOk(edits)

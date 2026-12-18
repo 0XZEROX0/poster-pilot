@@ -2739,4 +2739,11 @@ export const ar: Record<string, string> = {
   'Add every part of the PC, up to %n.': 'أضف كل قطع الجهاز، حتى %n.',
   'See cost in offers': 'رؤية التكلفة في العروض',
   'In a new offer, press the eye to see what each product costs the shop, the total cost of the offer and the profit at the offer price. Needs See and edit cost too.': 'في العرض الجديد، اضغط العين لرؤية تكلفة كل منتج على المحل، وإجمالي تكلفة العرض، والربح بسعر العرض. يحتاج أيضًا صلاحية رؤية وتعديل التكلفة.',
+  '%n offers approved. They went to Designer for their posters.': 'تمت الموافقة على %n عروض. ذهبت إلى المصمم لعمل التصميمات.',
+  '%n offers approved': 'تمت الموافقة على %n عروض',
+  'Approve %n offers': 'الموافقة على %n عروض',
+  'Choose how its poster and caption look. It goes to Designer once approved.': 'اختر شكل التصميم والكابشن. يذهب إلى المصمم بعد الموافقة.',
+  'None of these can be approved here.': 'لا يمكن الموافقة على أي من هذه هنا.',
+  'Choose the design when approving offers': 'اختيار التصميم عند الموافقة على العروض',
+  'When you approve an offer, a window asks for its design style, caption layout and details line before it goes to Designer. A different style makes its design again. Without it, Approve sends the offer with the default style.': 'عند الموافقة على عرض، تظهر نافذة لاختيار شكل التصميم وشكل الكابشن وسطر التفاصيل قبل ذهابه إلى المصمم. اختيار شكل مختلف يعيد عمل التصميم. بدونها، الموافقة ترسل العرض بالشكل الافتراضي.',
 }

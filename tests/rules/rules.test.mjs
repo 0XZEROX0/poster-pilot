@@ -188,6 +188,22 @@ await no('maker deletes', updateDoc(doc(maker, 'posts/p2'), { appDeleted: true }
 await no('maker changes who made it', updateDoc(doc(maker, 'posts/p3'), { createdBy: 'u-maker' }))
 await ok('approver approves someone else\'s offer', updateDoc(doc(appr, 'posts/p2'), { offer: 'Approved', 'appEdits.offer': 'Approved', offerBy: 'u-appr' }))
 await no('approver approves own offer', updateDoc(doc(appr, 'posts/p3'), { offer: 'Approved', 'appEdits.offer': 'Approved' }))
+// "Choose the design when approving offers": style, caption layout and details only together with the approval.
+await env.withSecurityRulesDisabled(async (c) => {
+  const db = c.firestore()
+  await setDoc(doc(db, 'roles/judge'), { name: 'Judge', perms: ['offers.approve'] })
+  await setDoc(doc(db, 'roles/judge2'), { name: 'Judge 2', perms: ['offers.approve'], v: 27 })
+  await setDoc(doc(db, 'members', 'u-jd'), m('u-jd@x.com', 'judge'))
+  await setDoc(doc(db, 'members', 'u-jd2'), m('u-jd2@x.com', 'judge2'))
+  for (const id of ['st1', 'st2', 'st3', 'st4']) await setDoc(doc(db, 'posts', id), { feedback: '', style: 'Static Dark', captionStyle: '', details: '', createdBy: 'u-maker', offer: '', posterUrl: 'https://x' })
+})
+const jd = P('u-jd'), jd2 = P('u-jd2')
+const STY = { offer: 'Approved', 'appEdits.offer': 'Approved', offerBy: 'J', style: 'Static Light', 'appEdits.style': 'Static Light', captionStyle: 'Short', 'appEdits.captionStyle': 'Short', feedback: 'Redo', 'appEdits.feedback': 'Redo', retriedAt: 1, appDirty: true }
+await ok('approver picks the style while approving', updateDoc(doc(jd, 'posts/st1'), STY))
+await no('approver changes the style without approving', updateDoc(doc(jd, 'posts/st2'), { style: 'Static Light', 'appEdits.style': 'Static Light' }))
+await no('approver changes the price while approving', updateDoc(doc(jd, 'posts/st3'), { ...STY, priceAfter: '1', 'appEdits.priceAfter': '1' }))
+await no('approver without the permission picks the style', updateDoc(doc(jd2, 'posts/st4'), STY))
+await ok('approver without the permission approves plainly', updateDoc(doc(jd2, 'posts/st4'), { offer: 'Approved', 'appEdits.offer': 'Approved', offerBy: 'J' }))
 await ok('admin approves own offer', updateDoc(doc(P('u-adm'), 'posts/p9'), { offer: 'Approved', 'appEdits.offer': 'Approved' }))
 await ok('owner approves any offer', updateDoc(doc(boss, 'posts/p3'), { offer: 'Approved', 'appEdits.offer': 'Approved' }))
 await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'posts/p4'), { feedback: '', offer: 'Rejected', offerNote: 'too cheap', createdBy: 'u-maker' }); await setDoc(doc(c.firestore(), 'posts/p5'), { feedback: '', offer: '', createdBy: 'u-maker' }) })
