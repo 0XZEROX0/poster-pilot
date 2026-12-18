@@ -4,7 +4,10 @@ import { allowed, backend, myName } from '../data/store'
 import { autoHero, POSTER_SLOTS } from '../data/bundles'
 import { slotOf } from '../data/builder'
 import type { BuildHero, Data, NewPost, OfferType, Post, PostBuild, PostItem, Product } from '../data/types'
-import { giftLine, offerCalc, OFFER_TYPES, verdictOf } from '../data/offers'
+import { BUILD_OFFER_MAX, giftLine, offerBuildOf, offerCalc, offerCost, OFFER_TYPES, verdictOf } from '../data/offers'
+import { profitOf, profitText } from '../data/costMath'
+import { useCosts, useCostShown } from '../data/costs'
+import { CostEye } from './CostEye'
 import { usePrices } from '../data/prices'
 import { t, tn } from '../i18n'
 import { ProductSearch } from './ProductSearch'
@@ -37,8 +40,11 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild, st
   const [title, setTitle] = useState('')
   // Versions tapped on the website photos of the first picked product. When there are any, they are the post's items.
   const [versions, setVersions] = useState<PickedVersion[]>([])
-  // A bundle may fill all 4 places on the poster.
-  const max = startBundle ? maxItems(true) : maxItems(variants)
+  // A full PC build offer on the Offers page has no limit of 3: it holds every part of the PC (up to 20), and its poster
+  // gets the PC build layout. A bundle may fill all 4 places on the poster.
+  const buildOffer = offer && offerType === 'build' && !startBuild
+  const max = buildOffer ? BUILD_OFFER_MAX : startBundle ? maxItems(true) : maxItems(variants)
+  const { cats } = usePrices()
   // A bundle sent from Prices starts with its Before (the parts alone) and After (its own price).
   const [priceAfter, setPriceAfter] = useState(startPrices?.after ?? '')
   const [priceBefore, setPriceBefore] = useState(startPrices?.before ?? '')
@@ -51,6 +57,8 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild, st
   const [error, setError] = useState('')
   const [hero, setHero] = useState<BuildHero>(startBuild?.hero ?? '')
   const build: PostBuild | undefined = startBuild ? { parts: startBuild.parts, hero } : undefined
+  const offerBuild: PostBuild | undefined = buildOffer && picked.length ? offerBuildOf(picked, cats, hero) : undefined
+  if (offerBuild && offerBuild.hero && !offerBuild.parts.some((p) => p.slot === offerBuild.hero)) offerBuild.hero = ''
 
   /** The list price follows the picked products until the person types their own. */
   // Versions: the poster shows one price, the highest of them (same rule as the engine).
@@ -72,7 +80,7 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild, st
     ...(variants ? { variants: true, title: title.trim() || (fromPhotos ? picked[0].name : commonTitle(picked.map((p) => p.name))) } : {}),
     company: [...new Set((fromPhotos ? picked.slice(0, 1) : picked).map((p) => p.company).filter(Boolean))].join(' + '),
     priceBefore: before, priceAfter, style, details, captionStyle, postDate, postTime,
-    ...(build ? { build } : {}),
+    ...(build ? { build } : offerBuild ? { build: offerBuild } : {}),
     ...(STORIES_ON && story ? { story: 'fb+ig' as const } : {}),
     ...(offer && offerType ? { offerType } : {}),
     ...(offer && offerType === 'gift' && gift > 0 ? { giftMin: gift, details: details.trim() || giftLine(gift) } : {}),
@@ -123,7 +131,7 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild, st
       return
     }
     if (variants && items.length < 2) return setError(t(picked.length === 1 ? 'Tap at least 2 versions on the website photos.' : 'Pick at least 2 versions.'))
-    if (picked.length > max) return setError(t(startBundle ? 'Up to 4 products on one poster. Remove some.' : 'Up to 3 products. Tick "Versions of one product" for 4.'))
+    if (picked.length > max) return setError(buildOffer ? tn('Up to %n parts in one PC build.', { n: BUILD_OFFER_MAX }) : t(startBundle ? 'Up to 4 products on one poster. Remove some.' : offer ? 'Up to 3 products. Choose "Full PC build" for a whole PC.' : 'Up to 3 products. Tick "Versions of one product" for 4.'))
     await send(draft)
     showToast(t(offer ? 'Offer sent for approval' : selfApprove ? 'Offer sent to Designer. Its design waits under Designs.' : fromPrices ? 'Offer sent to Designer' : 'Post created'))
     onClose()
@@ -135,7 +143,7 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild, st
       <div className="form narrow">
         {offer && <>
           <label><span>{t('Kind of offer')}</span>
-            <select value={offerType} onChange={(e) => { setOfferType(e.target.value as OfferType | ''); setError('') }} autoFocus>
+            <select value={offerType} onChange={(e) => { const v = e.target.value as OfferType | ''; setOfferType(v); if (v === 'build') setVariants(false); setError('') }} autoFocus>
               <option value="">{t('Choose…')}</option>
               {OFFER_TYPES.map((x) => <option key={x.id} value={x.id}>{t(x.label)}</option>)}
             </select>
@@ -189,7 +197,10 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild, st
           )}
           {picked.length < max && !fromPhotos && !build && <ProductSearch products={data.products} skip={picked.map((p) => p.name)} onPick={add} autoFocus={!offer} />}
         </label>
-        {build ? <BuildParts build={build} onHero={setHero} /> : <>
+        {build ? <BuildParts build={build} onHero={setHero} /> : buildOffer ? <>
+        <p className="hint">{error ? <b className="bad">{error}</b> : tn('Add every part of the PC, up to %n.', { n: BUILD_OFFER_MAX })}</p>
+        {offerBuild && <HeroPick build={offerBuild} onHero={setHero} />}
+        </> : <>
         <p className="hint">{error ? <b className="bad">{error}</b> : t(startBundle ? 'Every product of the bundle is its own item on the poster, with its own photo. Up to 4.' : variants ? 'Pick the product, then tap its versions on the website photos. Or add up to 4 products from the list.' : 'Add up to 3 products.')}</p>
         {!startBundle && <label className="check">
           <input type="checkbox" checked={variants} onChange={(e) => { setVariants(e.target.checked); setError('') }} />
@@ -256,8 +267,6 @@ export function NewPostSheet({ data, onClose, start, startPrices, startBuild, st
 
 /** A PC build's parts and the part that stands in the middle of its poster. Parts with a photo are marked. */
 function BuildParts({ build, onHero }: { build: PostBuild; onHero: (h: BuildHero) => void }) {
-  const has = (k: string) => build.parts.some((p) => p.slot === k)
-  const auto = autoHero(build.parts)
   const label = (k: string) => t(slotOf(k).label)
   return (
     <>
@@ -273,13 +282,23 @@ function BuildParts({ build, onHero }: { build: PostBuild; onHero: (h: BuildHero
         </ul>
         <p className="hint">{t('Parts with a photo stand around the part in the middle. All parts are in the spec list on the poster.')}</p>
       </div>
-      <label><span>{t('In the middle of the poster')}</span>
-        <select value={build.hero} onChange={(e) => onHero(e.target.value as BuildHero)}>
-          <option value="">{auto ? `${t('Automatic')} (${label(auto)})` : t('Automatic')}</option>
-          {(['case', 'mb', 'gpu'] as const).filter(has).map((k) => <option key={k} value={k}>{label(k)}</option>)}
-        </select>
-      </label>
+      <HeroPick build={build} onHero={onHero} />
     </>
+  )
+}
+
+/** Which part of a PC build stands in the middle of its poster. */
+function HeroPick({ build, onHero }: { build: PostBuild; onHero: (h: BuildHero) => void }) {
+  const has = (k: string) => build.parts.some((p) => p.slot === k)
+  const auto = autoHero(build.parts)
+  const label = (k: string) => t(slotOf(k).label)
+  return (
+    <label><span>{t('In the middle of the poster')}</span>
+      <select value={has(build.hero) ? build.hero : ''} onChange={(e) => onHero(e.target.value as BuildHero)}>
+        <option value="">{auto ? `${t('Automatic')} (${label(auto)})` : t('Automatic')}</option>
+        {(['case', 'mb', 'gpu'] as const).filter(has).map((k) => <option key={k} value={k}>{label(k)}</option>)}
+      </select>
+    </label>
   )
 }
 
@@ -294,23 +313,33 @@ function OfferCalcBox({ products, price }: { products: Product[]; price: number 
   const { cats, loaded } = usePrices()
   const calc = offerCalc(products, cats)
   const v = verdictOf(price, calc)
+  // What the products cost the shop: only for roles with 'See cost in offers' (and 'See and edit cost', which the cost
+  // list needs), and only after the eye is pressed, like in Prices and the Builder. It is never saved on the offer.
+  const seeCost = allowed('offers.cost') && allowed('cost')
+  const { costs: costMap } = useCosts()
+  const costOn = useCostShown() && seeCost
+  const cost = offerCost(products, cats, costOn ? costMap : {})
+  const profit = costOn ? profitOf(price || calc.total, cost.total) : null
+  const span = costOn ? 3 : 2
   return (
     <div className={`market offer-calc market-${v.tone === 'unknown' ? 'partial' : v.tone}`}>
-      <div className="market-head"><b>{t('Offer calculation')}</b></div>
+      <div className="market-head"><b>{t('Offer calculation')}</b>{seeCost && <CostEye compact />}</div>
       <table className="offer-calc-table">
-        <thead><tr><th>{t('Product')}</th><th>{t('Our price')}</th><th>{t('Cheapest competitor')}</th></tr></thead>
+        <thead><tr><th>{t('Product')}</th>{costOn && <th>{t('Cost')}</th>}<th>{t('Our price')}</th><th>{t('Cheapest competitor')}</th></tr></thead>
         <tbody>
           {calc.lines.map((l, i) => (
             <tr key={i}>
               <td dir="auto">{l.name}</td>
+              {costOn && <td dir="ltr">{cost.lines[i] !== null ? egp(cost.lines[i]!) : <span className="muted small">{t('No cost')}</span>}</td>}
               <td dir="ltr">{l.ours ? egp(l.ours) : '—'}</td>
               <td>{l.best ? <><a href={l.best.url} target="_blank" rel="noreferrer" dir="ltr">{egp(l.best.price)}</a> <span className="muted small">{l.best.shop}</span></> : <span className="muted small">{loaded ? t('Not found at the shops') : t('Loading…')}</span>}</td>
             </tr>
           ))}
         </tbody>
         <tfoot>
-          <tr><th>{t('Total')}</th><th dir="ltr">{calc.total ? egp(calc.total) : '—'}</th><th dir="ltr">{calc.market ? egp(calc.market) : calc.found ? tn('%a of %b found', { a: calc.found, b: calc.lines.length }) : '—'}</th></tr>
-          <tr><th>{t('Offer price')}</th><th dir="ltr" colSpan={2}>{price ? egp(price) : '—'}</th></tr>
+          <tr><th>{t('Total')}</th>{costOn && <th dir="ltr">{cost.total !== null ? egp(cost.total) : tn('%a of %b found', { a: cost.lines.filter((c) => c !== null).length, b: cost.lines.length })}</th>}<th dir="ltr">{calc.total ? egp(calc.total) : '—'}</th><th dir="ltr">{calc.market ? egp(calc.market) : calc.found ? tn('%a of %b found', { a: calc.found, b: calc.lines.length }) : '—'}</th></tr>
+          <tr><th>{t('Offer price')}</th><th dir="ltr" colSpan={span}>{price ? egp(price) : '—'}</th></tr>
+          {costOn && <tr><th>{t('Profit')}</th><th dir="ltr" colSpan={span}>{profit ? profitText(profit) : '—'}</th></tr>}
         </tfoot>
       </table>
       {v.saving !== null && v.saving !== 0 && <p className="small">{v.saving > 0 ? t('The customer saves') : t('More than the items cost on their own by')} <b dir="ltr">{egp(Math.abs(v.saving))} ({Math.abs(v.savingPct ?? 0)}%)</b></p>}

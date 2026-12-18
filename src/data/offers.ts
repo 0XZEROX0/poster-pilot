@@ -1,6 +1,8 @@
+import { slotForCat } from './bundles'
+import { costKey, type CostMap } from './costMath'
 import { MARKET_CLOSE, toNumber } from './logic'
 import { sameName, type PriceCategory, type PriceItem } from './prices'
-import type { MarketHit, OfferType, Post } from './types'
+import type { BuildHero, MarketHit, OfferType, Post, PostBuild } from './types'
 
 // The Offers page (in Shop, perm 'offers.page'): someone puts an offer together, the app adds up the items' list
 // prices and the cheapest competitor price of each (from the price list's daily competitor check), and shows how the
@@ -28,13 +30,42 @@ export type OfferCalc = {
   found: number
 }
 
-/** The price list item with this name (extra spaces do not matter), the first one found. */
-export function findItem(name: string, cats: PriceCategory[]): PriceItem | undefined {
+/** The price list item with this name (extra spaces do not matter) and its category, the first one found. */
+export function findInList(name: string, cats: PriceCategory[]): { cat: PriceCategory; item: PriceItem } | undefined {
   for (const c of cats) {
     const hit = c.items.find((i) => sameName(i.name, name))
-    if (hit) return hit
+    if (hit) return { cat: c, item: hit }
   }
   return undefined
+}
+
+/** The price list item with this name (extra spaces do not matter), the first one found. */
+export const findItem = (name: string, cats: PriceCategory[]): PriceItem | undefined => findInList(name, cats)?.item
+
+/** A full PC build offer has no limit of 3 products: it holds every part of the PC, up to this many (the database's limit). */
+export const BUILD_OFFER_MAX = 20
+
+/**
+ * A full PC build offer as a PC build on its post, so its poster gets the PC build layout (the parts around the case,
+ * motherboard or graphics card, and every part in the spec list) like a build sent from Prices. Each product's kind of
+ * part comes from its price list category; a product not in the list (or in another category) is an extra line.
+ */
+export function offerBuildOf(products: { name: string }[], cats: PriceCategory[], hero: BuildHero = ''): PostBuild {
+  const parts = products.slice(0, BUILD_OFFER_MAX).map((p) => {
+    const hit = findInList(p.name, cats)
+    return { slot: hit ? slotForCat(hit.cat.id) : 'extra', name: p.name.replace(/\s+/g, ' ').trim().slice(0, 200), qty: 1 }
+  })
+  return { parts, hero }
+}
+
+/** What each product of an offer costs the shop (null when it has no cost saved), and their total (null while any is missing). */
+export function offerCost(products: { name: string }[], cats: PriceCategory[], costs: CostMap): { lines: (number | null)[]; total: number | null } {
+  const lines = products.map((p) => {
+    const hit = findInList(p.name, cats)
+    const c = hit ? costs[costKey(hit.cat.id, hit.item.id)] : undefined
+    return typeof c === 'number' ? c : null
+  })
+  return { lines, total: lines.length && lines.every((c) => c !== null) ? lines.reduce<number>((s, c) => s + (c ?? 0), 0) : null }
 }
 
 /** The cheapest price a customer can buy the item for at a competitor, from the price list's competitor check. */

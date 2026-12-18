@@ -2734,4 +2734,9 @@ export const ar: Record<string, string> = {
   'Check this price before sending it.': 'راجع هذا السعر قبل إرساله.',
   'Competitor prices come from the daily price list check. The offer is checked again at the shops once it is sent.': 'أسعار المنافسين من الفحص اليومي لقائمة الأسعار. يُفحص العرض من جديد في المتاجر بعد إرساله.',
   'Open Offers': 'فتح العروض',
+  'Up to %n parts in one PC build.': 'حتى %n قطعة في تجميعة واحدة.',
+  'Up to 3 products. Choose "Full PC build" for a whole PC.': 'حتى 3 منتجات. اختر "تجميعة كاملة" لجهاز كامل.',
+  'Add every part of the PC, up to %n.': 'أضف كل قطع الجهاز، حتى %n.',
+  'See cost in offers': 'رؤية التكلفة في العروض',
+  'In a new offer, press the eye to see what each product costs the shop, the total cost of the offer and the profit at the offer price. Needs See and edit cost too.': 'في العرض الجديد، اضغط العين لرؤية تكلفة كل منتج على المحل، وإجمالي تكلفة العرض، والربح بسعر العرض. يحتاج أيضًا صلاحية رؤية وتعديل التكلفة.',
 }
