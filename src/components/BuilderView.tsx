@@ -1046,11 +1046,10 @@ function QuotePrint({ build, lines, sum, prices, narrow }: { build: Build; lines
               {prices && <td className="q-c">{money((l.alone ?? l.in ?? 0) * l.qty)}</td>}
             </tr>
           ))}
-          {prices && <tr className="q-sum"><th colSpan={5}>Discount</th><td className="q-c">{money(sum.discount)}</td></tr>}
-          {prices && <tr className="q-sum"><th colSpan={5}>TOTAL</th><td className="q-c">{money(sum.total)}</td></tr>}
-          {!prices && <tr className="q-sum"><th colSpan={3}>Price before discount</th><td className="q-c">{money(sum.subtotal)}</td></tr>}
-          {!prices && <tr className="q-sum"><th colSpan={3}>Discount</th><td className="q-c">{money(sum.discount)}</td></tr>}
-          {!prices && <tr className="q-sum"><th colSpan={3}>Price after discount</th><td className="q-c">{money(sum.total)}</td></tr>}
+          {/* Both layouts end with the same three rows: before discount, discount, after discount. */}
+          <tr className="q-sum"><th colSpan={cols - 1}>Price before discount</th><td className="q-c">{money(sum.subtotal)}</td></tr>
+          <tr className="q-sum"><th colSpan={cols - 1}>Discount</th><td className="q-c">{money(sum.discount)}</td></tr>
+          <tr className="q-sum"><th colSpan={cols - 1}>Price after discount</th><td className="q-c">{money(sum.total)}</td></tr>
           <tr className="q-info"><td className="q-c"><b>Location</b></td><td colSpan={cols - 1} className="q-c" dir="rtl" lang="ar"><b>{SHOP.location}</b></td></tr>
           <tr className="q-info"><td className="q-c"><b>Website</b></td><td colSpan={cols - 1} className="q-c"><b className="q-link">{SHOP.website}</b></td></tr>
           <tr className="q-info"><td className="q-c"><b>Phone</b></td><td colSpan={cols - 1} className="q-c"><b>{SHOP.phone}</b></td></tr>
