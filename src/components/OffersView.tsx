@@ -16,6 +16,7 @@ import { CategoryPick, categoryOn, Chip, Empty, FilterBar, FilterPick, Icon, Sea
 import { useKept } from '../data/kept'
 import { maySendBack, mayChoose, onFacebook, sendToMaker, useSendTo } from './SendTo'
 import { mayNote, RedoNoteResult, useRedo } from './RedoNote'
+import { ApproveOfferSheet } from './ApproveOfferSheet'
 
 const egp = (n: number) => `${n.toLocaleString('en-US')} EGP`
 const stockOf = (h: MarketHit) => (h.inStock === false ? t('out of stock') : h.inStock === null ? t('stock unknown') : '')
@@ -127,7 +128,7 @@ function OfferMath({ post: p, products }: { post: Post; products: Product[] }) {
 }
 
 /** One offer waiting for a decision: its kind, what is in it added up, the competitor prices, who made it, and the decision buttons. */
-function OfferCard({ post: p, onOpen, noBefore, products }: { post: Post; onOpen: (id: string) => void; noBefore: boolean; products: Product[] }) {
+function OfferCard({ post: p, onOpen, noBefore, products, onApprove }: { post: Post; onOpen: (id: string) => void; noBefore: boolean; products: Product[]; onApprove: (p: Post) => void }) {
   useProfiles()
   const back = useSendTo(p)
   const [deleting, setDeleting] = useState(false)
@@ -145,7 +146,8 @@ function OfferCard({ post: p, onOpen, noBefore, products }: { post: Post; onOpen
   const redoBox = useRedo(p, (extra = {}) => backend.updatePost(p.id, { ...(rejected ? { offer: '' as const } : {}), feedback: 'Redo', ...extra })
     .then(() => showToast(t(extra.redoAsk ? 'Making the design again with your note' : 'Making the design again'))), { label: 'Redo design', className: 'btn btn-ghost', plainOk: rejected ? plainBack : mayEdit })
   const remove = () => backend.removePost(p.id).then(() => showToast(t('Deleted')))
-  const approve = () => approveOffer(p)
+  // With 'Choose the design when approving offers', Approve asks for the design style and caption layout first.
+  const approve = () => (allowed('offers.style') ? onApprove(p) : approveOffer(p))
   const again = () => backend.updatePost(p.id, { offer: '' }).then(() => showToast(t('Sent for approval again')))
   return (
     <article className={`card offer${rejected ? ' card-problem' : ''}`}>
@@ -240,6 +242,8 @@ export function OffersView({ data, onOpen, part = 'designs' }: { data: Data; onO
   const [show, setShow] = useKept<Show>(`${k}.show`, '')
   const [brand, setBrand] = useKept(`${k}.brand`, '')
   const [type, setType] = useKept<'' | OfferType>('deals.type', '')
+  // The offers being approved in the window that asks for their design style and caption layout.
+  const [approving, setApproving] = useState<Post[] | null>(null)
   const [mode, setModeState] = useState(savedMode)
   const setMode = (m: 'cards' | 'swipe') => { setModeState(m); saveMode(m) }
   const sees = designer()
@@ -311,7 +315,9 @@ export function OffersView({ data, onOpen, part = 'designs' }: { data: Data; onO
   const actions: BulkAction[] = [
     ...((part === 'offers' && allowed('offers.approve')) || seesDesigns ? [
       // Offers: a waiting offer is approved and goes to Designer. Designer: a finished design is approved.
-      { label: 'Approve', icon: 'check', tone: 'primary' as const, run: (id: string) => { const p = open(id); if (p && allowed('offers.approve')) return approveOffer(p); return design(id) ? backend.updatePost(id, { feedback: 'Done' }) : false } },
+      ...(part === 'offers' && allowed('offers.approve') && allowed('offers.style') ? [
+        { label: 'Approve', icon: 'check', tone: 'primary' as const, group: (ids: string[]) => { const ps = ids.map(open).filter((p): p is Post => Boolean(p)); if (ps.length) setApproving(ps); else showToast(t('None of these can be approved here.')) } },
+      ] : [{ label: 'Approve', icon: 'check', tone: 'primary' as const, run: (id: string) => { const p = open(id); if (p && allowed('offers.approve')) return approveOffer(p); return design(id) ? backend.updatePost(id, { feedback: 'Done' }) : false } }]),
     ] : []),
     ...(allowed('offers.approve') ? [
       { label: mayChoose() ? 'Send to maker' : 'Send back', run: (id: string) => { const p = post(id); return p && maySendBack(p) ? sendToMaker(p) : false } },
@@ -331,7 +337,7 @@ export function OffersView({ data, onOpen, part = 'designs' }: { data: Data; onO
   const card = (p: Post) => designsAll.includes(p) ? <ReviewCard post={p} onOpen={onOpen} />
     : buildingAll.includes(p) ? <BuildingCard post={p} onOpen={onOpen} />
     : skippedAll.includes(p) ? <SkippedCard post={p} onOpen={onOpen} />
-    : <OfferCard post={p} onOpen={onOpen} noBefore={priceIssues(p, data.products).missing} products={data.products} />
+    : <OfferCard post={p} onOpen={onOpen} noBefore={priceIssues(p, data.products).missing} products={data.products} onApprove={(x) => setApproving([x])} />
   const cards = (list: Post[]) => <div className="cards">{list.map((p) => <Pick key={p.id} bulk={bulk} id={p.id} show={actions.length > 0}>{card(p)}</Pick>)}</div>
   const group = (id: Exclude<Show, ''>, title: string) => lists[id].length > 0 && (
     <section>
@@ -395,6 +401,7 @@ export function OffersView({ data, onOpen, part = 'designs' }: { data: Data; onO
         </>
       )}
       {!swipe && <BulkBar bulk={bulk} actions={actions} />}
+      {approving && <ApproveOfferSheet posts={approving} data={data} onClose={() => setApproving(null)} />}
     </div>
   )
 }
