@@ -2614,3 +2614,30 @@ a.nav-link { text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .filter-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--orange) 14%, transparent); border: 1px solid color-mix(in srgb, var(--orange) 40%, transparent); font-size: 0.875rem; color: var(--text); }
 .filter-note .link { font-weight: 600; }
 .findpick-pop.to-end { inset-inline-start: auto; inset-inline-end: 0; }
+
+/* Better price requests from the Builder: cards on every page, with a sound (AskPrice.tsx). */
+.ask-stack { position: fixed; z-index: 30; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: flex-end; gap: 10px; width: min(380px, calc(100vw - 32px)); pointer-events: none; }
+[dir='rtl'] .ask-stack { right: auto; left: 16px; }
+.ask-card { pointer-events: auto; width: 100%; display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); border-inline-start: 4px solid var(--orange); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22); animation: ask-in 0.25s ease-out; }
+.ask-card.good { border-inline-start-color: var(--good); }
+.ask-card.no { border-inline-start-color: var(--muted); }
+.ask-new { animation: ask-in 0.25s ease-out, ask-glow 1.6s ease-in-out 0.25s 4; }
+.ask-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 0.875rem; }
+.ask-body b { font-size: 0.9375rem; }
+.ask-note { font-style: italic; color: var(--text-2); overflow-wrap: anywhere; }
+.ask-btns { display: flex; flex-direction: column; gap: 6px; }
+.ask-pill { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; border: 0; background: var(--orange); color: #fff; font-weight: 600; font-size: 0.8125rem; cursor: pointer; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); }
+.ask-waiting { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--warn-soft); font-size: 0.8125rem; }
+.ask-want { color: var(--orange); }
+.ask-chip { border-color: var(--orange); color: var(--orange); }
+.ask-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-inline-start: 4px; border-radius: 999px; background: var(--orange); color: #fff; font-size: 0.6875rem; }
+@keyframes ask-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes ask-glow { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--orange) 35%, transparent), 0 10px 30px rgba(0, 0, 0, 0.22); } }
+@media (prefers-reduced-motion: reduce) { .ask-card, .ask-new { animation: none; } }
+.ask-sheet-form { margin-top: 14px; }
+/* Phones: the cards drop in under the top bar, clear of the Builder's total bar and the toast at the bottom. */
+@media (max-width: 759px) {
+  .ask-stack { top: calc(64px + env(safe-area-inset-top)); bottom: auto; right: 12px; width: calc(100vw - 24px); }
+  [dir='rtl'] .ask-stack { left: 12px; }
+  @keyframes ask-in { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
+}

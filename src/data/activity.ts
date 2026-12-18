@@ -18,7 +18,7 @@ import { fieldLabel } from './prices'
 
 /** What the app writes into activity/{id}, per app. firestore.rules holds the same lists. */
 export const ACTIVITY_ACTS = {
-  builder: ['quote.saved', 'quote.updated', 'quote.deleted', 'quote.discount', 'quote.discount_removed', 'quote.live_edit'],
+  builder: ['quote.saved', 'quote.updated', 'quote.deleted', 'quote.discount', 'quote.discount_removed', 'quote.live_edit', 'quote.ask', 'quote.ask_answer'],
   people: ['join.accepted', 'join.declined', 'member.removed', 'member.role', 'role.saved', 'role.deleted', 'code.reset'],
   settings: ['templates.saved', 'engine.run', 'comment.templates'],
   tickets: ['ticket.opened', 'ticket.step', 'ticket.edited', 'ticket.deleted', 'ticket.step_removed'],
@@ -45,6 +45,8 @@ export const ACTIVITY_TEXT: Record<string, string> = {
   'quote.discount': 'Extra discount given',
   'quote.discount_removed': 'Extra discount removed',
   'quote.live_edit': "Changed someone's live quote",
+  'quote.ask': 'Asked for a better price',
+  'quote.ask_answer': 'Answered a better price request',
   'join.accepted': 'Accepted into the system',
   'join.declined': 'Join request declined',
   'member.removed': 'Removed from the system',
@@ -337,6 +339,7 @@ const SECTIONS: Partial<Record<Place, [string, string[]][]>> = {
     ['Quotes', ['quote.saved', 'quote.updated', 'quote.deleted']],
     ['Discounts', ['quote.discount*']],
     ['Live quotes', ['quote.live_edit']],
+    ['Better price requests', ['quote.ask*']],
   ],
   hr: [
     ['Attendance and shifts', ['hr.settings', 'hr.shifts', 'hr.fixed', 'hr.device', 'hr.staff']],

@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'quotes.ask', 'quotes.asks'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -442,7 +442,9 @@ service cloud.firestore {
         && (!('ref' in d) || (d.ref is string && d.ref.size() <= 80))
         && ((d.app == 'builder' && (d.act in ['quote.saved', 'quote.updated', 'quote.deleted']
               || (d.act in ['quote.discount', 'quote.discount_removed'] && can('quotes.discount'))
-              || (d.act == 'quote.live_edit' && can('quotes.edit'))))
+              || (d.act == 'quote.live_edit' && can('quotes.edit'))
+              || (d.act == 'quote.ask' && canNew('quotes.ask', 28, allPerms()))
+              || (d.act == 'quote.ask_answer' && canNew('quotes.asks', 28, ['quotes.discount']))))
           || (d.app == 'people' && ((d.act in ['join.accepted', 'join.declined', 'member.removed'] && isAdmin())
               || (d.act in ['member.role', 'role.saved', 'role.deleted', 'code.reset'] && isOwner())))
           || (d.app == 'settings' && ((d.act == 'templates.saved' && can('templates.edit')) || (d.act == 'comment.templates' && can('comment.templates')) || d.act == 'engine.run'))
@@ -641,6 +643,43 @@ service cloud.firestore {
         && request.resource.data.byName is string && request.resource.data.byName.size() <= 200
         && request.resource.data.at == request.time;
       allow delete: if isMember() && (uid == request.auth.uid || can('quotes.discount'));
+    }
+    // Asking for a better price from the Builder: asks/{id}. 'Ask for a better price' sends the quote as it is; everyone
+    // with 'Get better price requests' reads the open ones and the first answers it once (an extra discount, which goes
+    // into the quote through grants/{uid}, or no better price). The asker reads their own, may take it back while it is
+    // open, and marks the answer as seen. Nobody else changes it; only the owner deletes.
+    function askLinesOk(l) {
+      return l is list && l.size() >= 1 && l.size() <= 40;
+    }
+    function askNewOk(d) {
+      return d.keys().hasOnly(['by', 'byName', 'customer', 'lines', 'subtotal', 'total', 'want', 'note', 'at', 'open', 'seen'])
+        && d.by == request.auth.uid && d.byName is string && d.byName.size() <= 200
+        && d.customer is string && d.customer.size() <= 200 && askLinesOk(d.lines)
+        && d.subtotal is number && d.subtotal >= 0 && d.subtotal <= 100000000
+        && d.total is number && d.total >= 0 && d.total <= 100000000
+        && d.want is number && d.want >= 0 && d.want <= 100000000
+        && d.note is string && d.note.size() <= 1000
+        && d.at == request.time && d.open == true && d.seen == false;
+    }
+    function askAnswerOk(n, o) {
+      return o.open == true && n.diff(o).affectedKeys().hasOnly(['open', 'answer', 'amount', 'reply', 'answeredBy', 'answeredByName', 'answeredAt'])
+        && n.open == false && n.answer in ['given', 'no']
+        && n.amount is number && n.amount >= 0 && n.amount <= 1000000 && ((n.answer == 'given') == (n.amount > 0))
+        && n.reply is string && n.reply.size() <= 1000
+        && n.answeredBy == request.auth.uid && n.answeredByName is string && n.answeredByName.size() <= 200
+        && n.answeredAt == request.time && o.by != request.auth.uid;
+    }
+    function askMineOk(n, o) {
+      return o.by == request.auth.uid && (
+        (n.diff(o).affectedKeys().hasOnly(['seen']) && n.seen == true && o.open == false)
+        || (o.open == true && n.diff(o).affectedKeys().hasOnly(['open', 'answer', 'seen']) && n.open == false && n.answer == 'cancelled' && n.seen == true));
+    }
+    match /asks/{id} {
+      allow read: if isMember() && (resource.data.by == request.auth.uid || canNew('quotes.asks', 28, ['quotes.discount']));
+      allow create: if canNew('quotes.ask', 28, allPerms()) && askNewOk(request.resource.data);
+      allow update: if isMember() && (askMineOk(request.resource.data, resource.data)
+        || (canNew('quotes.asks', 28, ['quotes.discount']) && askAnswerOk(request.resource.data, resource.data)));
+      allow delete: if isOwner();
     }
     // Products and styles come from the engine. Roles with 'Edit caption templates' may change the caption templates.
     // Brainstorm: a draft plan of which approved post could go out on which day, one document per week
