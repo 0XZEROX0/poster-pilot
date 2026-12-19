@@ -18,6 +18,7 @@ import { Sheet } from './Sheet'
 import { useDesktop } from './useDesktop'
 import { Empty, FilterBar, FilterDate, FilterPick, Icon, SearchBox, showToast } from './ui'
 import { useKept } from '../data/kept'
+import { pickAny, picked, picksOf } from '../data/picks'
 
 type Filter = ListFilter
 const FILTERS = LIST_FILTERS
@@ -95,7 +96,7 @@ export function OrdersView() {
   const [open, setOpen] = useState<Order[] | null>(null)
   const [closed, setClosed] = useState<Order[] | null>(null)
   const [error, setError] = useState('')
-  const [filter, setFilter] = useKept<Filter>('orders.filter', 'all')
+  const [filter, setFilter] = useKept<string>('orders.filter', 'all')
   const [sort, setSort] = useKept<Sort>('orders.sort', 'newest')
   const [search, setSearch] = useKept('orders.search', '')
   const [how, setHow] = useKept<'' | 'pickup' | 'delivery'>('orders.delivery', '')
@@ -119,7 +120,9 @@ export function OrdersView() {
   useEffect(() => orders.watchOpen((list) => { setOpen(list); setError('') }, (e) => setError(String(e))), [])
   // Closed orders are read once, only when someone looks for them.
   // The search now keeps the Status choice, so closed orders are only needed when that choice can list them.
-  const wantClosed = filter === 'all' || filter === 'completed' || filter === 'cancelled'
+  // Status, Pickup or delivery and Product can each hold several choices (data/picks.ts).
+  const wantClosed = pickAny(filter, (f) => f === 'all' || f === 'completed' || f === 'cancelled')
+  const closedOnly = filter !== 'all' && picksOf(filter).every((f) => f === 'completed' || f === 'cancelled')
   useEffect(() => {
     if (!wantClosed || closed) return
     orders.loadClosed().then(setClosed, (e) => setError(String(e)))
@@ -152,15 +155,15 @@ export function OrdersView() {
   // Each drop-down's numbers follow the OTHER filters and the search, so a number says what picking it would list.
   const q = search.trim()
   const pass = (x: Order, skip: 'how' | 'product' | 'status' | '' = '') =>
-    (skip === 'how' || !how || x.delivery === how)
-    && (skip === 'product' || hasProduct(x, product))
-    && (skip === 'status' || inFilter(x, filter))
+    (skip === 'how' || picked(how, x.delivery))
+    && (skip === 'product' || pickAny(product, (p) => hasProduct(x, p)))
+    && (skip === 'status' || pickAny(filter, (f) => inFilter(x, f as Filter)))
     && (!q || matchesOrder(x, q))
   const counts = useMemo(() => filterSums((open ?? []).filter((x) => pass(x, 'status'))), [open, how, product, q]) // eslint-disable-line react-hooks/exhaustive-deps
   const byStatus = useMemo(() => (days && placed ? filterSums(all.filter((x) => pass(x, 'status'))) : null), [all, days, placed, how, product, q]) // eslint-disable-line react-hooks/exhaustive-deps
   /** Pickup and delivery numbers follow the other choices (no number until the orders they need are loaded). */
   const howCount = (h: '' | 'pickup' | 'delivery') => {
-    if (!days && (filter === 'all' || filter === 'completed' || filter === 'cancelled') && !closed) return undefined
+    if (!days && wantClosed && !closed) return undefined
     if (days && !placed) return undefined
     return all.filter((x) => (!h || x.delivery === h) && pass(x, 'how')).length
   }
@@ -168,8 +171,8 @@ export function OrdersView() {
   const productOptions = useMemo(() => {
     if (!canProduct) return []
     const found = productsIn(all.filter((x) => pass(x, 'product')))
-    if (product && !found.some((p) => p.value === product)) {
-      found.push({ value: product, label: productsIn(all).find((p) => p.value === product)?.label ?? product, count: 0 })
+    for (const key of picksOf(product)) if (!found.some((p) => p.value === key)) {
+      found.push({ value: key, label: productsIn(all).find((p) => p.value === key)?.label ?? key, count: 0 })
     }
     return found
   }, [all, canProduct, how, product, filter, q]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -228,7 +231,7 @@ export function OrdersView() {
       <FilterBar>
         <FilterPick label={t('Date')} value={period} onChange={(v) => setPeriod(v as Period | 'all')}
           options={[{ value: 'all', label: t('Any date') }, ...PERIODS.map((p) => ({ value: p, label: t(PERIOD_LABEL[p]) }))]} />
-        <FilterPick label={t('Status')} value={filter} onChange={(v) => setFilter(v as Filter)}
+        <FilterPick multi label={t('Status')} value={filter} onChange={setFilter}
           options={FILTERS.map((f) => {
             // With days picked, every status shows how many of those days' orders it has.
             const n = days ? (byStatus ? byStatus[f].n : 0) : (f === 'new' || f === 'open' || f === 'confirmed' || f === 'out') ? counts[f].n : 0
@@ -237,7 +240,7 @@ export function OrdersView() {
         <FilterPick label={t('Pickup or delivery')} value={how} onChange={(v) => setHow(v as '' | 'pickup' | 'delivery')}
           options={[{ value: '', label: t('Both'), count: howCount('') }, { value: 'pickup', label: t('Store pickup'), count: howCount('pickup') }, { value: 'delivery', label: t('Home delivery'), count: howCount('delivery') }]} />
         {canProduct && (
-          <FilterPick label={t('Product')} value={product} onChange={setProduct}
+          <FilterPick multi label={t('Product')} value={product} onChange={setProduct}
             options={[{ value: '', label: t('All products') }, ...productOptions]} />
         )}
         <FilterPick label={t('Sort')} value={sort} onChange={(v) => setSort(v as Sort)}
@@ -264,12 +267,12 @@ export function OrdersView() {
           {summary && <p className="small t2 or-sum-note">{t('Money is what was sold, at the agreed price, without delivery. "All orders" leaves out cancelled ones.')}</p>}
         </div>
       )}
-      {today2 > 0 && !search.trim() && !(['completed', 'cancelled'] as Filter[]).includes(filter) && <p className="banner mt-late">{tn(today2 === 1 ? '%n order is due today.' : '%n orders are due today.', { n: today2 })}</p>}
+      {today2 > 0 && !search.trim() && !closedOnly && <p className="banner mt-late">{tn(today2 === 1 ? '%n order is due today.' : '%n orders are due today.', { n: today2 })}</p>}
       {error && <p className="banner banner-bad mt-late" dir="ltr">{/permission/i.test(error) ? t('Your role does not allow this. Make sure the latest rules are published in Firebase.') : error}</p>}
       <div className={desktop ? 'mt-split' : ''}>
         <div className="mt-list">
           {open === null || (days && placed === null) ? <p className="muted">{t('Loading…')}</p>
-            : list.length === 0 ? <Empty icon="cart" text={q ? t('No order matches the search and the filters.') : product ? t('No order here has this product.') : days ? t('No orders here for these days.') : filter !== 'completed' && filter !== 'cancelled' ? t('No open orders. New website orders show up here by themselves.') : t('No orders here.')} />
+            : list.length === 0 ? <Empty icon="cart" text={q ? t('No order matches the search and the filters.') : product ? t('No order here has this product.') : days ? t('No orders here for these days.') : !closedOnly ? t('No open orders. New website orders show up here by themselves.') : t('No orders here.')} />
               : list.map((x) => {
                 const now = whereNow(x)
                 const left = leftOf(x)
@@ -285,7 +288,7 @@ export function OrdersView() {
                   </button>
                 )
               })}
-          {(filter === 'completed' || filter === 'cancelled') && closed && closed.length >= 1 && <p className="muted small">{t('Showing the latest closed orders.')}</p>}
+          {closedOnly && closed && closed.length >= 1 && <p className="muted small">{t('Showing the latest closed orders.')}</p>}
         </div>
         {desktop && <div className="mt-side">{detail ?? <Empty icon="cart" text={t('Pick an order to see its log.')} />}</div>}
       </div>

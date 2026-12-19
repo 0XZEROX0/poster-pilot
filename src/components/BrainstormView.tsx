@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { cairoNow, categoryOf, matchesSearch, problemOf, stageOf, titleOf, whenOf } from '../data/logic'
+import { cairoNow, matchesSearch, problemOf, stageOf, titleOf, whenOf } from '../data/logic'
 import { placeIn, plans, takeOut, weekDays, weeksOfMonth, weekStart, type WeekPlan } from '../data/plans'
 import type { Data, Post } from '../data/types'
 import { locale, t, tn } from '../i18n'
@@ -7,7 +7,7 @@ import { byWhen } from './HomeView'
 import { CardSize } from './CardSize'
 import { useDesktop } from './useDesktop'
 import { Poster } from './Poster'
-import { CategoryPick, categoryOn, dayLabel, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast, StylePick, styleOn, timeLabel } from './ui'
+import { CategoryPick, dayLabel, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast, StylePick, timeLabel, categoryTest, styleTest } from './ui'
 import { useKept } from '../data/kept'
 import { inAlbum } from '../data/together'
 
@@ -64,8 +64,10 @@ export function BrainstormView({ data, onOpen }: { data: Data; onOpen: (id: stri
   // A post that already has a date and time is scheduled, so it leaves the list; "Cancel schedule" brings it back.
   // A post Facebook or Instagram refused keeps its time but stays, so it can be planned again.
   const allTray = data.posts.filter((p) => plannable(p) && !inAlbum(p, data.posts) && (!whenOf(p) || Boolean(problemOf(p))))
+  const styleOk = styleTest(allTray, style)
+  const categoryOk = categoryTest(allTray, category)
   const tray = allTray
-    .filter((p) => (!styleOn(allTray, style) || p.style === style) && (!categoryOn(allTray, category) || categoryOf(p) === category) && matchesSearch(p, query))
+    .filter((p) => styleOk(p) && categoryOk(p) && matchesSearch(p, query))
     .sort(byWhen)
   // Posts not planned this week come first: they are the ones still to place.
   tray.sort((a, b) => Number(dayOf.has(a.id)) - Number(dayOf.has(b.id)))
@@ -246,8 +248,8 @@ export function BrainstormView({ data, onOpen }: { data: Data; onOpen: (id: stri
             <>
               {allTray.length > 4 || query ? <SearchBox value={query} onChange={setQuery} /> : null}
               <FilterBar>
-                <CategoryPick posts={allTray.filter((p) => (!styleOn(allTray, style) || p.style === style) && matchesSearch(p, query))} from={allTray} value={category} onChange={setCategory} />
-                <StylePick posts={allTray.filter((p) => (!categoryOn(allTray, category) || categoryOf(p) === category) && matchesSearch(p, query))} from={allTray} value={style} onChange={setStyle} />
+                <CategoryPick posts={allTray.filter((p) => styleOk(p) && matchesSearch(p, query))} from={allTray} value={category} onChange={setCategory} />
+                <StylePick posts={allTray.filter((p) => categoryOk(p) && matchesSearch(p, query))} from={allTray} value={style} onChange={setStyle} />
               </FilterBar>
             </>
           )}
