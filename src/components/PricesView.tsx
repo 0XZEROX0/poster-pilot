@@ -12,7 +12,8 @@ import { QuickViewButton, QuickViewSheet, SendBundleButton } from './PriceQuickV
 import { bundleBefore, KIND_CAT_NAME, kindCategory, misplaced, partsOut, postBuildOf } from '../data/bundles'
 import { isCheaperElsewhere, mktOf } from '../data/priceMarket'
 import { Sheet } from './Sheet'
-import { Chip, Empty, FilterBar, FilterPick, FindPick, Icon, SearchBox, showToast } from './ui'
+import { Chip, Empty, FilterBar, FilterPick, FindPick, Icon, multiPicks, SearchBox, showToast } from './ui'
+import { keepPicks, onlyPick, pickAny, picked, togglePick } from '../data/picks'
 import { useKept } from '../data/kept'
 import { brandIndex, brandsOf } from '../data/logic'
 import type { Product } from '../data/types'
@@ -94,16 +95,17 @@ export function PricesView({ data }: { data: Data }) {
   const [cat, setCat] = useKept('prices.cat', '')
   const [search, setSearch] = useKept('prices.search', '')
   const [hidden, setHidden] = useKept('prices.hidden', false)
-  const [stock, setStock] = useKept<StockFilter>('prices.stock', '')
+  const [stock, setStock] = useKept<string>('prices.stock', '')
   const canTags = allowed('prices.tags')
-  const [webKept, setWebF] = useKept<WebFilter>('prices.web', '')
+  const [webKept, setWebF] = useKept<string>('prices.web', '')
   // Needs review and Linked automatically are for people who review website links.
-  const webF: WebFilter = !canLinks && (webKept === 'check' || webKept === 'auto') ? '' : webKept
+  // Each filter can hold several choices (data/picks.ts): a product shows when it matches any of them.
+  const webF = keepPicks(webKept, (f) => canLinks || (f !== 'check' && f !== 'auto'))
   // 'Brand and price filters': a Brand drop-down (Company column, product lines folded: Asus Prime and Asus Tuf are Asus)
   // and a Price drop-down in bands of the price on its own. Without the permission neither shows nor filters.
   const canFilters = allowed('prices.filters')
   const [brandK, setBrand] = useKept('prices.brand', '')
-  const [priceK, setPrice] = useKept<PriceBand>('prices.price', '')
+  const [priceK, setPrice] = useKept<string>('prices.price', '')
   const brand = canFilters ? brandK : ''
   const band = canFilters ? priceK : ''
   const brandOf = useMemo(() => {
@@ -162,24 +164,26 @@ export function PricesView({ data }: { data: Data }) {
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   const [manyOpen, setManyOpen] = useState(false)
   const [sendOpen, setSendOpen] = useState(false)
-  const current = cats.find((c) => c.id === cat)
+  // Several categories can be chosen from the drop-down; `current` is the one category when only one is chosen.
+  const catOk = (c: PriceCategory) => picked(cat, c.id)
+  const current = cats.find((c) => c.id === onlyPick(cat))
   const rows = useMemo(() => {
     const out: { cat: PriceCategory; item: PriceItem }[] = []
     if (only.length) {
       for (const c of cats) for (const item of c.items) if (only.includes(`${c.id}/${item.id}`)) out.push({ cat: c, item })
       return out
     }
-    for (const c of current ? [current] : cats) for (const item of c.items) if ((hidden || !item.hidden) && stockOk(item, stock) && webOk(item, webF) && (!brand || brandOf.get(item) === brand) && bandOk(item, band) && matches(item, search)) out.push({ cat: c, item })
+    for (const c of cats.filter(catOk)) for (const item of c.items) if ((hidden || !item.hidden) && stocksOk(item, stock) && websOk(item, webF) && picked(brand, brandOf.get(item) ?? 'Other') && bandsOk(item, band) && matches(item, search)) out.push({ cat: c, item })
     return out
-  }, [cats, current, search, hidden, stock, webF, only, brand, band, brandOf])
+  }, [cats, cat, search, hidden, stock, webF, only, brand, band, brandOf]) // eslint-disable-line react-hooks/exhaustive-deps
   // The numbers beside every filter choice count what the other filters leave: with In stock picked,
   // each category counts only its in-stock products, and so on for every filter.
   const counts = useMemo(() => {
     type Skip = 'cat' | 'stock' | 'web' | 'hidden' | 'brand' | 'band'
-    const keep = (c: PriceCategory, i: PriceItem, skip: Skip) => (skip === 'cat' || !current || c.id === current.id)
-      && (skip === 'hidden' || hidden || !i.hidden) && (skip === 'stock' || stockOk(i, stock))
-      && (skip === 'web' || webOk(i, webF)) && (skip === 'brand' || !brand || brandOf.get(i) === brand)
-      && (skip === 'band' || bandOk(i, band)) && matches(i, search)
+    const keep = (c: PriceCategory, i: PriceItem, skip: Skip) => (skip === 'cat' || catOk(c))
+      && (skip === 'hidden' || hidden || !i.hidden) && (skip === 'stock' || stocksOk(i, stock))
+      && (skip === 'web' || websOk(i, webF)) && (skip === 'brand' || picked(brand, brandOf.get(i) ?? 'Other'))
+      && (skip === 'band' || bandsOk(i, band)) && matches(i, search)
     const n = (skip: Skip, test: (i: PriceItem, c: PriceCategory) => boolean) => cats.reduce((sum, c) => sum + c.items.filter((i) => keep(c, i, skip) && test(i, c)).length, 0)
     const byCat = new Map(cats.map((c) => [c.id, c.items.filter((i) => keep(c, i, 'cat')).length]))
     return {
@@ -200,7 +204,7 @@ export function PricesView({ data }: { data: Data }) {
       brandAll: n('brand', () => true),
       bands: Object.fromEntries(BANDS.map((b) => [b, n('band', (i) => bandOk(i, b))])) as Record<PriceBand, number>,
     }
-  }, [cats, current, search, hidden, stock, webF, brand, band, brandOf])
+  }, [cats, cat, search, hidden, stock, webF, brand, band, brandOf]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!loaded) return <div className="splash">{t('Loading…')}</div>
   if (error) return <p className="banner banner-bad" dir="ltr">{error}</p>
@@ -250,9 +254,10 @@ export function PricesView({ data }: { data: Data }) {
             {catQ && <button onClick={() => setCatQ('')} aria-label={t('Clear')}><Icon name="close" size={14} /></button>}
           </span>}
           {!catQ && <button className={cat === '' ? 'cat on' : 'cat'} aria-pressed={cat === ''} onClick={() => setCat('')}><span>{t('All')}</span><i>{total}</i></button>}
+          {!catQ && multiPicks() && <p className="hint cat-multi">{t('Hold Ctrl to choose several')}</p>}
           {railCats.length === 0 && <p className="hint cat-none">{t('Nothing matches')}</p>}
           {railCats.map((c) => (
-            <button key={c.id} className={cat === c.id ? 'cat on' : 'cat'} aria-pressed={cat === c.id} onClick={() => { setCat(c.id); setCatQ('') }}><span>{c.name}</span><i>{counts.byCat.get(c.id) ?? 0}</i></button>
+            <button key={c.id} className={cat && catOk(c) ? 'cat on' : 'cat'} aria-pressed={Boolean(cat) && catOk(c)} onClick={(e) => { setCat(multiPicks() && (e.ctrlKey || e.metaKey) ? keepPicks(togglePick(cat, c.id), (id) => cats.some((x) => x.id === id)) : c.id); setCatQ('') }}><span>{c.name}</span><i>{counts.byCat.get(c.id) ?? 0}</i></button>
           ))}
         </nav>}
         <div className="prices-main">
@@ -271,11 +276,11 @@ export function PricesView({ data }: { data: Data }) {
             {canEdit && <button className="btn btn-primary" onClick={() => setOpen({ cat: current?.id ?? cats[0].id, item: null })}><Icon name="plus" size={18} />{t('Product')}</button>}
           </div>
           <FilterBar>
-            {!wide && <FindPick label={t('Category')} value={cat} onChange={setCat} options={[{ value: '', label: t('All categories'), count: total }, ...cats.map((c) => ({ value: c.id, label: c.name, count: counts.byCat.get(c.id) ?? 0 }))]} />}
-            <FilterPick label={t('Stock')} value={stock} onChange={(v) => setStock(v as typeof stock)}
+            {!wide && <FindPick multi label={t('Category')} value={cat} onChange={setCat} options={[{ value: '', label: t('All categories'), count: total }, ...cats.map((c) => ({ value: c.id, label: c.name, count: counts.byCat.get(c.id) ?? 0 }))]} />}
+            <FilterPick multi label={t('Stock')} value={stock} onChange={setStock}
               options={[{ value: '', label: t('All stock'), count: counts.stock[''] }, { value: 'in', label: t('In stock'), count: counts.stock.in }, { value: 'out', label: t('Out of stock'), count: counts.stock.out }, { value: 'soon', label: t('Coming soon'), count: counts.stock.soon },
                 ...(canTags ? [{ value: 'new', label: t('New arrivals'), count: counts.stock.new }, { value: 'back', label: t('Back in stock'), count: counts.stock.back }] : [])]} />
-            <FilterPick label={t('Website')} value={webF} onChange={(v) => setWebF(v as typeof webF)}
+            <FilterPick multi label={t('Website')} value={webF} onChange={setWebF}
               options={[
                 { value: '', label: t('All'), count: counts.web[''] },
                 ...(canLinks ? [{ value: 'check', label: t('Needs review'), count: counts.web.check }, { value: 'auto', label: t('Linked automatically'), count: counts.web.auto }] : []),
@@ -284,11 +289,11 @@ export function PricesView({ data }: { data: Data }) {
                 { value: 'none', label: t('Not on the website'), count: counts.web.none },
                 ...(canMkt ? [{ value: 'cheaper', label: t('Cheaper at a competitor'), count: counts.web.cheaper }] : []),
               ]} />
-            {canFilters && <FilterPick label={t('Brand')} value={brand} onChange={setBrand}
+            {canFilters && <FilterPick multi label={t('Brand')} value={brand} onChange={setBrand}
               options={[{ value: '', label: t('All brands'), count: counts.brandAll },
                 ...[...counts.brands].sort((a, b) => Number(a[0] === 'Other') - Number(b[0] === 'Other') || a[0].localeCompare(b[0]))
                   .map(([b, c]) => ({ value: b, label: b === 'Other' ? t('Other') : b, count: c }))]} />}
-            {canFilters && <FilterPick label={t('Price')} value={band} onChange={(v) => setPrice(v as PriceBand)}
+            {canFilters && <FilterPick multi label={t('Price')} value={band} onChange={setPrice}
               options={BANDS.map((b) => ({ value: b, label: bandLabel(b), count: counts.bands[b] }))} />}
           </FilterBar>
           {only.length > 0 && (
@@ -438,6 +443,10 @@ const bandLabel = (b: PriceBand) => {
 }
 /** In stock, out of stock, coming soon, or (with the tags) added or back in stock in the last few days. */
 const stockOk = (item: PriceItem, f: StockFilter) => !f || (f === 'new' || f === 'back' ? allowed('prices.tags') && tagOf(item) === f : stockOf(item) === f)
+/** The same three filters with several choices: a product passes when it matches any of them. */
+const stocksOk = (item: PriceItem, v: string) => pickAny(v, (f) => stockOk(item, f as StockFilter))
+const websOk = (item: PriceItem, v: string) => pickAny(v, (f) => webOk(item, f as WebFilter))
+const bandsOk = (item: Pick<PriceItem, 'alone' | 'in'>, v: string) => pickAny(v, (b) => bandOk(item, b as PriceBand))
 
 /** "New arrival" or "Back in stock" for a few days, for roles with 'See New arrival and Back in stock'. */
 function TagChip({ item }: { item: PriceItem }) {

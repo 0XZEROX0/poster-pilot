@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { STORIES_ON } from './StoryBox'
-import { addDays, addMinutes, cairoNow, categoryOf, matchesSearch, onFacebook, problemOf, stageOf, storyWhenOf, titleOf, whenOf } from '../data/logic'
+import { addDays, addMinutes, cairoNow, matchesSearch, onFacebook, problemOf, stageOf, storyWhenOf, titleOf, whenOf } from '../data/logic'
 import { allowed, backend } from '../data/store'
 import { BulkBar, BulkToggle, Pick, useBulk, type BulkAction } from './Bulk'
 import type { Data, Post } from '../data/types'
@@ -10,7 +10,7 @@ import { Poster } from './Poster'
 import { PostCard } from './PostRow'
 import { CardSize } from './CardSize'
 import { draftWasOpen, mayMakeCustom, NewCustomPostSheet } from './CustomPost'
-import { CategoryPick, categoryOn, Empty, FilterBar, Icon, SearchBox, StylePick, styleOn, dayLabel, showToast, timeLabel } from './ui'
+import { CategoryPick, Empty, FilterBar, Icon, SearchBox, StylePick, dayLabel, showToast, timeLabel, categoryTest, styleTest } from './ui'
 import { useKept } from '../data/kept'
 import { canGoTogether, inAlbum, movable } from '../data/together'
 import { mayPostTogether, PostTogetherSheet } from './PostTogether'
@@ -95,7 +95,9 @@ export function PlannerView({ data, onOpen }: { data: Data; onOpen: (id: string)
   const allComing = [...byDay.values()].flat().filter((p) => stageOf(p) !== 'posted').sort(byWhen)
   // One set of filters for both lists under the month.
   const pool = [...waiting, ...allComing]
-  const keep = (p: Post) => (!styleOn(pool, style) || p.style === style) && (!categoryOn(pool, category) || categoryOf(p) === category)
+  const styleOk = styleTest(pool, style)
+  const categoryOk = categoryTest(pool, category)
+  const keep = (p: Post) => styleOk(p) && categoryOk(p)
   const shownWaiting = waiting.filter(keep)
   const coming = allComing.filter(keep)
   const bulk = useBulk([...shownWaiting, ...coming].map((p) => p.id))
@@ -150,8 +152,8 @@ export function PlannerView({ data, onOpen }: { data: Data; onOpen: (id: string)
       {pool.length > 0 && (
         <FilterBar>
           {/* Each number counts what the other filter leaves. */}
-          <CategoryPick posts={pool.filter((p) => !styleOn(pool, style) || p.style === style)} from={pool} value={category} onChange={setCategory} />
-          <StylePick posts={pool.filter((p) => !categoryOn(pool, category) || categoryOf(p) === category)} from={pool} value={style} onChange={setStyle} />
+          <CategoryPick posts={pool.filter(styleTest(pool, style))} from={pool} value={category} onChange={setCategory} />
+          <StylePick posts={pool.filter(categoryTest(pool, category))} from={pool} value={style} onChange={setStyle} />
         </FilterBar>
       )}
       {pool.length > 0 && (
@@ -220,8 +222,9 @@ function DayView({ day, setDay, data, onOpen, newPost }: { day: string; setDay: 
   // waiting to post at its minute from the app) it leaves the list; cancelling its schedule brings it back.
   // A post whose publishing failed stays, so it can be given a new time.
   const allTray = posts.filter((p) => movable(p) && whenOf(p)?.date !== day && (!whenOf(p) || Boolean(problemOf(p))))
-  const active = styleOn(allTray, style) ? style : ''
-  const tray = allTray.filter((p) => (!active || p.style === active) && (!categoryOn(allTray, category) || categoryOf(p) === category) && matchesSearch(p, query)).sort(byWhen)
+  const styleOk = styleTest(allTray, style)
+  const categoryOk = categoryTest(allTray, category)
+  const tray = allTray.filter((p) => styleOk(p) && categoryOk(p) && matchesSearch(p, query)).sort(byWhen)
   // Posts with no time come first, then failed ones that need a new time.
   tray.sort((a, b) => Number(Boolean(whenOf(a))) - Number(Boolean(whenOf(b))))
 
@@ -384,8 +387,8 @@ function DayView({ day, setDay, data, onOpen, newPost }: { day: string; setDay: 
           <p className="hint">{picked ? t('Now tap a time to place it.') : t('Tap a post to edit it. To plan it, drag it onto a time, or tap its handle and then a time.')}{canTick && !picked && <> {t('To post several together as one album, tick them and drag one onto a time.')}</>}</p>
           {allTray.length > 4 || query ? <SearchBox value={query} onChange={setQuery} /> : null}
           <FilterBar>
-            <CategoryPick posts={allTray.filter((p) => (!active || p.style === active) && matchesSearch(p, query))} from={allTray} value={category} onChange={setCategory} />
-            <StylePick posts={allTray.filter((p) => (!categoryOn(allTray, category) || categoryOf(p) === category) && matchesSearch(p, query))} from={allTray} value={style} onChange={setStyle} />
+            <CategoryPick posts={allTray.filter((p) => styleOk(p) && matchesSearch(p, query))} from={allTray} value={category} onChange={setCategory} />
+            <StylePick posts={allTray.filter((p) => categoryOk(p) && matchesSearch(p, query))} from={allTray} value={style} onChange={setStyle} />
           </FilterBar>
           {tray.length ? (
             <div className="tray-list">

@@ -11,6 +11,7 @@ import { Sheet } from './Sheet'
 import { useMembers } from './SendTo'
 import { useDesktop } from './useDesktop'
 import { Avatar, Empty, FilterBar, FilterPick, Icon, agoLabel, showToast } from './ui'
+import { picked } from '../data/picks'
 
 // The Hub: the team around the Static logo. Tap a member to send them a task. My tasks is everything sent to this
 // person (designs sent back to them too), Sent tasks is what they sent and where each one stands.
@@ -262,7 +263,7 @@ function MyTasks({ me, open, today, onOpenTask }: { me: string; open: Task[]; to
   const base = show === 'done' ? done ?? [] : open
   const inShow = (x: Task) => show === 'open' || show === 'done' ? true : show === 'late' ? isLate(x, today) : statusOf(x) === show
   const senders = [...new Map(base.map((x) => [x.from, nameOf(x.from, x.fromName)])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
-  const list = base.filter((x) => inShow(x) && (!from || x.from === from))
+  const list = base.filter((x) => inShow(x) && picked(from, x.from))
     // Late first, then by the day due, then the newest.
     .sort((a, b) => Number(isLate(b, today)) - Number(isLate(a, today)) || (a.due || '9999').localeCompare(b.due || '9999') || b.at - a.at)
   const count = (f: (x: Task) => boolean) => open.filter(f).length
@@ -277,7 +278,7 @@ function MyTasks({ me, open, today, onOpenTask }: { me: string; open: Task[]; to
             { value: 'done', label: t('Done') },
           ]} />
         {senders.length > 1 && (
-          <FilterPick label={t('From')} value={from} onChange={setFrom}
+          <FilterPick multi label={t('From')} value={from} onChange={setFrom}
             options={[{ value: '', label: t('Everyone') }, ...senders.map(([uid, name]) => ({ value: uid, label: name }))]} />
         )}
       </FilterBar>
@@ -300,8 +301,8 @@ function SentTasks({ me, today }: { me: string; today: string }) {
   const all = list ?? []
   const inShow = (x: Task) => show === 'all' ? true : show === 'open' ? !x.done : show === 'late' ? isLate(x, today) : statusOf(x) === show
   const people = [...new Map(all.map((x) => [x.to, nameOf(x.to, x.toName)])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
-  const shown = all.filter((x) => inShow(x) && (!to || x.to === to))
-  const count = (f: (x: Task) => boolean) => all.filter((x) => f(x) && (!to || x.to === to)).length
+  const shown = all.filter((x) => inShow(x) && picked(to, x.to))
+  const count = (f: (x: Task) => boolean) => all.filter((x) => f(x) && picked(to, x.to)).length
   return (
     <>
       <FilterBar>
@@ -313,7 +314,7 @@ function SentTasks({ me, today }: { me: string; today: string }) {
             { value: 'all', label: t('All'), count: count(() => true) },
           ]} />
         {people.length > 1 && (
-          <FilterPick label={t('Sent to')} value={to} onChange={setTo}
+          <FilterPick multi label={t('Sent to')} value={to} onChange={setTo}
             options={[{ value: '', label: t('Everyone') }, ...people.map(([uid, name]) => ({ value: uid, label: name }))]} />
         )}
         <button className="btn btn-ghost hub-refresh" onClick={load}>{t('Refresh')}</button>
@@ -530,7 +531,7 @@ function AllTasks({ today }: { today: string }) {
   const base = [...(open ?? []), ...(wantsDone ? done ?? [] : [])]
   const inShow = (x: Task) => show === 'all' ? true : show === 'open' ? !x.done : show === 'late' ? isLate(x, today) : statusOf(x) === show
   const names = (key: 'from' | 'to') => [...new Map(base.map((x) => [x[key], nameOf(x[key], key === 'from' ? x.fromName : x.toName)])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
-  const who = (x: Task) => (!from || x.from === from) && (!to || x.to === to)
+  const who = (x: Task) => picked(from, x.from) && picked(to, x.to)
   const list = base.filter((x) => inShow(x) && who(x))
     .sort((a, b) => Number(isLate(b, today)) - Number(isLate(a, today)) || Number(a.done) - Number(b.done) || b.at - a.at)
   const count = (f: (x: Task) => boolean) => (open ?? []).filter((x) => f(x) && who(x)).length
@@ -546,9 +547,9 @@ function AllTasks({ today }: { today: string }) {
             { value: 'done', label: t('Done') },
             { value: 'all', label: t('All') },
           ]} />
-        <FilterPick label={t('From')} value={from} onChange={setFrom}
+        <FilterPick multi label={t('From')} value={from} onChange={setFrom}
           options={[{ value: '', label: t('Everyone') }, ...names('from').map(([uid, name]) => ({ value: uid, label: name }))]} />
-        <FilterPick label={t('Sent to')} value={to} onChange={setTo}
+        <FilterPick multi label={t('Sent to')} value={to} onChange={setTo}
           options={[{ value: '', label: t('Everyone') }, ...names('to').map(([uid, name]) => ({ value: uid, label: name }))]} />
         <button className="btn btn-ghost hub-refresh" onClick={load}>{t('Refresh')}</button>
       </FilterBar>

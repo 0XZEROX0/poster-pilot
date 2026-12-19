@@ -4,6 +4,7 @@ import { addDoc, collection, getDocs, limit, orderBy, query, serverTimestamp, st
 import { ACT_TEXT, FIELD_TEXT } from './history'
 import { firestore } from './firebase'
 import { fieldLabel } from './prices'
+import { pickAny, picked } from './picks'
 
 // One log of everything anyone does in the app, for the Activity page.
 //
@@ -282,11 +283,12 @@ export class ActivityFeed {
 
 /** Whether a row passes the page's filters. */
 export function matches(r: ActivityRow, f: { who: string; app: string; act: string; search: string; place?: string; section?: string }) {
-  if (f.who && (f.who.startsWith('kind:') ? r.kind !== f.who.slice(5) : r.by !== f.who)) return false
-  if (f.app && r.app !== f.app) return false
-  if (f.place && placeOf(r) !== f.place) return false
-  if (f.section && sectionOf(r) !== f.section) return false
-  if (f.act && r.act !== f.act) return false
+  // Each filter may hold several choices (data/picks.ts): a line passes when it matches any of them.
+  if (!pickAny(f.who, (w) => (w.startsWith('kind:') ? r.kind === w.slice(5) : r.by === w))) return false
+  if (!picked(f.app, r.app)) return false
+  if (f.place && !picked(f.place, placeOf(r))) return false
+  if (f.section && !picked(f.section, sectionOf(r))) return false
+  if (!picked(f.act, r.act)) return false
   const words = f.search.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return true
   const text = [r.who, actText(r.act), PLACE_LABEL[placeOf(r)] ?? '', sectionOf(r), r.what, r.note ?? '', ...(r.changes ?? []).flatMap((c) => [c.f, c.from, c.to])].join(' ').toLowerCase()

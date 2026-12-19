@@ -13,6 +13,7 @@ import { locale, t, tn } from '../i18n'
 import { Sheet } from './Sheet'
 import { useDesktop } from './useDesktop'
 import { Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
+import { picked } from '../data/picks'
 
 type Show = 'open' | 'due' | 'all' | LeadStatus
 
@@ -76,9 +77,10 @@ export function LeadsView() {
   }, [open, closed])
 
   const inShow = (x: Lead) => show === 'all' ? true : show === 'open' ? !x.closed : show === 'due' ? followUpDue(x, today) : x.status === show
-  const okPlatform = (x: Lead) => !platform || x.platform === platform
-  const okCategory = (x: Lead) => !category || x.category === category
-  const okSeller = (x: Lead) => !seller || x.seller === seller
+  // Platform, Category and Salesperson can each hold several choices (data/picks.ts).
+  const okPlatform = (x: Lead) => picked(platform, x.platform)
+  const okCategory = (x: Lead) => picked(category, x.category)
+  const okSeller = (x: Lead) => picked(seller, x.seller)
   const found = all.filter((x) => (search.trim() ? matchesLead(x, search) : inShow(x)))
   const list = found
     .filter((x) => okPlatform(x) && okCategory(x) && okSeller(x))
@@ -118,14 +120,14 @@ export function LeadsView() {
             ...STATUSES.map((s) => ({ value: s, label: t(STATUS_LABEL[s]), count: isClosed(s) && !closed ? undefined : statusCount(s) })),
             { value: 'all', label: t('All leads') },
           ]} />
-        <FilterPick label={t('Platform')} value={platform} onChange={setPlatform}
+        <FilterPick multi label={t('Platform')} value={platform} onChange={setPlatform}
           options={[{ value: '', label: t('All platforms'), count: count((x) => okCategory(x) && okSeller(x)) }, ...PLATFORMS.map((p) => ({ value: p, label: t(PLATFORM_LABEL[p]), count: count((x) => x.platform === p && okCategory(x) && okSeller(x)) }))]} />
         {categories.length > 0 && (
-          <FilterPick label={t('Category')} value={category} onChange={setCategory}
+          <FilterPick multi label={t('Category')} value={category} onChange={setCategory}
             options={[{ value: '', label: t('All categories'), count: count((x) => okPlatform(x) && okSeller(x)) }, ...categories.map((c) => ({ value: c, label: c, count: count((x) => x.category === c && okPlatform(x) && okSeller(x)) }))]} />
         )}
         {sellers.length > 0 && (
-          <FilterPick label={t('Salesperson')} value={seller} onChange={setSeller}
+          <FilterPick multi label={t('Salesperson')} value={seller} onChange={setSeller}
             options={[{ value: '', label: t('Everyone'), count: count((x) => okPlatform(x) && okCategory(x)) }, ...sellers.map((s) => ({ value: s, label: s, count: count((x) => x.seller === s && okPlatform(x) && okCategory(x)) }))]} />
         )}
       </FilterBar>

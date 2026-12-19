@@ -1,4 +1,4 @@
-import { categoryOf, matchesSearch, onFacebook, stageOf } from '../data/logic'
+import { matchesSearch, onFacebook, stageOf } from '../data/logic'
 import { allowed, backend } from '../data/store'
 import type { Data, Post } from '../data/types'
 import { t } from '../i18n'
@@ -6,8 +6,9 @@ import { BulkBar, BulkToggle, Pick, useBulk, type BulkAction } from './Bulk'
 import { CardSize } from './CardSize'
 import { DeletedHistory } from './History'
 import { PostCard } from './PostRow'
-import { CategoryPick, categoryOn, Empty, FilterBar, FilterPick, Icon, SearchBox, StylePick, styleOn } from './ui'
+import { CategoryPick, Empty, FilterBar, FilterPick, Icon, SearchBox, StylePick, categoryTest, styleTest } from './ui'
 import { useKept } from '../data/kept'
+import { picked } from '../data/picks'
 
 const STAGES = ['review', 'fix', 'scheduled', 'posted'] as const
 const STAGE_LABEL: Record<string, string> = { review: 'Review', fix: 'Fix', scheduled: 'Approved', posted: 'Posted' }
@@ -22,9 +23,9 @@ export function DatabaseView({ data, onOpen }: { data: Data; onOpen: (id: string
   const all = data.posts.filter((p) => p.posterUrl !== '')
   // Each filter on its own; the number beside each choice counts what the other filters (and the search) leave.
   const ok = {
-    stage: (p: Post) => !stage || stageOf(p) === stage,
-    category: (p: Post) => !categoryOn(all, category) || categoryOf(p) === category,
-    style: (p: Post) => !styleOn(all, style) || p.style === style,
+    stage: (p: Post) => picked(stage, stageOf(p)),
+    category: categoryTest(all, category),
+    style: styleTest(all, style),
   }
   const except = (skip: keyof typeof ok) => all.filter((p) => matchesSearch(p, query) && (Object.keys(ok) as (keyof typeof ok)[]).every((k) => k === skip || ok[k](p)))
   const shown = except('stage').filter(ok.stage)
@@ -50,7 +51,7 @@ export function DatabaseView({ data, onOpen }: { data: Data; onOpen: (id: string
         <CardSize />
       </div>
       <FilterBar>
-        <FilterPick label={t('Stage')} value={stage} onChange={setStage}
+        <FilterPick multi label={t('Stage')} value={stage} onChange={setStage}
           options={[{ value: '', label: t('All stages'), count: forStage.length }, ...STAGES.filter((s) => all.some((p) => stageOf(p) === s)).map((s) => ({ value: s, label: t(STAGE_LABEL[s]), count: count(s) }))]} />
         <CategoryPick posts={except('category')} from={all} value={category} onChange={setCategory} />
         <StylePick posts={except('style')} from={all} value={style} onChange={setStyle} />

@@ -14,6 +14,7 @@ import { locale, t, tn } from '../i18n'
 import { Sheet } from './Sheet'
 import { useDesktop } from './useDesktop'
 import { Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
+import { picked } from '../data/picks'
 
 // Store follow-up: quotations made in the shop for customers who did not buy, saved from the Builder.
 // The online team calls each customer, writes down why they did not buy (a better price, how much, a problem in
@@ -83,8 +84,10 @@ export function FollowUpsView() {
   }, [open, closed])
 
   const inShow = (x: FollowUp) => show === 'all' ? true : show === 'open' ? !x.closed : show === 'due' ? followUpDue(x, today) : x.status === show
-  const okReason = (x: FollowUp) => reason === 'any' || x.reason === reason
-  const okSales = (x: FollowUp) => !sales || x.sales === sales
+  // Reason and Sales man can each hold several choices (data/picks.ts).
+  // "No reason yet" is an empty reason, so in the filter it goes by 'none' (an empty choice would clear the filter).
+  const okReason = (x: FollowUp) => reason === 'any' || picked(reason, x.reason || 'none')
+  const okSales = (x: FollowUp) => picked(sales, x.sales)
   const found = all.filter((x) => (search.trim() ? matchesFollowUp(x, search) : inShow(x)))
   const list = found
     .filter((x) => okReason(x) && okSales(x))
@@ -119,10 +122,10 @@ export function FollowUpsView() {
             ...STATUSES.map((s) => ({ value: s, label: t(STATUS_LABEL[s]), count: isClosed(s) && !closed ? undefined : statusCount(s) })),
             { value: 'all', label: t('All') },
           ]} />
-        <FilterPick label={t('Reason')} value={reason} onChange={setReason}
-          options={[{ value: 'any', label: t('Any reason'), count: count(okSales) }, ...REASONS.map((r) => ({ value: r, label: t(REASON_LABEL[r]), count: count((x) => x.reason === r && okSales(x)) }))]} />
+        <FilterPick multi label={t('Reason')} value={reason} onChange={setReason}
+          options={[{ value: 'any', label: t('Any reason'), count: count(okSales) }, ...REASONS.map((r) => ({ value: r || 'none', label: t(REASON_LABEL[r]), count: count((x) => x.reason === r && okSales(x)) }))]} />
         {salesList.length > 0 && (
-          <FilterPick label={t('Sales man')} value={sales} onChange={setSales}
+          <FilterPick multi label={t('Sales man')} value={sales} onChange={setSales}
             options={[{ value: '', label: t('Everyone'), count: count(okReason) }, ...salesList.map((s) => ({ value: s, label: s, count: count((x) => x.sales === s && okReason(x)) }))]} />
         )}
       </FilterBar>

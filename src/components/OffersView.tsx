@@ -2,21 +2,22 @@ import { BulkBar, BulkToggle, Pick, useBulk, type BulkAction } from './Bulk'
 import { nameOf, useProfiles } from '../data/profiles'
 import { CardSize } from './CardSize'
 import { useMemo, useState } from 'react'
-import { brandIndex, brandsOf, categoryOf, formatPrice, hasOffer, isBusy, isRedo, marketOf, matchesOffer, offerOf, priceIssues, priceOf, priceQuery, stageOf, titleOf, toNumber } from '../data/logic'
+import { brandIndex, brandsOf, formatPrice, hasOffer, isBusy, isRedo, marketOf, matchesOffer, offerOf, priceIssues, priceOf, priceQuery, stageOf, titleOf, toNumber } from '../data/logic'
 import { allowed, backend, designer, isOwner, myId, myName, ownOffer, seesOffers } from '../data/store'
 import { offerCalc, offerTypeLabel, OFFER_TYPES, verdictOf } from '../data/offers'
 import { usePrices } from '../data/prices'
 import { ReviewCard, saveMode, savedMode, SkippedCard, SwipeDeck } from './Designs'
-import type { Data, MarketHit, OfferType, Post, Product } from '../data/types'
+import type { Data, MarketHit, Post, Product } from '../data/types'
 import { t, tn } from '../i18n'
 import { MissingPrices } from './PriceCheck'
 import { Poster } from './Poster'
 import { StageChip } from './PostRow'
-import { CategoryPick, categoryOn, Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
+import { CategoryPick, categoryOn, Chip, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast, categoryTest } from './ui'
 import { useKept } from '../data/kept'
 import { maySendBack, mayChoose, onFacebook, sendToMaker, useSendTo } from './SendTo'
 import { mayNote, RedoNoteResult, useRedo } from './RedoNote'
 import { ApproveOfferSheet } from './ApproveOfferSheet'
+import { keepPicks, pickAny, picked } from '../data/picks'
 
 const egp = (n: number) => `${n.toLocaleString('en-US')} EGP`
 const stockOf = (h: MarketHit) => (h.inStock === false ? t('out of stock') : h.inStock === null ? t('stock unknown') : '')
@@ -241,7 +242,7 @@ export function OffersView({ data, onOpen, part = 'designs' }: { data: Data; onO
   const [category, setCategory] = useKept(`${k}.category`, '')
   const [show, setShow] = useKept<Show>(`${k}.show`, '')
   const [brand, setBrand] = useKept(`${k}.brand`, '')
-  const [type, setType] = useKept<'' | OfferType>('deals.type', '')
+  const [type, setType] = useKept<string>('deals.type', '')
   // The offers being approved in the window that asks for their design style and caption layout.
   const [approving, setApproving] = useState<Post[] | null>(null)
   const [mode, setModeState] = useState(savedMode)
@@ -270,13 +271,16 @@ export function OffersView({ data, onOpen, part = 'designs' }: { data: Data; onO
   // Brands come from the price list's Company column, so a brand added there shows up here by itself.
   const brands = useMemo(() => brandIndex(data.products), [data.products])
   const brandMap = new Map(all.map((p) => [p.id, brandsOf(p, brands)]))
-  const brandOn = brand !== '' && all.some((p) => brandMap.get(p.id)!.includes(brand))
-  const okBrand = (p: Post) => !brandOn || brandMap.get(p.id)!.includes(brand)
-  const okCategory = (p: Post) => !categoryOn(all, category) || categoryOf(p) === category
+  // Brand and Kind of offer can each hold several choices (data/picks.ts): a post passes when it matches any of them.
+  const brandLive = keepPicks(brand, (b) => all.some((p) => brandMap.get(p.id)!.includes(b)))
+  const brandOn = brandLive !== ''
+  const okBrand = (p: Post) => pickAny(brandLive, (b) => brandMap.get(p.id)!.includes(b))
+  const okCategory = categoryTest(all, category)
   // The kind of offer (Offers only): one product, hardware bundle, accessories bundle, full build, gift, other.
   const types = OFFER_TYPES.filter((x) => pending.some((p) => p.offerType === x.id))
-  const typeOn = part === 'offers' && type !== '' && types.some((x) => x.id === type)
-  const okType = (p: Post) => !typeOn || p.offerType === type
+  const typeLive = part === 'offers' ? keepPicks(type, (k) => types.some((x) => x.id === k)) : ''
+  const typeOn = typeLive !== ''
+  const okType = (p: Post) => picked(typeLive, p.offerType ?? '')
   const found = all.filter((p) => okCategory(p) && okBrand(p) && okType(p) && matchesOffer(p, query))
   // A price search in the list order shows the closest price first.
   const want = priceQuery(query)
@@ -375,12 +379,12 @@ export function OffersView({ data, onOpen, part = 'designs' }: { data: Data; onO
             options={[{ value: '', label: t('All'), count: sorted.filter((p) => !skippedAll.includes(p)).length }, ...chips.map((x) => ({ value: x.id, label: t(x.label), count: lists[x.id].length }))]} />
         )}
         {part === 'offers' && types.length > 0 && (
-          <FilterPick label={t('Kind of offer')} value={typeOn ? type : ''} onChange={(v) => setType(v as '' | OfferType)}
+          <FilterPick multi label={t('Kind of offer')} value={typeLive} onChange={setType}
             options={[{ value: '', label: t('All kinds'), count: forType.length }, ...types.map((x) => ({ value: x.id, label: t(x.label), count: forType.filter((p) => p.offerType === x.id).length }))]} />
         )}
         <CategoryPick posts={forCategory} from={all} value={category} onChange={setCategory} />
         {brandNames.length > 1 && (
-          <FilterPick label={t('Brand')} value={brandOn ? brand : ''} onChange={setBrand}
+          <FilterPick multi label={t('Brand')} value={brandLive} onChange={setBrand}
             options={[{ value: '', label: t('All brands'), count: forBrand.length }, ...brandNames.map((b) => ({ value: b, label: b === 'Other' ? t('Other') : b, count: forBrand.filter((p) => brandMap.get(p.id)!.includes(b)).length }))]} />
         )}
         <FilterPick label={t('Sort')} value={order} onChange={(v) => setOrder(v as Order)} options={ORDERS.map((o) => ({ value: o.id, label: t(o.label) }))} />

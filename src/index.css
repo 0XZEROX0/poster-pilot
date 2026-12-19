@@ -2596,11 +2596,15 @@ a.nav-link { text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .findpick-pop li > i { font-style: normal; font-size: 0.75rem; font-weight: 700; color: var(--muted); }
 .findpick-pop li[aria-selected='true'] { background: var(--accent-soft); }
 .findpick-pop li.on { font-weight: 700; color: var(--accent); }
+.findpick-pop li.multi > span { flex: 1; }
+.findpick-pop .tick-box { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; padding: 0; border-radius: 6px; border: 1.5px solid var(--border); background: var(--surface); color: #fff; }
+.findpick-pop li.multi.on .tick-box { border-color: var(--accent); background: var(--accent); }
 .findpick-pop li.none { cursor: default; color: var(--muted); }
 /* Prices side list: a small find box over the categories. */
 .cat-find { margin-bottom: 4px; }
 .cat-find input { font-size: 0.85rem; }
 .cat-none { padding: 6px 10px; margin: 0; }
+.cat-multi { padding: 2px 10px 6px; margin: 0; font-size: 0.75rem; }
 .findpick-pop .search { box-shadow: none; border: 1px solid var(--border); min-height: 40px; }
 .findpick .findpick-pop .search input, .findpick .findpick-pop .search input:focus { border: 0; box-shadow: none; outline: none; padding: 0; min-height: 38px; background: none; font-weight: 500; }
 .findpick-pop .search input:focus-visible { outline: none; }

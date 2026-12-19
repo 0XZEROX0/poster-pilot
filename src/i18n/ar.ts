@@ -2791,4 +2791,8 @@ export const ar: Record<string, string> = {
   'A Product drop-down on the Orders list: pick or type a product and see only the orders that hold it. It works together with the search and the other filters.': 'قائمة منتج في قائمة الطلبات: اختر أو اكتب منتجًا لترى الطلبات التي فيها هذا المنتج فقط. تعمل مع البحث وباقي الفلاتر.',
   'Sales by product': 'المبيعات حسب المنتج',
   'In Orders > Sales, a Product drop-down that shows only the orders that hold one product, and Product in the Sales breakdown: every product sold in the period with its orders, pieces sold and sales (and profit for roles that see cost).': 'في الطلبات > المبيعات، قائمة منتج تعرض الطلبات التي فيها منتج واحد فقط، و"المنتج" في تفاصيل المبيعات: كل منتج بيع في الفترة مع عدد الطلبات والقطع المباعة والمبيعات (والربح للأدوار التي ترى التكلفة).',
+  'Choose several options in filters': 'اختيار أكثر من خيار في الفلاتر',
+  'In the filter drop-downs of every list (Prices, Orders, Sales, Offers, Designer, Planner, Activity, Leads and more), tick several options at once, for example two brands or three categories, instead of one. It only narrows what the person already sees.': 'في قوائم الفلاتر في كل الصفحات (الأسعار، الطلبات، المبيعات، العروض، المصمم، المخطط، النشاط، العملاء المحتملين وغيرها)، علّم على أكثر من خيار مرة واحدة، مثلًا ماركتين أو ثلاث فئات، بدل خيار واحد. تضيّق ما يراه الشخص فقط.',
+  'Every page': 'كل الصفحات',
+  'Hold Ctrl to choose several': 'اضغط Ctrl مع النقر لاختيار أكثر من فئة',
 }

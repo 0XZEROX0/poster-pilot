@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyEvent, type MouseEvent, type ReactNode } from 'react'
 import { useProfiles } from '../data/profiles'
 import { addDays, cairoNow, categoryOf } from '../data/logic'
+import { keepPicks, picked, picksOf, togglePick } from '../data/picks'
+import { allowed } from '../data/store'
 import type { Post } from '../data/types'
 import { locale, t } from '../i18n'
 
@@ -133,8 +135,21 @@ export function SearchBox({ value, onChange, placeholder, autoFocus }: { value: 
   )
 }
 
-/** Whether `style` is one of the styles these posts use. A style whose last post left falls back to all. */
-export const styleOn = (posts: { style: string }[], style: string) => style !== '' && posts.some((p) => p.style === style)
+/**
+ * The chosen styles (one or several, see data/picks.ts) that these posts still use. A style whose last post
+ * left drops out; with none left the filter shows everything.
+ */
+const liveStyles = (posts: { style: string }[], style: string): Set<string> => {
+  const want = picksOf(style)
+  return new Set(want.length ? want.filter((x) => posts.some((p) => p.style === x)) : [])
+}
+/** Whether any chosen style is one these posts use. */
+export const styleOn = (posts: { style: string }[], style: string) => liveStyles(posts, style).size > 0
+/** A test for the Style filter over these posts: a post passes when its style is one of the chosen ones (or none apply). */
+export const styleTest = (posts: { style: string }[], style: string) => {
+  const live = liveStyles(posts, style)
+  return (p: { style: string }) => live.size === 0 || live.has(p.style)
+}
 
 /** One choice in a filter drop-down. `count` shows after the name, as "Name (3)". */
 export type FilterOption = { value: string; label: string; count?: number }
@@ -147,17 +162,25 @@ export function FilterBar({ children, className = '' }: { children: ReactNode; c
   return <div className={`fbar ${className}`}>{children}</div>
 }
 
-/** A labelled filter drop-down, the one look used on every page. You can type into it to find an option (see FindPick). */
-export function FilterPick(props: { label: string; value: string; onChange: (v: string) => void; options: FilterOption[]; disabled?: boolean }) {
+/**
+ * A labelled filter drop-down, the one look used on every page. You can type into it to find an option (see FindPick).
+ * `multi`: with 'Choose several options in filters', tapping an option ticks it and leaves the list open, so several
+ * can be chosen at once (the value holds them all, see data/picks.ts); the first option ("All …") clears them.
+ */
+export function FilterPick(props: { label: string; value: string; onChange: (v: string) => void; options: FilterOption[]; disabled?: boolean; multi?: boolean }) {
   return <FindPick {...props} />
 }
+
+/** Whether filters marked `multi` take several choices for the signed-in person. */
+export const multiPicks = () => allowed('filters.multi')
 
 /**
  * A drop-down you can type into: tap it, type a few letters, and the list shrinks to what matches.
  * Enter picks the highlighted one (the first match), arrows move, Escape closes. Same look as FilterPick;
  * `form` gives it the look of a field in a form instead.
  */
-export function FindPick({ label, value, onChange, options, disabled, form, placeholder }: { label: string; value: string; onChange: (v: string) => void; options: FilterOption[]; disabled?: boolean; form?: boolean; placeholder?: string }) {
+export function FindPick({ label, value, onChange, options, disabled, form, placeholder, multi: multiAsked }: { label: string; value: string; onChange: (v: string) => void; options: FilterOption[]; disabled?: boolean; form?: boolean; placeholder?: string; multi?: boolean }) {
+  const multi = Boolean(multiAsked) && multiPicks()
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
@@ -165,7 +188,14 @@ export function FindPick({ label, value, onChange, options, disabled, form, plac
   const [toEnd, setToEnd] = useState(false)
   const list = useRef<HTMLUListElement>(null)
   const text = (o: FilterOption) => (o.count !== undefined ? `${o.label} (${o.count.toLocaleString(locale())})` : o.label)
-  const chosen = options.find((o) => o.value === value) ?? options[0]
+  // With several chosen, the box names them all (it cuts off with … when they do not fit).
+  // The first option is "All …" (whatever its value, '' or 'all'): it clears the choices.
+  const none = options[0]?.value ?? ''
+  const ticked = multiAsked && value !== none ? picksOf(value).map((v) => options.find((o) => o.value === v)).filter((o): o is FilterOption => Boolean(o)) : []
+  const chosen: FilterOption | undefined = ticked.length > 1
+    ? { value, label: ticked.map((o) => o.label).join(', ') }
+    : ticked[0] ?? options.find((o) => o.value === value) ?? options[0]
+  const isOn = (o: FilterOption) => (multiAsked && value !== none && o.value !== none ? picked(value, o.value) : o.value === value)
   const needle = q.trim().toLowerCase()
   // Names that start with what was typed come first, then names that have it anywhere (any word).
   const shown = !needle ? options : [
@@ -179,13 +209,21 @@ export function FindPick({ label, value, onChange, options, disabled, form, plac
     return () => document.removeEventListener('pointerdown', away)
   }, [open])
   useEffect(() => { list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }) }, [at, open])
-  const start = () => { if (disabled) return; setQ(''); setAt(Math.max(0, options.findIndex((o) => o.value === value)))
+  const start = () => { if (disabled) return; setQ(''); setAt(Math.max(0, options.findIndex(isOn)))
     // Near the far edge of the screen the list opens toward the other side, so it never runs off screen.
     const r = box.current?.getBoundingClientRect()
     const rtl = document.documentElement.dir === 'rtl'
     setToEnd(r ? (rtl ? r.right - 260 < 0 : r.left + 260 > window.innerWidth) : false)
     setOpen(true) }
-  const pick = (o: FilterOption | undefined) => { if (!o) return; setOpen(false); if (o.value !== value) onChange(o.value) }
+  const pick = (o: FilterOption | undefined) => {
+    if (!o) return
+    // Several at once: tick or untick and keep the list open. The first option ("All …") clears and closes.
+    if (multi && o.value !== none) {
+      const next = keepPicks(togglePick(value === none ? '' : value, o.value), (v) => v !== none && options.some((x) => x.value === v))
+      onChange(next || none); return
+    }
+    setOpen(false); if (o.value !== value) onChange(o.value)
+  }
   const onKey = (e: KeyEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setAt((i) => Math.min(shown.length - 1, i + 1)) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setAt((i) => Math.max(0, i - 1)) }
@@ -207,8 +245,9 @@ export function FindPick({ label, value, onChange, options, disabled, form, plac
           </span>
           <ul role="listbox" ref={list} aria-label={label}>
             {shown.map((o, i) => (
-              <li key={o.value} role="option" aria-selected={i === at} className={o.value === value ? 'on' : ''} onPointerEnter={() => setAt(i)} onClick={() => pick(o)} dir="auto">
-                <span>{o.label}</span>{o.count !== undefined && <i>{o.count.toLocaleString(locale())}</i>}
+              <li key={o.value} role="option" aria-selected={i === at} aria-checked={multi && o.value !== none ? isOn(o) : undefined} className={`${isOn(o) ? 'on' : ''}${multi && o.value !== none ? ' multi' : ''}`} onPointerEnter={() => setAt(i)} onPointerDown={(e) => { if (multi) e.preventDefault() }} onClick={() => pick(o)} dir="auto">
+                {multi && o.value !== none && <b className="tick-box" aria-hidden="true">{isOn(o) && <Icon name="check" size={14} />}</b>}<span>{o.label}</span>
+                {o.count !== undefined && <i>{o.count.toLocaleString(locale())}</i>}
               </li>
             ))}
             {shown.length === 0 && <li className="none">{t('Nothing matches')}</li>}
@@ -232,11 +271,23 @@ export function StylePick({ posts, from = posts, value, onChange }: { posts: { s
   for (const p of posts) if (p.style && counts.has(p.style)) counts.set(p.style, counts.get(p.style)! + 1)
   if (counts.size < 2) return null
   const options = [...counts].sort((a, b) => a[0].localeCompare(b[0])).map(([name, n]) => ({ value: name, label: name, count: n }))
-  return <FilterPick label={t('Style')} value={counts.has(value) ? value : ''} onChange={onChange} options={[{ value: '', label: t('All styles'), count: posts.length }, ...options]} />
+  return <FilterPick multi label={t('Style')} value={keepPicks(value, (v) => counts.has(v))} onChange={onChange} options={[{ value: '', label: t('All styles'), count: posts.length }, ...options]} />
 }
 
-/** Whether the category filter applies: the chosen category still has posts in the list. */
-export const categoryOn = (posts: (Pick<Post, 'items'> & Partial<Pick<Post, 'variants'>>)[], category: string) => category !== '' && posts.some((p) => categoryOf(p) === category)
+/** The chosen categories (one or several) that still have posts in the list. */
+const liveCategories = (posts: (Pick<Post, 'items'> & Partial<Pick<Post, 'variants'>>)[], category: string): Set<string> => {
+  const want = picksOf(category)
+  if (!want.length) return new Set()
+  const have = new Set(posts.map(categoryOf))
+  return new Set(want.filter((c) => have.has(c)))
+}
+/** Whether the category filter applies: a chosen category still has posts in the list. */
+export const categoryOn = (posts: (Pick<Post, 'items'> & Partial<Pick<Post, 'variants'>>)[], category: string) => liveCategories(posts, category).size > 0
+/** A test for the Category filter over these posts: a post passes when its category is one of the chosen ones (or none apply). */
+export const categoryTest = (posts: (Pick<Post, 'items'> & Partial<Pick<Post, 'variants'>>)[], category: string) => {
+  const live = liveCategories(posts, category)
+  return (p: Pick<Post, 'items'> & Partial<Pick<Post, 'variants'>>) => live.size === 0 || live.has(categoryOf(p))
+}
 
 /** A Category drop-down with Bundle last. Hidden when the posts are all of one category. */
 type Catd = Pick<Post, 'items'> & Partial<Pick<Post, 'variants'>>
@@ -248,7 +299,7 @@ export function CategoryPick({ posts, from = posts, value, onChange }: { posts: 
   if (counts.size < 2) return null
   const options = [...counts].sort((a, b) => (a[0] === 'Bundle' ? 1 : b[0] === 'Bundle' ? -1 : a[0].localeCompare(b[0])))
     .map(([name, n]) => ({ value: name, label: name === 'Bundle' || name === 'Other' ? t(name) : name, count: n }))
-  return <FindPick label={t('Category')} value={counts.has(value) ? value : ''} onChange={onChange} options={[{ value: '', label: t('All categories'), count: posts.length }, ...options]} />
+  return <FindPick multi label={t('Category')} value={keepPicks(value, (v) => counts.has(v))} onChange={onChange} options={[{ value: '', label: t('All categories'), count: posts.length }, ...options]} />
 }
 
 /**

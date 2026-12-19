@@ -14,6 +14,7 @@ import { Sheet } from './Sheet'
 import { useDesktop } from './useDesktop'
 import { Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
 import { useKept } from '../data/kept'
+import { picked, picksOf } from '../data/picks'
 
 type Filter = 'open' | Stage
 
@@ -63,7 +64,7 @@ export function MaintenanceView() {
   const [open, setOpen] = useState<Ticket[] | null>(null)
   const [closed, setClosed] = useState<Ticket[] | null>(null)
   const [error, setError] = useState('')
-  const [filter, setFilter] = useKept<Filter>('tickets.filter', 'open')
+  const [filter, setFilter] = useKept<string>('tickets.filter', 'open')
   const [search, setSearch] = useKept('tickets.search', '')
   const [selected, setSelected] = useState<string | null>(null)
   const [form, setForm] = useState<{ edit?: Ticket } | null>(null)
@@ -71,7 +72,9 @@ export function MaintenanceView() {
 
   useEffect(() => tickets.watchOpen((list) => { setOpen(list); setError('') }, (e) => setError(String(e))), [])
   // Closed tickets are read once, only when someone looks for them.
-  const wantClosed = filter === 'closed' || search.trim().length >= 3
+  // Several stages can be chosen at once (data/picks.ts); 'open' (the first choice) is every stage but Closed.
+  const hasClosed = filter !== 'open' && picksOf(filter).includes('closed')
+  const wantClosed = hasClosed || search.trim().length >= 3
   useEffect(() => {
     if (!wantClosed || closed) return
     tickets.loadClosed().then(setClosed, (e) => setError(String(e)))
@@ -95,11 +98,11 @@ export function MaintenanceView() {
     .filter((x) => {
       const s = stageOf(x.steps)
       if (search.trim()) return matchesTicket(x, search)
-      return filter === 'open' ? s !== 'closed' : s === filter
+      return filter === 'open' ? s !== 'closed' : picked(filter, s)
     })
     .sort((a, b) => {
       // Open: the closest due date first, waiting ones after. Closed: the newest first.
-      if (filter === 'closed' || search.trim()) return b.updatedAt - a.updatedAt
+      if (hasClosed || search.trim()) return b.updatedAt - a.updatedAt
       return (a.dueOn || '9999') < (b.dueOn || '9999') ? -1 : (a.dueOn || '9999') > (b.dueOn || '9999') ? 1 : b.no - a.no
     })
   const current = all.find((x) => x.id === selected) ?? (desktop ? list[0] : undefined)
@@ -132,7 +135,7 @@ export function MaintenanceView() {
         <button className="btn btn-primary" onClick={() => setForm({})}><Icon name="plus" size={20} />{t('New ticket')}</button>
       </div>
       <FilterBar>
-        <FilterPick label={t('Show')} value={filter} onChange={(v) => { setFilter(v as Filter); setSearch('') }}
+        <FilterPick multi label={t('Show')} value={filter} onChange={(v) => { setFilter(v); setSearch('') }}
           options={(['open', ...STAGES] as Filter[]).map((f) => ({ value: f, label: t(f === 'open' ? 'Open' : STAGE_LABEL[f]), count: f !== 'closed' && counts[f] ? counts[f] : undefined }))} />
       </FilterBar>
       {late > 0 && <p className="banner banner-bad mt-late">{tn(late === 1 ? '%n ticket is past its %d working days.' : '%n tickets are past their %d working days.', { n: late, d: TICKET_DAYS })}</p>}
@@ -149,7 +152,7 @@ export function MaintenanceView() {
                   <span className="mt-row"><span className="chip chip-info">{whereLine(x)}</span>{x.dueOn && <small className="muted mt-when">{tn('Due %d', { d: dayShort(x.dueOn) })}</small>}</span>
                 </button>
               ))}
-          {filter === 'closed' && closed && closed.length >= 1 && <p className="muted small">{t('Showing the latest closed tickets.')}</p>}
+          {hasClosed && closed && closed.length >= 1 && <p className="muted small">{t('Showing the latest closed tickets.')}</p>}
         </div>
         {desktop && <div className="mt-side">{detail ?? <Empty icon="wrench" text={t('Pick a ticket to see its log.')} />}</div>}
       </div>

@@ -13,6 +13,7 @@ import { CostEye } from './CostEye'
 import { Empty, FilterBar, FilterDate, FilterPick, SearchBox, showToast } from './ui'
 import { CategoryBars, SalesChart } from './SalesChart'
 import { useKept } from '../data/kept'
+import { keepPicks, pickAny, picked, picksOf } from '../data/picks'
 
 // Sales (and, for roles that may see cost, profit) of website orders and orders added by hand, for a period.
 
@@ -44,31 +45,33 @@ export function OrderStats({ onOpen }: { onOpen: (o: Order) => void }) {
   const [productKept, setProduct] = useKept('sales.product', '')
   const product = canProduct ? productKept : ''
   // A product nobody ordered in this period falls back to all products.
-  const activeProduct = product && (list ?? []).some((o) => hasProduct(o, product)) ? product : ''
+  // Category and Product can each hold several choices (data/picks.ts); an order passes when it matches any of them.
+  const activeProduct = keepPicks(product, (p) => (list ?? []).some((o) => hasProduct(o, p)))
   // A category with no orders in this period falls back to all of them.
-  const active = (list ?? []).some((o) => catOf(o) === category) ? category : ''
+  const active = keepPicks(category, (c) => (list ?? []).some((o) => catOf(o) === c))
+  const productOk = (o: Order) => pickAny(activeProduct, (p) => hasProduct(o, p))
   // The filters work together; each drop-down's numbers follow the other filters.
   const pass = (o: Order, skip: 'how' | 'cat' | 'product' | '' = '') =>
     (skip === 'how' || !how || o.delivery === how)
-    && (skip === 'cat' || !active || catOf(o) === active)
-    && (skip === 'product' || hasProduct(o, activeProduct))
+    && (skip === 'cat' || picked(active, catOf(o)))
+    && (skip === 'product' || productOk(o))
   const counts = useMemo(() => {
     const m = new Map<string, number>()
     for (const o of list ?? []) if (pass(o, 'cat')) m.set(catOf(o), (m.get(catOf(o)) ?? 0) + 1)
-    if (active && !m.has(active)) m.set(active, 0)
+    for (const c of picksOf(active)) if (!m.has(c)) m.set(c, 0)
     return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   }, [list, catOf, how, active, activeProduct]) // eslint-disable-line react-hooks/exhaustive-deps
   const products = useMemo(() => {
     if (!canProduct || !list) return []
     const found = productsIn(list.filter((o) => pass(o, 'product')))
-    if (activeProduct && !found.some((p) => p.value === activeProduct)) {
-      const known = productsIn(list).find((p) => p.value === activeProduct)
+    for (const key of picksOf(activeProduct)) if (!found.some((p) => p.value === key)) {
+      const known = productsIn(list).find((p) => p.value === key)
       if (known) found.push({ ...known, count: 0 })
     }
     return found
   }, [list, canProduct, how, active, activeProduct, catOf]) // eslint-disable-line react-hooks/exhaustive-deps
-  const shown = useMemo(() => (list ? list.filter((o) => (!how || o.delivery === how) && (!active || catOf(o) === active) && hasProduct(o, activeProduct)) : list), [list, how, active, activeProduct, catOf])
-  const howCount = (h: '' | 'pickup' | 'delivery') => (list ?? []).filter((o) => (!h || o.delivery === h) && (!active || catOf(o) === active) && hasProduct(o, activeProduct)).length
+  const shown = useMemo(() => (list ? list.filter((o) => (!how || o.delivery === how) && picked(active, catOf(o)) && productOk(o)) : list), [list, how, active, activeProduct, catOf])
+  const howCount = (h: '' | 'pickup' | 'delivery') => (list ?? []).filter((o) => (!h || o.delivery === h) && picked(active, catOf(o)) && productOk(o)).length
 
   useEffect(() => {
     let live = true
@@ -83,10 +86,10 @@ export function OrderStats({ onOpen }: { onOpen: (o: Order) => void }) {
       {/* One tidy row: the period and the category as drop-downs, the two dates beside them for "Pick dates". */}
       <FilterBar>
         <FilterPick label={t('Period')} value={period} onChange={(v) => setPeriod(v as Period)} options={PERIODS.map((p) => ({ value: p, label: t(PERIOD_LABEL[p]) }))} />
-        <FilterPick label={t('Category')} value={active} onChange={setCategory} disabled={!counts.length}
+        <FilterPick multi label={t('Category')} value={active} onChange={setCategory} disabled={!counts.length}
           options={[{ value: '', label: t('All categories'), count: (list ?? []).filter((o) => pass(o, 'cat')).length }, ...counts.map(([c, n]) => ({ value: c, label: t(c), count: n }))]} />
         {canProduct && (
-          <FilterPick label={t('Product')} value={activeProduct} onChange={setProduct} disabled={!products.length}
+          <FilterPick multi label={t('Product')} value={activeProduct} onChange={setProduct} disabled={!products.length}
             options={[{ value: '', label: t('All products'), count: (list ?? []).filter((o) => pass(o, 'product')).length }, ...products]} />
         )}
         <FilterPick label={t('Pickup or delivery')} value={how} onChange={(v) => setHow(v as '' | 'pickup' | 'delivery')}

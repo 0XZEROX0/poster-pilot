@@ -9,6 +9,7 @@ import { allowed } from '../data/store'
 import { CostEye } from './CostEye'
 import { Avatar, Chip, Empty, FilterBar, FilterDate, FilterPick, Icon, SearchBox } from './ui'
 import { useKept } from '../data/kept'
+import { keepPicks, onlyPick, picked, picksOf } from '../data/picks'
 
 /** How many lines one "Load more" adds. Each line is about one database read. */
 /** Price list lines for the website prices, left out for roles without 'See website prices'. */
@@ -62,8 +63,10 @@ export function ActivityView({ data, onOpen }: { data: Data; onOpen: (id: string
   const [folded, setFolded] = useState<Set<string>>(() => new Set())
   // 'Activity by place': the Where and Section drop-downs and Show by. Without it the page keeps the App drop-down.
   const canWhere = allowed('activity.where')
-  const place = canWhere && (PLACES as readonly string[]).includes(placeKept) ? placeKept : ''
-  const section = place && sectionsOf(place).includes(sectionKept) ? sectionKept : ''
+  // Who, Where, Section, App and Action can each hold several choices (data/picks.ts). Section shows for one place only.
+  const place = canWhere ? keepPicks(placeKept, (p) => (PLACES as readonly string[]).includes(p)) : ''
+  const onePlace = onlyPick(place)
+  const section = onePlace ? keepPicks(sectionKept, (s) => sectionsOf(onePlace).includes(s)) : ''
   const showBy: ShowBy = canWhere ? showByKept : 'day'
   const appPick = canWhere ? '' : app
   const [rows, setRows] = useState<ActivityRow[] | null>(null)
@@ -116,7 +119,7 @@ export function ActivityView({ data, onOpen }: { data: Data; onOpen: (id: string
   const profiles = useProfiles()
   const people = useMemo(() => [...new Map(all.filter((r) => r.kind === 'person').map((r) => [r.by, nameOf(r.by, r.who)])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [all, profiles])
   const kinds = useMemo(() => (['system', 'website', 'sheet'] as const).filter((k) => all.some((r) => r.kind === k)), [all])
-  const acts = useMemo(() => [...new Set(all.filter((r) => (!appPick || r.app === appPick) && (!place || placeOf(r) === place) && (!section || sectionOf(r) === section)).map((r) => r.act))]
+  const acts = useMemo(() => [...new Set(all.filter((r) => picked(appPick, r.app) && picked(place, placeOf(r)) && picked(section, sectionOf(r))).map((r) => r.act))]
     .sort((a, b) => t(actText(a)).localeCompare(t(actText(b)))), [all, appPick, place, section])
   const shown = all.filter((r) => matches(r, { who, app: appPick, act, search, place, section }))
   const filtered = Boolean(who || appPick || place || act || search.trim())
@@ -128,9 +131,9 @@ export function ActivityView({ data, onOpen }: { data: Data; onOpen: (id: string
   }, [all, who, search])
   const sectionCounts = useMemo(() => {
     const n = new Map<string, number>()
-    for (const r of all) if (place && matches(r, { who, app: '', act: '', search, place })) n.set(sectionOf(r), (n.get(sectionOf(r)) ?? 0) + 1)
+    for (const r of all) if (onePlace && matches(r, { who, app: '', act: '', search, place: onePlace })) n.set(sectionOf(r), (n.get(sectionOf(r)) ?? 0) + 1)
     return n
-  }, [all, who, search, place])
+  }, [all, who, search, onePlace])
   const groups = (() => {
     const byKey = new Map<string, Group>()
     for (const r of shown) {
@@ -174,21 +177,21 @@ export function ActivityView({ data, onOpen }: { data: Data; onOpen: (id: string
             <FilterDate label={t('To')} value={toDay} max={today} onChange={setToDay} />
           </>
         )}
-        <FilterPick label={t('Who')} value={who} onChange={setWho}
+        <FilterPick multi label={t('Who')} value={who} onChange={setWho}
           options={[{ value: '', label: t('Everyone') }, ...people.map(([id, name]) => ({ value: id, label: name })), ...kinds.map((k) => ({ value: `kind:${k}`, label: t(k === 'system' ? 'System' : k === 'website' ? 'Website' : 'Sheet') }))]} />
         {canWhere ? (
           <>
-            <FilterPick label={t('Where')} value={place} onChange={(v) => { setPlace(v); setSection(''); setAct('') }}
-              options={[{ value: '', label: t('Everywhere'), count: [...placeCounts.values()].reduce((a, b) => a + b, 0) }, ...PLACES.filter((p) => placeCounts.has(p) || p === place).map((p) => ({ value: p, label: t(PLACE_LABEL[p]), count: placeCounts.get(p) ?? 0 }))]} />
-            {place && sectionsOf(place).length > 0 && (
-              <FilterPick label={t('Section')} value={section} onChange={(v) => { setSection(v); setAct('') }}
-                options={[{ value: '', label: t('All sections'), count: placeCounts.get(place) ?? 0 }, ...sectionsOf(place).map((s) => ({ value: s, label: t(s), count: sectionCounts.get(s) ?? 0 }))]} />
+            <FilterPick multi label={t('Where')} value={place} onChange={(v) => { setPlace(v); setSection(''); setAct('') }}
+              options={[{ value: '', label: t('Everywhere'), count: [...placeCounts.values()].reduce((a, b) => a + b, 0) }, ...PLACES.filter((p) => placeCounts.has(p) || picksOf(place).includes(p)).map((p) => ({ value: p, label: t(PLACE_LABEL[p]), count: placeCounts.get(p) ?? 0 }))]} />
+            {onePlace && sectionsOf(onePlace).length > 0 && (
+              <FilterPick multi label={t('Section')} value={section} onChange={(v) => { setSection(v); setAct('') }}
+                options={[{ value: '', label: t('All sections'), count: placeCounts.get(onePlace) ?? 0 }, ...sectionsOf(onePlace).map((s) => ({ value: s, label: t(s), count: sectionCounts.get(s) ?? 0 }))]} />
             )}
           </>
         ) : (
-          <FilterPick label={t('App')} value={app} onChange={(v) => { setApp(v); setAct('') }} options={[{ value: '', label: t('All apps') }, ...APPS.map((a) => ({ value: a, label: t(APP_LABEL[a]) }))]} />
+          <FilterPick multi label={t('App')} value={app} onChange={(v) => { setApp(v); setAct('') }} options={[{ value: '', label: t('All apps') }, ...APPS.map((a) => ({ value: a, label: t(APP_LABEL[a]) }))]} />
         )}
-        <FilterPick label={t('Action')} value={act} onChange={setAct} options={[{ value: '', label: t('All actions') }, ...acts.map((a) => ({ value: a, label: t(actText(a)) }))]} />
+        <FilterPick multi label={t('Action')} value={act} onChange={setAct} options={[{ value: '', label: t('All actions') }, ...[...new Set([...acts, ...picksOf(act)])].map((a) => ({ value: a, label: t(actText(a)) }))]} />
         {canWhere && <FilterPick label={t('Show by')} value={showBy} onChange={(v) => setShowBy(v as ShowBy)} options={SHOW_BY.map((o) => ({ value: o.id, label: t(o.label) }))} />}
       </FilterBar>
       <p className="hint">
