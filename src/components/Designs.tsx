@@ -8,6 +8,7 @@ import { PriceText } from './PostRow'
 import { Icon, showToast } from './ui'
 import { useSendTo } from './SendTo'
 import { RedoNoteResult, useRedo } from './RedoNote'
+import { HandButton } from './HandEditor'
 
 /** An approved post goes out only once it has a date and a time, so say when one is still needed. */
 export const approvedText = (p: Post) => (p.postDate && p.postTime ? 'Approved' : 'Approved. Give it a time in the Planner.')
@@ -26,7 +27,7 @@ export function ReviewCard({ post: p, onOpen }: { post: Post; onOpen: (id: strin
         <h3 dir="auto">{titleOf(p)}</h3>
         <p className="price"><PriceText post={p} style /></p>
         <RedoNoteResult post={p} />
-        {back.form || redo.form || ((allowed('designs.approve') || back.button) && (
+        {back.form || redo.form || ((allowed('designs.approve') || back.button || allowed('designs.hand')) && (
         <div className="actions">
           {allowed('designs.approve') && <>
           <button className="btn btn-primary" onClick={() => decide('Done', 'Approved')}><Icon name="check" size={18} />{t('Approve')}</button>
@@ -34,6 +35,7 @@ export function ReviewCard({ post: p, onOpen }: { post: Post; onOpen: (id: strin
           <button className="btn btn-ghost" onClick={() => decide('ignore', 'Skipped')}><Icon name="skip" size={18} />{t('Skip')}</button>
           </>}
           {back.button}
+          {!p.kind && <HandButton post={p} className="btn btn-ghost" />}
         </div>
         ))}
       </div>

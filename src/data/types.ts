@@ -91,6 +91,11 @@ export type Post = {
   redoAsk?: RedoAsk
   /** Engine only: the poster settings Claude made from the latest redo note, kept for every later rebuild. */
   tweaks?: PosterTweaks
+  /**
+   * "Edit design by hand" (designs.hand): products moved, resized and turned in the editor, kept for every later
+   * rebuild of the poster (see src/data/hand.ts).
+   */
+  hand?: HandEdit | null
   company: string
   priceBefore: string
   priceAfter: string
@@ -312,6 +317,14 @@ export type LogChange = { f: string; from: string; to: string }
 export type LogEntry = { id: string; postId: string; at: number; by: string; byName: string; act: string; note?: string; changes?: LogChange[]; title?: string }
 
 /** A redo note: what is wrong with the design, in the person's own words. */
+/** One product moved by hand: page pixels to the side (x) and down (y), size (s, 1 = as made) and turn in degrees (r). */
+export interface HandPart { x: number; y: number; s: number; r: number }
+/**
+ * A hand edit: the changed products by their place on the poster ('1'..'8'), how many products the poster had (the
+ * edit is left out when that changes), the AI check's fixes of a PC build the editor showed (kept so the poster stays
+ * the same), and who saved it when.
+ */
+export interface HandEdit { parts: Record<string, HandPart>; n: number; fix: string; at: number; by: string; byName: string }
 export interface RedoAsk { note: string; at: number; by: string; byName: string }
 /** What the poster workflow understood from a redo note (`summary`), what it could not do (`cannot`), and when. */
 export interface PosterTweaks { askAt?: number | string; note?: string; by?: string; at?: number | string; summary?: string; cannot?: string; parts?: Record<string, unknown> }
