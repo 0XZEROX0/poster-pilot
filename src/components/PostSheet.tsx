@@ -21,6 +21,7 @@ import { photosOf } from '../data/together'
 import { FirstCommentBox, PhotoCommentsBox } from './FirstCommentBox'
 import { Icon, showToast } from './ui'
 import { mayNote, RedoNoteResult, useRedo } from './RedoNote'
+import { HandButton } from './HandEditor'
 
 // The story editor (and its drawing library) loads only when it is opened.
 const StoryEditor = lazy(() => import('./StoryEditor'))
@@ -264,6 +265,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
             <button className="btn" onClick={() => save({ offer: '' }, 'Sent for approval again')}><Icon name="redo" size={18} />{t('Send again')}</button>
           )}
           {sentBack && !custom && mayNote(post) && redo.button}
+          {sentBack && !custom && <HandButton post={post} />}
         </>
       ) : stage === 'fix' || stage === 'building' ? (
         <>
@@ -299,6 +301,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
         <>
           {mayReview && <button className="btn btn-primary" onClick={() => save({ feedback: 'Done' }, draft.postDate && draft.postTime ? 'Approved' : 'Approved. Give it a time in the Planner.')}><Icon name="check" size={18} />{t('Approve')}</button>}
           {mayEdit && !custom && redo.button}
+          {!custom && <HandButton post={post} />}
           {dirty ? <button className="btn btn-ghost" onClick={() => save({}, 'Saved')}>{t('Save')}</button> : mayReview && <button className="btn btn-ghost" onClick={() => save({ feedback: 'ignore' }, 'Skipped')}>{t('Skip')}</button>}
         </>
       )}

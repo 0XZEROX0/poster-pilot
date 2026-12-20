@@ -1,0 +1,81 @@
+import fs from 'fs'
+import { describe, expect, it } from 'vitest'
+import { cleanPart, cleanParts, handCss, handFields, withFrameScript } from '../src/data/hand'
+
+// The workflow's Code nodes, run here the way n8n runs them.
+const dir = new URL('../n8n/poster/', import.meta.url).pathname
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
+async function runNode(file: string, input: unknown, nodes: Record<string, unknown>) {
+  const $ = (name: string) => ({ first: () => ({ json: nodes[name] }) })
+  const fn = new AsyncFunction('$', '$input', fs.readFileSync(dir + file, 'utf8'))
+  const out = await fn($, { first: () => ({ json: input }) })
+  return out[0].json as Record<string, any>
+}
+const page = '<!doctype html><html><head><style>.a{}</style></head><body><div class="poster"></div></body></html>'
+
+describe('Edit designs by hand', () => {
+  it('cleans and rounds what the person set, and drops untouched products', () => {
+    expect(cleanPart({ x: 0, y: 0, s: 1, r: 0 })).toBeNull()
+    expect(cleanPart({ x: 12.345, y: -3.21, s: 1.23456, r: 5.55 })).toEqual({ x: 12.3, y: -3.2, s: 1.235, r: 5.6 })
+    expect(cleanPart({ x: 5000, y: 0, s: 9, r: 400 })).toEqual({ x: 1000, y: 0, s: 3, r: 180 })
+    expect(cleanParts({ 1: { x: 0, y: 0, s: 1, r: 0 }, 2: { x: 4, y: 0, s: 1, r: 0 }, 9: { x: 4, y: 0, s: 1, r: 0 } })).toEqual({ 2: { x: 4, y: 0, s: 1, r: 0 } })
+  })
+
+  it('moves one product with its reflection and shadow, and hides the reflection when it is turned', () => {
+    const css = handCss({ 1: { x: 20, y: 10, s: 1.1, r: 0 } }, 1)
+    expect(css).toContain('.stage:not(.mstage)>*{translate:20px 10px !important;scale:1.1 !important;rotate:0deg !important;transform-origin:50% 100% !important}')
+    expect(css).toContain('.reflbox{translate:20px 10px')
+    expect(css).toContain('.shadow{translate:20px 10px')
+    expect(handCss({ 1: { x: 0, y: 0, s: 1, r: 8 } }, 1)).toContain('.reflclip{display:none !important}')
+    expect(handCss({}, 1)).toBe('')
+  })
+
+  it('moves each product of a poster with several by its place', () => {
+    const css = handCss({ 2: { x: -15, y: 0, s: 0.9, r: -4 } }, 3)
+    expect(css).toBe('.mstage .pitem:nth-child(2 of .pitem){translate:-15px 0px !important;scale:0.9 !important;rotate:-4deg !important;}')
+  })
+
+  it('the workflow puts the same CSS into the page as the editor shows', async () => {
+    const cases: [Record<string, any>, number][] = [
+      [{ 1: { x: 20.04, y: -7, s: 1.2, r: 3 } }, 1],
+      [{ 1: { x: 5, y: 3, s: 1, r: 0 } }, 1],
+      [{ 1: { x: 5, y: 0, s: 1, r: 0 }, 3: { x: 0, y: 9, s: 0.5, r: 90 } }, 3],
+      [{ 2: { x: 1, y: 1, s: 1.01, r: 0 } }, 8],
+    ]
+    for (const [parts, n] of cases) {
+      const out = await runNode('hand-edit-apply.js', { screenshot_request: { html: page } }, { 'Merge Photo Paths': { hand: { parts, n, fix: '' }, products: Array.from({ length: n }, () => ({})) } })
+      expect(out.hand_css).toBe(handCss(parts, n))
+      expect(out.screenshot_request.html).toContain(`<style id="hand-edit">${handCss(parts, n)}</style></head>`)
+      expect(out.hand_on).toBe(true)
+    }
+  })
+
+  it('the workflow leaves out an edit made for another number of products, and keeps the AI fixes it showed', async () => {
+    const other = await runNode('hand-edit-apply.js', { screenshot_request: { html: page } }, { 'Merge Photo Paths': { hand: { parts: { 1: { x: 5, y: 0, s: 1, r: 0 } }, n: 2, fix: '' }, products: [{}, {}, {}] } })
+    expect(other.screenshot_request.html).toBe(page)
+    expect(other.hand_on).toBeUndefined()
+    const fixed = await runNode('hand-edit-apply.js', { screenshot_request: { html: page } }, { 'Merge Photo Paths': { hand: { parts: { 1: { x: 5, y: 0, s: 1, r: 0 } }, n: 2, fix: '{"gpu":{"dx":0.1}}' }, products: [{}, {}] } })
+    expect(fixed.screenshot_request.html).toContain('<body><script>window.__BUILD_FIX={"gpu":{"dx":0.1}};</script>')
+    const none = await runNode('hand-edit-apply.js', { screenshot_request: { html: page } }, { 'Merge Photo Paths': {} })
+    expect(none.screenshot_request.html).toBe(page)
+  })
+
+  it('the page copy is the page that was rendered, as a Drive upload', async () => {
+    const nodes = { 'Merge Photo Paths': { row_number: 'abc123XYZ' }, 'Apply Fixed Layout': { screenshot_request: { html: page } }, 'AI Check: Prepare': { ai_build: false } }
+    const out = await runNode('hand-edit-page.js', {}, nodes)
+    expect(out.page_name).toBe('page-abc123XYZ.html')
+    expect(out.page_body).toContain('"parents":["1YJ43m1m2vHUbtVxtXFWvsmQoZrnMScT5"]')
+    expect(out.page_body).toContain(page)
+    const ai = await runNode('hand-edit-page.js', {}, { ...nodes, 'AI Check: Prepare': { ai_build: true }, 'AI Check: Decide': { ai_redo: true, screenshot_request: { html: '<html>fixed</html>' } } })
+    expect(ai.page_html).toBe('<html>fixed</html>')
+  })
+
+  it('saves who made it and keeps it small', () => {
+    const h = handFields({ 1: { x: 3, y: 0, s: 1, r: 0 }, 2: { x: 0, y: 0, s: 1, r: 0 } }, 2, 'x'.repeat(3000), 'u1', 'Ali')
+    expect(h.parts).toEqual({ 1: { x: 3, y: 0, s: 1, r: 0 } })
+    expect(h.n).toBe(2)
+    expect(h.fix.length).toBe(2000)
+    expect(h.by).toBe('u1')
+    expect(withFrameScript(page)).toContain("parent.postMessage({type:'hello'},'*');")
+  })
+})

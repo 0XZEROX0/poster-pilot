@@ -16,6 +16,7 @@ import { CategoryPick, categoryOn, Chip, Empty, FilterBar, FilterPick, Icon, Sea
 import { useKept } from '../data/kept'
 import { maySendBack, mayChoose, onFacebook, sendToMaker, useSendTo } from './SendTo'
 import { mayNote, RedoNoteResult, useRedo } from './RedoNote'
+import { HandButton } from './HandEditor'
 import { ApproveOfferSheet } from './ApproveOfferSheet'
 import { keepPicks, pickAny, picked } from '../data/picks'
 
@@ -181,6 +182,7 @@ function OfferCard({ post: p, onOpen, noBefore, products, onApprove }: { post: P
             {back.button}
             {rejected && (p.createdBy === myId() || isOwner()) && <button className="btn btn-primary" onClick={again}><Icon name="redo" size={18} />{t('Send again')}</button>}
             {showRedo && redoBox.button}
+            {rejected && <HandButton post={p} className="btn btn-ghost" />}
             <button className="btn btn-ghost" onClick={() => onOpen(p.id)}><Icon name={mayEdit ? 'edit' : 'expand'} size={18} />{t(mayEdit ? 'Edit' : 'View')}</button>
             {mayDelete() && !onSchedule(p) && <button className="btn btn-ghost link-danger" onClick={() => setDeleting(true)}><Icon name="trash" size={18} />{t('Delete')}</button>}
           </div>

@@ -50,6 +50,9 @@ const tweaksOf = p => {
   if (freshAns && freshAns.tweaks && freshAns.tweaks[p.row_number]) return freshAns.tweaks[p.row_number];
   try { const o = JSON.parse(String(p['Poster tweaks'] || '')); return o && typeof o === 'object' ? o : null; } catch (e) { return null; }
 };
+// Edit designs by hand (2026-12-20): where the person moved, sized and turned the products ('Hand edit' column,
+// post.hand), applied to the page by 'Hand edit: Apply'.
+const handOf = p => { try { const o = JSON.parse(String(p['Hand edit'] || '')); return o && typeof o === 'object' && o.parts ? o : null; } catch (e) { return null; } };
 const freshOf = p => (freshAns && freshAns.fresh && freshAns.fresh[p.row_number]) || { next: {}, recut: {} };
 const out = [];
 for (const p of posts) {
@@ -138,6 +141,7 @@ for (const p of posts) {
         tweak_key: key,
         tweak_keys: keys,
         tweaks: tw,
+        hand: handOf(p),
         cut_mode: (tw && tw.parts && tw.parts[key] && tw.parts[key].cut) || '',
         cut_at: (tw && tw.parts && tw.parts[key] && tw.parts[key].cutAt) || ''
       },
