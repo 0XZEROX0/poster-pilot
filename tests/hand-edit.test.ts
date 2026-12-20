@@ -6,7 +6,7 @@ import { cleanPart, cleanParts, handCss, handFields, withFrameScript } from '../
 const dir = new URL('../n8n/poster/', import.meta.url).pathname
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
 async function runNode(file: string, input: unknown, nodes: Record<string, unknown>) {
-  const $ = (name: string) => ({ first: () => ({ json: nodes[name] }) })
+  const $ = (name: string) => ({ first: () => ({ json: nodes[name] }), all: () => [{ json: nodes[name] }] })
   const fn = new AsyncFunction('$', '$input', fs.readFileSync(dir + file, 'utf8'))
   const out = await fn($, { first: () => ({ json: input }) })
   return out[0].json as Record<string, any>
@@ -43,7 +43,7 @@ describe('Edit designs by hand', () => {
       [{ 2: { x: 1, y: 1, s: 1.01, r: 0 } }, 8],
     ]
     for (const [parts, n] of cases) {
-      const out = await runNode('hand-edit-apply.js', { screenshot_request: { html: page } }, { 'Merge Photo Paths': { hand: { parts, n, fix: '' }, products: Array.from({ length: n }, () => ({})) } })
+      const out = await runNode('hand-edit-apply.js', { screenshot_request: { html: page } }, { 'Merge Photo Paths': { row_number: 'r1', products: Array.from({ length: n }, () => ({})) }, 'Read Posts Rows': { row_number: 'r1', 'Hand edit': JSON.stringify({ parts, n, fix: '' }) } })
       expect(out.hand_css).toBe(handCss(parts, n))
       expect(out.screenshot_request.html).toContain(`<style id="hand-edit">${handCss(parts, n)}</style></head>`)
       expect(out.hand_on).toBe(true)
@@ -51,12 +51,12 @@ describe('Edit designs by hand', () => {
   })
 
   it('the workflow leaves out an edit made for another number of products, and keeps the AI fixes it showed', async () => {
-    const other = await runNode('hand-edit-apply.js', { screenshot_request: { html: page } }, { 'Merge Photo Paths': { hand: { parts: { 1: { x: 5, y: 0, s: 1, r: 0 } }, n: 2, fix: '' }, products: [{}, {}, {}] } })
+    const other = await runNode('hand-edit-apply.js', { screenshot_request: { html: page } }, { 'Merge Photo Paths': { row_number: 'r1', products: [{}, {}, {}] }, 'Read Posts Rows': { row_number: 'r1', 'Hand edit': JSON.stringify({ parts: { 1: { x: 5, y: 0, s: 1, r: 0 } }, n: 2, fix: '' }) } })
     expect(other.screenshot_request.html).toBe(page)
     expect(other.hand_on).toBeUndefined()
-    const fixed = await runNode('hand-edit-apply.js', { screenshot_request: { html: page } }, { 'Merge Photo Paths': { hand: { parts: { 1: { x: 5, y: 0, s: 1, r: 0 } }, n: 2, fix: '{"gpu":{"dx":0.1}}' }, products: [{}, {}] } })
+    const fixed = await runNode('hand-edit-apply.js', { screenshot_request: { html: page } }, { 'Merge Photo Paths': { row_number: 'r1', products: [{}, {}] }, 'Read Posts Rows': { row_number: 'r1', 'Hand edit': JSON.stringify({ parts: { 1: { x: 5, y: 0, s: 1, r: 0 } }, n: 2, fix: '{"gpu":{"dx":0.1}}' }) } })
     expect(fixed.screenshot_request.html).toContain('<body><script>window.__BUILD_FIX={"gpu":{"dx":0.1}};</script>')
-    const none = await runNode('hand-edit-apply.js', { screenshot_request: { html: page } }, { 'Merge Photo Paths': {} })
+    const none = await runNode('hand-edit-apply.js', { screenshot_request: { html: page } }, { 'Merge Photo Paths': { row_number: 'r1' }, 'Read Posts Rows': { row_number: 'r1' } })
     expect(none.screenshot_request.html).toBe(page)
   })
 
@@ -64,8 +64,8 @@ describe('Edit designs by hand', () => {
     const nodes = { 'Merge Photo Paths': { row_number: 'abc123XYZ' }, 'Apply Fixed Layout': { screenshot_request: { html: page } }, 'AI Check: Prepare': { ai_build: false } }
     const out = await runNode('hand-edit-page.js', {}, nodes)
     expect(out.page_name).toBe('page-abc123XYZ.html')
-    expect(out.page_body).toContain('"parents":["1YJ43m1m2vHUbtVxtXFWvsmQoZrnMScT5"]')
-    expect(out.page_body).toContain(page)
+    expect(out.page_meta).toContain('"parents":["1YJ43m1m2vHUbtVxtXFWvsmQoZrnMScT5"]')
+    expect(out.page_html).toBe(page)
     const ai = await runNode('hand-edit-page.js', {}, { ...nodes, 'AI Check: Prepare': { ai_build: true }, 'AI Check: Decide': { ai_redo: true, screenshot_request: { html: '<html>fixed</html>' } } })
     expect(ai.page_html).toBe('<html>fixed</html>')
   })

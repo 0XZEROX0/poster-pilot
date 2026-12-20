@@ -9,9 +9,6 @@ try {
   const row = $('Read Posts Rows').all().map(r => r.json).find(r => String(r.row_number) === String(rn)) || {};
   redo = String(row['Feedback'] || '').trim().toLowerCase() === 'redo';
 } catch (e) {}
-// A poster edited by hand (Hand edit: Apply) keeps the places the person chose: no AI check that would move the parts again.
-let handOn = false;
-try { handOn = !!$('Hand edit: Apply').first().json.hand_on; } catch (e) {}
 const NAMES = { case: 'PC case', mb: 'motherboard', gpu: 'graphics card', cpu: 'processor (CPU)', cooler: 'CPU cooler', ram: 'RAM', ssd: 'SSD', psu: 'power supply' };
 for (let i = 0; i < items.length; i++) {
   const it = items[i];
@@ -21,7 +18,7 @@ for (let i = 0; i < items.length; i++) {
   const m = html.match(/BUILD=(\{[^\n]*?\});\n/);
   let build = null;
   if (m) { try { build = JSON.parse(m[1]); } catch (e) {} }
-  if (!redo || handOn || !build || !Array.isArray(build.roles) || !it.binary || !it.binary.data) {
+  if (!redo || !build || !Array.isArray(build.roles) || !it.binary || !it.binary.data) {
     out.push({ json: { ai_build: false }, binary: it.binary, pairedItem: { item: i } });
     continue;
   }

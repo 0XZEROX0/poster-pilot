@@ -63,3 +63,20 @@ At the start of each run (after `List Background Files`):
 7. Photo cut `main` (2026-12-05): "remove the power supply from the case photo". The whole photo is used (`RAM: Keep Whole
    Photo`) and the page's cut keeps only the biggest object of that product's photo (`onlyBig` in `Redo note: Apply to layout`).
    Works when the other thing stands apart from the product in the photo on a plain background.
+
+## Edit designs by hand (2026-12-20)
+
+With **Edit designs by hand** (`designs.hand`) a design has an Edit by hand button. The app loads the saved poster page
+(webhook `static-os-design-page`, workflow "Static OS - Design page", `design-page-hook.cjs` + `design-page-check.js`)
+into a sandboxed frame and lets the person drag, resize and turn each product; Save writes
+`posts/{id}.hand = { parts: { '1'..'8': { x, y, s, r } }, n, fix, at, by, byName }` with `feedback: 'Redo'`. The Posts store
+gives it as the read-only column `Hand edit` (`n8n/direct/store-out.js`).
+
+1. `Hand edit: Apply` (`hand-edit-apply.js`, after `Redo note: Apply to layout`) puts `<style id="hand-edit">` with the
+   same CSS as `handCss` in `src/data/hand.ts` (individual `translate` / `scale` / `rotate` properties, so the layout's own
+   transforms stay) and the PC build AI fixes the editor showed (`hand.fix` -> `window.__BUILD_FIX`). It sets `hand_on`,
+   and `Is PC Build?` skips the AI check for such a poster. An edit made for another number of products is left out.
+2. `Hand edit: Page copy` (`hand-edit-page.js`, after `Upload To AI Designs Folder`) keeps the rendered page as
+   `AI Designs / Editable pages / page-<post id>.html` (folder `1YJ43m1m2vHUbtVxtXFWvsmQoZrnMScT5`), updated in place on
+   every new poster; `Hand edit: Back to upload` then hands the upload's answer to the share / style-folder steps.
+   Posters made before this have no page: one Redo makes it.

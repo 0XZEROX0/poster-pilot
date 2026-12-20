@@ -1,13 +1,18 @@
 // Hand edit: Apply (2026-12-20), right after 'Redo note: Apply to layout'. "Edit designs by hand" in the app saves
-// where the person moved, sized and turned each product (post.hand, read-only column 'Hand edit', carried on every job by
-// Build Prompt Per Item as `hand`). This puts the very same CSS the app's editor showed into the page (handCss is a word
+// where the person moved, sized and turned each product (post.hand, read-only column 'Hand edit' of the Posts store,
+// read here from 'Read Posts Rows'). This puts the very same CSS the app's editor showed into the page (handCss is a word
 // for word copy of src/data/hand.ts; tests/hand-edit.test.ts checks they match), in <style id="hand-edit">, so the
 // app's editor can find and replace it in the saved page copy. When the PC build's AI check fixes were shown in the
-// editor (hand.fix), they are put back too, and the AI check is skipped for a hand-edited poster (AI Check: Prepare).
-// A hand edit made for another number of products (the products changed since) is left out.
+// editor (hand.fix), they are put back too, and the AI check is skipped for a hand-edited poster ('Is PC Build?' looks at
+// hand_on). A hand edit made for another number of products (the products changed since) is left out.
 const item = JSON.parse(JSON.stringify($input.first().json));
 const info = $('Merge Photo Paths').first().json;
-const H = info.hand && typeof info.hand === 'object' ? info.hand : null;
+let H = null;
+try {
+  const row = $('Read Posts Rows').all().map(i => i.json).find(r => String(r.row_number) === String(info.row_number)) || {};
+  const o = JSON.parse(String(row['Hand edit'] || ''));
+  if (o && typeof o === 'object' && o.parts && typeof o.parts === 'object') H = o;
+} catch (e) { H = null; }
 if (!H || !item.screenshot_request || !item.screenshot_request.html) return [{ json: item }];
 const n = Array.isArray(info.products) && info.products.length ? info.products.length : (Number(info.item_count) || 1);
 if (Number(H.n) && Number(H.n) !== n) return [{ json: { ...item, hand_note: 'hand edit was for ' + H.n + ' products, the poster has ' + n } }];
