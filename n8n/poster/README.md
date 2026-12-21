@@ -80,3 +80,6 @@ gives it as the read-only column `Hand edit` (`n8n/direct/store-out.js`).
    `AI Designs / Editable pages / page-<post id>.html` (folder `1YJ43m1m2vHUbtVxtXFWvsmQoZrnMScT5`), updated in place on
    every new poster; `Hand edit: Back to upload` then hands the upload's answer to the share / style-folder steps.
    Posters made before this have no page: one Redo makes it.
+   `Hand edit: Update page` / `New page` wait up to 5 min and try 3 times (2026-12-21: a PC build page timed out at 90 s
+   and the editor showed the design from before the Redo). If the update still fails, `Hand edit: Drop old page` puts the
+   old page in the bin, so the editor asks for a Redo instead of showing an old design.
