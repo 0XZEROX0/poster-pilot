@@ -53,3 +53,20 @@ done or live (gate.js), and at once when the price list version moves.
 downloads the power supply photo itself and puts it into the page as a data URL, because Cloudflare's browser cannot load
 xigmatek.com photos. xigmatek.com hangs up on browser User-Agents and only answers `User-Agent: n8n` (the same rule as
 "Download Main Photo"), so the download uses that header for xigmatek.com.
+
+## Fix website page (2026-12-21)
+
+"Static OS - Website page edit" (`x0OOEzSrhrOEfCtK`, webhook `static-os-webpage-edit`, built by `edit-hook.cjs`) lets
+the app change a product page on static-eg.com without making it again. The app posts form data (`token` = Firebase
+ID token, `action`, `id` = WooCommerce product id, fields). The engine checks the member's role, reads the product and
+answers the page as it is now (`edit_answer.js`).
+
+| action  | permission              | what it does (`edit_plan.js`)                                    |
+|---------|-------------------------|------------------------------------------------------------------|
+| read    | any of the three below  | nothing, only reads                                              |
+| photos  | `prices.webpage.photos` | keeps `order` (comma ids, first = main photo), drops the rest   |
+| upload  | `prices.webpage.photos` | uploads `file` (data URL) to the media library, adds it (`main=1` = first) |
+| seo     | `prices.webpage.seo`    | name, slug, Rank Math focus / title / description, h4 heading   |
+| rewrite | `prices.webpage.text`   | Claude writes the description again from `note`; kept only if it keeps every photo and the Specifications |
+
+Every change also needs `prices.edit`; the owner may do everything (`edit_check.js`).

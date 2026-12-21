@@ -22,6 +22,7 @@ import { deleteTicked, ManyEditSheet, PriceBulkBar, PriceSendSheet, TickBox, tic
 import { NewPostSheet } from './NewPostSheet'
 import { useDesktop } from './useDesktop'
 import { CostEye } from './CostEye'
+import { WebPageFix } from './WebPageFix'
 
 /** How many rows are drawn before "Show all": a long list of number fields is slow on a phone. */
 const PAGE = 120
@@ -895,6 +896,8 @@ function WebSection({ cat, item, canEdit, onName }: { cat: string; item: PriceIt
   }
   const review = webNeedsReview(item)
   const pending = webPending(item)
+  // The page on static-eg.com this product is linked to (or the draft made for it): Fix website page.
+  const fixId = (w?.ok ? w.id : undefined) ?? item.webPage?.draft
   // What confirming would change on the website (the app's prices and stock win).
   const onConfirm = w && !w.ok ? webPending({ ...item, online: item.online ?? w.price, onlineSale: item.onlineSale ?? w.sale }, true) : []
   const what = (x: string) => t(x === 'price' ? 'Price before' : x === 'sale' ? 'Price after' : x === 'name' ? 'Name' : x === 'onlyBuild' ? 'Only build' : 'Stock')
@@ -954,6 +957,7 @@ function WebSection({ cat, item, canEdit, onName }: { cat: string; item: PriceIt
         </div>
       )}
       {picking && <WebPicker start={item.name} onPick={pick} />}
+      {fixId ? <WebPageFix key={fixId} pageId={fixId} canEdit={canEdit} /> : null}
     </section>
   )
 }

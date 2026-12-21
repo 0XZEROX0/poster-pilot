@@ -1,0 +1,18 @@
+// "Answer" Code node of "Static OS - Website page edit": the page as the app shows it (after the change, if any).
+const safe = (n) => { try { return $(n).first().json; } catch (e) { return null; } };
+const plan = safe('Plan') || { ok: true };
+const saved = safe('Save Product');
+const p = (saved && saved.id ? saved : null) || $('Get Product').first().json || {};
+const meta = (k) => String(((p.meta_data || []).find((m) => m.key === k) || {}).value || '');
+const text = String(p.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const error = plan.ok === false ? plan.error : saved && !saved.id ? 'The website did not save it' + (saved.message ? ': ' + saved.message : '') : '';
+return [{ json: {
+  ok: !error,
+  error,
+  product: {
+    id: p.id, name: p.name, slug: p.slug, status: p.status, permalink: p.permalink,
+    images: (p.images || []).map((im) => ({ id: im.id, src: im.src, alt: im.alt })),
+    focus: meta('rank_math_focus_keyword'), seoTitle: meta('rank_math_title'), metaDesc: meta('rank_math_description'),
+    text: text.slice(0, 600), words: text ? text.split(' ').length : 0,
+  },
+} }];
