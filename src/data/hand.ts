@@ -40,8 +40,9 @@ export function cleanParts(parts: Record<string, Partial<HandPart> | null | unde
 /**
  * The CSS that moves, sizes and turns the products of a poster page. Individual transform properties (translate,
  * scale, rotate) are used, so the layout's own placement and its own turn of a part (transform) stay as they are.
- * One product: the product (the pieces in its box) turns and grows around its feet; its reflection and shadow follow a move to the side
- * or down and a new size; moved up or turned, the reflection is hidden.
+ * One product: the product (the pieces in its box) turns and grows around its feet; its reflection follows a move to the side
+ * or down and a new size; moved up or turned, the reflection is hidden. The shadow stays on top of the podium: it only
+ * follows a move to the side and a new size, never up or down (asked 2026-12-21: it went under the podium).
  * Two or more products (and PC builds): each product turns and grows around its middle.
  */
 export function handCss(parts: Record<string, Partial<HandPart> | null | undefined> | null | undefined, n: number): string {
@@ -55,7 +56,7 @@ export function handCss(parts: Record<string, Partial<HandPart> | null | undefin
     css += q.y < -2 || q.r
       ? '.reflclip{display:none !important}'
       : '.reflbox{translate:' + q.x + 'px ' + q.y + 'px !important;scale:' + q.s + ' !important;transform-origin:50% 0 !important}'
-    css += '.shadow{translate:' + q.x + 'px ' + Math.max(0, q.y) + 'px !important;scale:' + q.s + ' !important}'
+    css += '.shadow{translate:' + q.x + 'px 0px !important;scale:' + q.s + ' !important}'
   } else {
     for (let i = 1; i <= Math.min(8, n); i++) {
       const q = cleanPart(P[String(i)])

@@ -21,11 +21,13 @@ describe('Edit designs by hand', () => {
     expect(cleanParts({ 1: { x: 0, y: 0, s: 1, r: 0 }, 2: { x: 4, y: 0, s: 1, r: 0 }, 9: { x: 4, y: 0, s: 1, r: 0 } })).toEqual({ 2: { x: 4, y: 0, s: 1, r: 0 } })
   })
 
-  it('moves one product with its reflection and shadow, and hides the reflection when it is turned', () => {
+  it('moves one product with its reflection, keeps the shadow on the podium, and hides the reflection when it is turned', () => {
     const css = handCss({ 1: { x: 20, y: 10, s: 1.1, r: 0 } }, 1)
     expect(css).toContain('.stage:not(.mstage)>*{translate:20px 10px !important;scale:1.1 !important;rotate:0deg !important;transform-origin:50% 100% !important}')
     expect(css).toContain('.reflbox{translate:20px 10px')
-    expect(css).toContain('.shadow{translate:20px 10px')
+    expect(css).toContain('.shadow{translate:20px 0px !important;scale:1.1 !important}')
+    expect(handCss({ 1: { x: 0, y: 60, s: 1, r: 0 } }, 1)).toContain('.shadow{translate:0px 0px')
+    expect(handCss({ 1: { x: 0, y: -60, s: 1, r: 0 } }, 1)).toContain('.shadow{translate:0px 0px')
     expect(handCss({ 1: { x: 0, y: 0, s: 1, r: 8 } }, 1)).toContain('.reflclip{display:none !important}')
     expect(handCss({}, 1)).toBe('')
   })

@@ -40,7 +40,7 @@ function handCss(parts, n) {
     css += q.y < -2 || q.r
       ? '.reflclip{display:none !important}'
       : '.reflbox{translate:' + q.x + 'px ' + q.y + 'px !important;scale:' + q.s + ' !important;transform-origin:50% 0 !important}';
-    css += '.shadow{translate:' + q.x + 'px ' + Math.max(0, q.y) + 'px !important;scale:' + q.s + ' !important}';
+    css += '.shadow{translate:' + q.x + 'px 0px !important;scale:' + q.s + ' !important}';
   } else {
     for (let i = 1; i <= Math.min(8, n); i++) {
       const q = cleanPart(P[String(i)]);
