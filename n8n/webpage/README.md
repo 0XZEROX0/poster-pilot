@@ -66,6 +66,8 @@ answers the page as it is now (`edit_answer.js`).
 | read    | any of the three below  | nothing, only reads                                              |
 | photos  | `prices.webpage.photos` | keeps `order` (comma ids, first = main photo), drops the rest   |
 | upload  | `prices.webpage.photos` | uploads `file` (data URL) to the media library, adds it (`main=1` = first) |
+| linkread | `prices.webpage.photos` | reads a pasted page (`link`; Link HTML, or Link Render in a browser) and answers `found` = its product photos (`link_photos.js`) |
+| linkadd | `prices.webpage.photos` | adds the ticked photo links (`urls`, one per line, max 12); WooCommerce downloads them (`main=1` = first) |
 | seo     | `prices.webpage.seo`    | name, slug, Rank Math focus / title / description, h4 heading   |
 | rewrite | `prices.webpage.text`   | Claude writes the description again from `note`; kept only if it keeps every photo and the Specifications |
 

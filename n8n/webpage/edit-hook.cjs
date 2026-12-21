@@ -4,6 +4,8 @@
 //   read     the page's photos, title, link, Rank Math fields and a bit of its text
 //   photos   keep / remove / reorder the photos (first = main photo)
 //   upload   add a photo from the phone or PC (as main photo when asked)
+//   linkread the photos on a page the person pasted (to tick which ones to add)
+//   linkadd  add the ticked photos from their links (the website downloads them; as main photo when asked)
 //   seo      change the title, link (slug), focus keyword, SEO title and meta description
 //   rewrite  Claude writes the description again (photos, links and Specifications kept), with an optional note
 // Every answer is the page as it is after the change (edit_answer.js).
@@ -15,6 +17,8 @@ const WP = "{ httpBasicAuth: { id: 'TgWUqdCSPwgd3QRk', name: 'Static website (Wo
 const AI = "{ httpHeaderAuth: { id: 'hVncjLBcmoVHeFJK', name: 'Anthropic API' } }";
 const ORIGIN = 'https://0xzerox0.github.io';
 const KEY = 'AIzaSyAKE9xRlRdLBu3DUr6R2mtE5_duDWX1-3Q';
+const CF = "{ httpHeaderAuth: { id: 'RUifClMIkaRml4Qy', name: 'Cloudflare Workers AI' } }";
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 const DB = 'https://firestore.googleapis.com/v1/projects/poster-pilot-8d35e/databases/(default)/documents';
 const iff = (v, name, cond) => `const ${v} = ifElse({ version: 2.2, config: { name: ${J(name)}, parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [ { leftValue: expr(${J('{{ ' + cond + ' }}')}), operator: { type: 'boolean', operation: 'true', singleValue: true } } ], combinator: 'and' } } } });`;
 const code = (v, name, src) => `const ${v} = node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${J(name)}, parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: ${J(src)} } } });`;
@@ -42,6 +46,10 @@ ${answer('missing', 'Answer missing', '{ ok: false, error: "This product is not 
 ${iff('isUpload', 'Upload?', "$('Check request').first().json.action === 'upload'")}
 ${code('file', 'Photo file', rd('edit_file.js'))}
 const upload = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Upload Media', onError: 'continueRegularOutput', credentials: ${WP}, parameters: { method: 'POST', url: 'https://static-eg.com/wp-json/wp/v2/media', authentication: 'genericCredentialType', genericAuthType: 'httpBasicAuth', sendHeaders: true, headerParameters: { parameters: [ { name: 'Content-Disposition', value: expr('{{ "attachment; filename=" + $json.fileName }}') }, { name: 'Content-Type', value: expr("{{ $('Check request').first().json.mime }}") } ] }, sendBody: true, contentType: 'binaryData', inputDataFieldName: 'data', options: { timeout: 120000 } } } });
+${iff('isLink', 'Link photos?', "$('Check request').first().json.action === 'linkread'")}
+const linkHtml = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Link HTML', onError: 'continueRegularOutput', parameters: { url: expr("{{ $('Check request').first().json.link }}"), sendHeaders: true, headerParameters: { parameters: [ { name: 'User-Agent', value: '${UA}' }, { name: 'Accept', value: 'text/html,application/xhtml+xml' } ] }, options: { redirect: { redirect: { followRedirects: true, maxRedirects: 5 } }, response: { response: { outputPropertyName: 'data', responseFormat: 'text' } }, timeout: 30000 } } } });
+const linkRender = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Link Render', onError: 'continueRegularOutput', credentials: ${CF}, parameters: { method: 'POST', url: expr("{{ typeof $json.data === 'string' && $json.data.length > 2000 ? 'https://invalid.invalid/' : 'https://api.cloudflare.com/client/v4/accounts/3dd0b278be9f2c2510451057063fe511/browser-rendering/content' }}"), authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', sendBody: true, specifyBody: 'json', jsonBody: expr("{{ JSON.stringify({ url: $('Check request').first().json.link, gotoOptions: { waitUntil: 'networkidle2', timeout: 45000 } }) }}"), options: { timeout: 90000 } } } });
+${code('linkPhotos', 'Link Photos', rd('link_photos.js'))}
 ${iff('isRewrite', 'Rewrite?', "$('Check request').first().json.action === 'rewrite'")}
 const rewrite = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Rewrite Ask', onError: 'continueRegularOutput', credentials: ${AI}, parameters: { method: 'POST', url: 'https://api.anthropic.com/v1/messages', authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', sendHeaders: true, headerParameters: { parameters: [ { name: 'anthropic-version', value: '2026-10-21' }, { name: 'anthropic-beta', value: 'server-side-fallback-2026-07-01' }, { name: 'content-type', value: 'application/json' } ] }, sendBody: true, specifyBody: 'json', jsonBody: ${J(REWRITE)}, options: { timeout: 300000 } } } });
 ${code('plan', 'Plan', rd('edit_plan.js'))}
@@ -52,7 +60,7 @@ ${answer('reply', 'Answer the app', '$json')}
 export default workflow('static-os-webpage-edit', 'Static OS - Website page edit')
   .add(hook).to(who).to(signedIn.onTrue(member).onFalse(refuse))
   .add(member).to(role).to(check).to(ok.onTrue(getP).onFalse(refuse))
-  .add(getP).to(found.onTrue(isUpload.onTrue(file.to(upload.to(plan))).onFalse(isRewrite.onTrue(rewrite.to(plan)).onFalse(plan))).onFalse(missing))
+  .add(getP).to(found.onTrue(isUpload.onTrue(file.to(upload.to(plan))).onFalse(isLink.onTrue(linkHtml.to(linkRender.to(linkPhotos.to(plan)))).onFalse(isRewrite.onTrue(rewrite.to(plan)).onFalse(plan)))).onFalse(missing))
   .add(plan).to(hasBody.onTrue(save.to(shape)).onFalse(shape))
   .add(shape).to(reply);
 `);

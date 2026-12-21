@@ -1158,6 +1158,10 @@ button.stock:hover { filter: brightness(1.15); }
 .web-fix-photo-actions .btn { padding: 4px; min-height: 0; }
 .web-fix-upload { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 .web-fix-upload > label.btn { cursor: pointer; }
+.web-fix-from-link { display: flex; flex-direction: column; gap: 8px; }
+.web-fix-from-link .row-sub { flex-wrap: wrap; gap: 8px; align-items: center; }
+.web-fix-from-link input { flex: 1 1 260px; min-width: 0; }
+.web-fix-found li button { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
 .web-fix-field { display: flex; flex-direction: column; gap: 4px; }
 .web-fix-field input, .web-fix-field textarea { width: 100%; min-width: 0; }
 .web-picker { display: flex; flex-direction: column; gap: 8px; }

@@ -3,7 +3,7 @@ import { auth } from './firebase'
 // Fix a product's page on static-eg.com without making it again (n8n "Static OS - Website page edit",
 // webhook static-os-webpage-edit). The engine checks the person's role on every call:
 //   read            any of prices.webpage.photos / .seo / .text
-//   photos, upload  prices.webpage.photos  "Change website photos"
+//   photos, upload, linkread, linkadd  prices.webpage.photos  "Change website photos"
 //   seo             prices.webpage.seo     "Change website title and SEO"
 //   rewrite         prices.webpage.text    "Rewrite website text"
 // and Edit prices for every change. Nothing is kept in the database: the website is the only copy.
@@ -34,18 +34,19 @@ export interface WebSeo { name: string; slug: string; focus: string; seoTitle: s
 /** True when this build of the app can reach the engine (not in the demo). */
 export const webFixing = (): boolean => !!EDIT_URL && !!auth
 
-async function call(action: string, id: number, fields: Record<string, string> = {}): Promise<WebPageNow> {
+async function ask(action: string, id: number, fields: Record<string, string> = {}): Promise<{ product: WebPageNow; found: string[] }> {
   if (!EDIT_URL) throw new Error('no-engine')
   const user = auth?.currentUser
   if (!user) throw new Error('signed-out')
   // A form post is a "simple" request: no extra round trip to ask the engine first.
   const res = await fetch(EDIT_URL, { method: 'POST', body: new URLSearchParams({ token: await user.getIdToken(), action, id: String(id), ...fields }) })
   const text = await res.text()
-  let data: { ok?: boolean; error?: string; product?: WebPageNow } = {}
+  let data: { ok?: boolean; error?: string; product?: WebPageNow; found?: string[] } = {}
   try { data = JSON.parse(text) } catch { /* not JSON */ }
   if (!res.ok || !data.ok || !data.product) throw new Error(data.error || (res.status === 404 ? 'This page is no longer on the website.' : `engine ${res.status}`))
-  return { ...data.product, images: data.product.images ?? [] }
+  return { product: { ...data.product, images: data.product.images ?? [] }, found: data.found ?? [] }
 }
+const call = async (action: string, id: number, fields: Record<string, string> = {}) => (await ask(action, id, fields)).product
 
 /** The page's photos, title, SEO and the start of its text. */
 export const readWebPage = (id: number) => call('read', id)
@@ -53,6 +54,10 @@ export const readWebPage = (id: number) => call('read', id)
 export const saveWebPhotos = (id: number, order: number[]) => call('photos', id, { order: order.join(',') })
 /** Adds a photo (a data: URL), as the main photo or at the end. */
 export const uploadWebPhoto = (id: number, file: string, main: boolean) => call('upload', id, { file, main: main ? '1' : '0' })
+/** The product photos found on a page (the maker's page or a shop page), to tick which ones to add. */
+export const findLinkPhotos = async (id: number, link: string) => (await ask('linkread', id, { link })).found
+/** Adds the ticked photos from their links (the website downloads them), as main photos or at the end. */
+export const addLinkPhotos = (id: number, urls: string[], main: boolean) => call('linkadd', id, { urls: urls.join('\n'), main: main ? '1' : '0' })
 /** Saves the title, link and Rank Math fields. */
 export const saveWebSeo = (id: number, seo: WebSeo) => call('seo', id, { ...seo })
 /** Has the description written again by AI, with what to change. Photos and specs stay. */

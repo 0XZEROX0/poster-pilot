@@ -4,11 +4,13 @@ const plan = safe('Plan') || { ok: true };
 const saved = safe('Save Product');
 const p = (saved && saved.id ? saved : null) || $('Get Product').first().json || {};
 const meta = (k) => String(((p.meta_data || []).find((m) => m.key === k) || {}).value || '');
+const link = safe('Link Photos');
 const text = String(p.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-const error = plan.ok === false ? plan.error : saved && !saved.id ? 'The website did not save it' + (saved.message ? ': ' + saved.message : '') : '';
+const error = link && !link.found.length ? (link.read ? 'No product photos found on that page' : 'Could not open that page') : plan.ok === false ? plan.error : saved && !saved.id ? 'The website did not save it' + (saved.message ? ': ' + saved.message : '') : '';
 return [{ json: {
   ok: !error,
   error,
+  found: link ? link.found : undefined,
   product: {
     id: p.id, name: p.name, slug: p.slug, status: p.status, permalink: p.permalink,
     images: (p.images || []).map((im) => ({ id: im.id, src: im.src, alt: im.alt })),
