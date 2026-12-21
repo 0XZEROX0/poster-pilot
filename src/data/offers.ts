@@ -58,6 +58,18 @@ export function offerBuildOf(products: { name: string }[], cats: PriceCategory[]
   return { parts, hero }
 }
 
+/**
+ * Everything in an offer, for its card: a PC build's every part (with how many), else its products. The engine keeps
+ * at most 3 products in `items` for the poster, so a build's full list lives in `build.parts`; this reads the longer one.
+ */
+export function offerLinesOf(p: Pick<Post, 'items' | 'build'>): { name: string; qty: number }[] {
+  const parts = (p.build?.parts ?? []).filter((x) => x.name.trim())
+  const items = p.items.filter((x) => x.name.trim())
+  return parts.length > items.length
+    ? parts.map((x) => ({ name: x.name.trim(), qty: Math.max(1, x.qty || 1) }))
+    : items.map((x) => ({ name: x.name.trim(), qty: 1 }))
+}
+
 /** What each product of an offer costs the shop (null when it has no cost saved), and their total (null while any is missing). */
 export function offerCost(products: { name: string }[], cats: PriceCategory[], costs: CostMap): { lines: (number | null)[]; total: number | null } {
   const lines = products.map((p) => {
