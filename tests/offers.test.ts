@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BUILD_OFFER_MAX, cheapestHit, giftLine, offerBuildOf, offerCalc, offerCost, verdictOf } from '../src/data/offers'
+import { BUILD_OFFER_MAX, cheapestHit, giftLine, offerBuildOf, offerCalc, offerCost, offerLinesOf, verdictOf } from '../src/data/offers'
 import type { PriceCategory, PriceItem } from '../src/data/prices'
 
 const hit = (shop: string, price: number, inStock: boolean | null = true) => ({ shop, price, inStock, title: '', url: 'https://x' })
@@ -55,5 +55,18 @@ describe('full PC build offers', () => {
   it('adds up the cost, and has no total while a cost is missing', () => {
     expect(offerCost([{ name: 'Ryzen 5 7600' }, { name: 'Osiris II' }], pc, { 'cpu/Ryzen 5 7600': 8000, 'case/Osiris II': 2500 })).toEqual({ lines: [8000, 2500], total: 10500 })
     expect(offerCost([{ name: 'Ryzen 5 7600' }, { name: 'Nope' }], pc, { 'cpu/Ryzen 5 7600': 8000 })).toEqual({ lines: [8000, null], total: null })
+  })
+})
+
+describe('offerLinesOf', () => {
+  const item = (name: string) => ({ category: 'x', name, manualPhoto: '', nextPhoto: false })
+  it('lists every part of a PC build, not only the first products', () => {
+    const parts = ['Case', 'Board', 'CPU', 'RAM', 'SSD'].map((name, i) => ({ slot: `s${i}`, name, qty: name === 'RAM' ? 2 : 1 }))
+    const lines = offerLinesOf({ items: [item('Case'), item('Board'), item('CPU')], build: { parts, hero: '' } })
+    expect(lines.map((l) => l.name)).toEqual(['Case', 'Board', 'CPU', 'RAM', 'SSD'])
+    expect(lines[3].qty).toBe(2)
+  })
+  it('lists the products when there is no build', () => {
+    expect(offerLinesOf({ items: [item('A'), item(' '), item('B')] })).toEqual([{ name: 'A', qty: 1 }, { name: 'B', qty: 1 }])
   })
 })

@@ -4,7 +4,7 @@ import { CardSize } from './CardSize'
 import { useMemo, useState } from 'react'
 import { brandIndex, brandsOf, formatPrice, hasOffer, isBusy, isRedo, marketOf, matchesOffer, offerOf, priceIssues, priceOf, priceQuery, stageOf, titleOf, toNumber } from '../data/logic'
 import { allowed, backend, designer, isOwner, myId, myName, ownOffer, seesOffers } from '../data/store'
-import { offerCalc, offerTypeLabel, OFFER_TYPES, verdictOf } from '../data/offers'
+import { findItem, offerCalc, offerLinesOf, offerTypeLabel, OFFER_TYPES, verdictOf } from '../data/offers'
 import { usePrices } from '../data/prices'
 import { ReviewCard, saveMode, savedMode, SkippedCard, SwipeDeck } from './Designs'
 import type { Data, MarketHit, Post, Product } from '../data/types'
@@ -112,14 +112,19 @@ function BuildingCard({ post: p, onOpen }: { post: Post; onOpen: (id: string) =>
 function OfferMath({ post: p, products }: { post: Post; products: Product[] }) {
   const { cats } = usePrices()
   const byName = new Map(products.map((x) => [x.name, x]))
-  const calc = offerCalc(p.items.map((it) => ({ name: it.name, price: byName.get(it.name)?.price ?? '' })), cats)
+  // Every part of a PC build, not only the first products the poster uses; a part taken twice counts twice.
+  const lines = offerLinesOf(p)
+  const calc = offerCalc(lines.map((it) => {
+    const one = toNumber(byName.get(it.name)?.price ?? '') || findItem(it.name, cats)?.alone || 0
+    return { name: it.name, price: one ? String(one * it.qty) : '' }
+  }), cats)
   const offer = toNumber(priceOf(p))
   const v = verdictOf(offer, calc)
-  if (!p.items.length) return null
+  if (!lines.length) return null
   return (
     <div className="offer-math">
       <ul>
-        {calc.lines.map((l, i) => <li key={i}><span dir="auto">{l.name}</span><b dir="ltr">{l.ours ? egp(l.ours) : '—'}</b></li>)}
+        {calc.lines.map((l, i) => <li key={i}><span dir="auto">{lines[i].qty > 1 && <b dir="ltr">{lines[i].qty}× </b>}{l.name}</span><b dir="ltr">{l.ours ? egp(l.ours) : '—'}</b></li>)}
         {calc.lines.length > 1 && <li className="offer-math-total"><span>{t('Items added up')}</span><b dir="ltr">{calc.total ? egp(calc.total) : '—'}</b></li>}
         <li className="offer-math-total"><span>{t('Offer price')}</span><b dir="ltr">{offer ? egp(offer) : '—'}</b></li>
       </ul>
@@ -158,7 +163,8 @@ function OfferCard({ post: p, onOpen, noBefore, products, onApprove }: { post: P
       {rejected && Boolean(p.posterUrl) && <div className="card-poster"><Poster post={p} zoom /></div>}
       <div className="card-body">
         {p.offerType && <p><Chip tone="info">{t(offerTypeLabel(p.offerType))}</Chip></p>}
-        <h3 dir="auto">{titleOf(p)}</h3>
+        {/* A PC build's title would name only the first products the poster uses; its every part is listed below. */}
+        <h3 dir="auto">{offerLinesOf(p).length > p.items.length ? tn('PC build with %n parts', { n: offerLinesOf(p).reduce((s, l) => s + l.qty, 0) }) : titleOf(p)}</h3>
         <p className="price offer-price">
           <span dir="ltr"><b>{formatPrice(priceOf(p))} EGP</b>{hasOffer(p) && <> <s>{formatPrice(p.priceBefore)}</s></>}</span> <span className="muted">· {p.style}</span>
         </p>

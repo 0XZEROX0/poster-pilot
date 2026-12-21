@@ -1846,6 +1846,7 @@ export const ar: Record<string, string> = {
   'Category name': 'اسم الفئة',
   'Rename': 'تغيير الاسم',
   '%n products': '%n منتج',
+  'PC build with %n parts': 'تجميعة كاملة من %n قطعة',
   'Give the category a name.': 'اكتب اسم الفئة.',
   'There is already a category with this name.': 'توجد فئة بهذا الاسم بالفعل.',
   'Renaming a category keeps its products, builds, offers and sales with it. A category can be deleted once it has no products.': 'تغيير اسم الفئة يحتفظ بمنتجاتها والتجميعات والعروض والمبيعات. يمكن حذف الفئة عندما لا يبقى بها منتجات.',
