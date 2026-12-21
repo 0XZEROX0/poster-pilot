@@ -1142,6 +1142,24 @@ button.stock:hover { filter: brightness(1.15); }
 .web-link-ask { margin: 6px 0 8px; }
 .web-link-ask .row-sub { flex-wrap: wrap; gap: 8px; align-items: center; }
 .web-link-ask input { flex: 1 1 260px; min-width: 0; }
+.web-fix { display: flex; flex-direction: column; gap: 10px; }
+.web-fix > .btn { align-self: flex-start; }
+.web-fix-body { display: flex; flex-direction: column; gap: 14px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); }
+.web-fix-body .hint { margin: 0; }
+.web-fix-part { display: flex; flex-direction: column; gap: 8px; }
+.web-fix-part + .web-fix-part { border-top: 1px solid var(--border); padding-top: 12px; }
+.web-fix-part h4 { margin: 0; font-size: 0.875rem; }
+.web-fix-photos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.web-fix-photos li { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.web-fix-photos li.main { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.web-fix-photos img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; background: #fff; border-radius: 6px; }
+.web-fix-main { position: absolute; top: 8px; inset-inline-start: 8px; padding: 1px 6px; border-radius: 6px; background: var(--accent); color: #fff; font-size: 0.6875rem; }
+.web-fix-photo-actions { display: flex; justify-content: center; gap: 2px; }
+.web-fix-photo-actions .btn { padding: 4px; min-height: 0; }
+.web-fix-upload { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.web-fix-upload > label.btn { cursor: pointer; }
+.web-fix-field { display: flex; flex-direction: column; gap: 4px; }
+.web-fix-field input, .web-fix-field textarea { width: 100%; min-width: 0; }
 .web-picker { display: flex; flex-direction: column; gap: 8px; }
 .web-picker ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; max-height: 320px; overflow-y: auto; }
 .web-picker li + li { border-top: 1px solid var(--border); }
