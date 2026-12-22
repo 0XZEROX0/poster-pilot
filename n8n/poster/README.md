@@ -5,6 +5,11 @@ Posts with versions of one product (`post.variants`, up to 4 items) show the sha
 the versions, and for 4 items a grid / staggered stack. The Posts store gives each row read-only columns
 `Title`, `Options` and `Variants` (see `n8n/direct/lib.js`, `variantsOf`).
 
+## Long graphics card names (user, 2026-12-22)
+
+Names are kept to 7 words. A graphics card name that is longer keeps its memory size: GDDR6 / GDDR7 is dropped first, then
+"Graphics Card" and "Edition", then words from the end, never the chip (RTX 5060 Ti, RX 9060 XT). Tests: `tests/card-names.test.ts`.
+
 ## Designs for waiting offers (2026-11-28)
 
 `Build Prompt Per Item` makes a poster for an offer that is still waiting for approval, not only for an approved one;
