@@ -11,6 +11,9 @@ import { Icon, showToast } from './ui'
 // here, when it is approved and goes to Designer. The poster maker starts on an offer as soon as it is added (with the
 // default style), so a different style here makes its design again (Redo), as an edit of the style does elsewhere.
 
+/** An offer made on the Offers page stays listed there; a plain product sent from Prices only gets its poster. */
+export const approvedToast = (p: Post) => t(p.offerType ? 'Offer approved. It went to Designer for its poster and stays under Current offers.' : 'Offer approved. It went to Designer for its poster.')
+
 /** Approves the offers with the style, caption layout and (for one offer) details chosen in the window. */
 export function ApproveOfferSheet({ posts, data, onClose }: { posts: Post[]; data: Data; onClose: () => void }) {
   const one = posts.length === 1 ? posts[0] : null
@@ -34,7 +37,7 @@ export function ApproveOfferSheet({ posts, data, onClose }: { posts: Post[]; dat
         await backend.updatePost(p.id, patch)
         done++
       }
-      showToast(one ? t('Offer approved. It went to Designer for its poster.') : tn('%n offers approved. They went to Designer for their posters.', { n: done }))
+      showToast(one ? approvedToast(one) : tn('%n offers approved. They went to Designer for their posters.', { n: done }))
       onClose()
     } catch {
       showToast(done ? tn('%n offers approved', { n: done }) + ` · ${t('not done')}: ${posts.length - done}` : t('Could not save. Check the connection.'))

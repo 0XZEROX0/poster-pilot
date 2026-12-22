@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import { commentUndecided } from '../data/commentLink'
-import { buildCaption, cairoNow, commentLinkOk, commentPatch, formatPrice, itemName, listPriceOf, maxItems, nextFreeSlot, isBusy, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
+import { buildCaption, cairoNow, commentLinkOk, commentPatch, formatPrice, itemName, listPriceOf, maxItems, nextFreeSlot, isBusy, isCurrentOffer, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
 import { changesPoster, followPost, same } from '../data/postEdits'
 import { allowed, backend, isOwner, myId, myName, ownOffer } from '../data/store'
 import type { Data, ItemLayer, Post, PostBuildPart, PostItem, PostPlaces, Product } from '../data/types'
@@ -567,7 +567,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
                 <span className="muted">{t('This post is already on the schedule, so it cannot be deleted here.')}{mayPlan ? ` ${t('Cancel its schedule first, then delete it.')}` : ''}</span>
               ) : confirmDelete ? (
                 <>
-                  <span>{t('Delete this post?')}{posted && !removed ? ` ${t('It stays on Facebook and Instagram.')}` : ''}</span>
+                  <span>{t('Delete this post?')}{posted && !removed ? ` ${t('It stays on Facebook and Instagram.')}` : ''}{isCurrentOffer(post) ? ` ${t('It also leaves the current offers on the Offers page.')}` : ''}</span>
                   <button className="btn btn-danger" onClick={remove}>{t('Delete')}</button>
                   <button className="btn btn-ghost" onClick={() => setConfirmDelete(false)}>{t('Cancel')}</button>
                 </>

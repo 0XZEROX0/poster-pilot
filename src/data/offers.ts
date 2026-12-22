@@ -130,6 +130,3 @@ export function verdictOf(offer: number, calc: Pick<OfferCalc, 'total' | 'market
 
 /** The details line a gift offer gets when the person wrote none. */
 export const giftLine = (min: number) => `Free with any order above ${min.toLocaleString('en-US')} EGP`
-
-/** Offers on the Offers page: waiting for a decision, or sent back. */
-export const onOffersPage = (p: Pick<Post, 'kind'>) => !p.kind

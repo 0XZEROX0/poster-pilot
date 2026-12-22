@@ -10,7 +10,7 @@ import type { LogChange, LogEntry, Post } from './types'
 export const APP_ACTS = [
   'created', 'edited', 'offer.approved', 'offer.rejected', 'offer.resubmitted', 'design.approved', 'design.redo', 'design.redo_next',
   'design.skipped', 'design.back', 'schedule.set', 'schedule.cleared', 'schedule.cancel', 'schedule.postnow', 'problem.ignored', 'prices.recheck', 'deleted',
-  'social.delete', 'comment.set', 'comment.remove', 'design.redo_note', 'design.hand',
+  'social.delete', 'comment.set', 'comment.remove', 'design.redo_note', 'design.hand', 'offer.finished', 'offer.running',
 ] as const
 
 /** English text for each kind of entry, app and engine. */
@@ -21,6 +21,8 @@ export const ACT_TEXT: Record<string, string> = {
   'offer.rejected': 'Offer sent back',
   'offer.resubmitted': 'Offer sent for approval again',
   'offer.reset': 'Offer approval cleared',
+  'offer.finished': 'Offer finished',
+  'offer.running': 'Offer put back with the current offers',
   'design.approved': 'Design approved',
   'design.redo': 'Sent for a new poster',
   'design.redo_next': 'Sent for a new poster with the next photo',
@@ -133,6 +135,7 @@ export function describe(before: Post | undefined, patch: Partial<Post>): Omit<L
   if (patch.postNow === 'yes') return { act: 'schedule.postnow', ...(nowWhen ? { note: nowWhen } : {}) }
   if (patch.takeDown === 'asked') return { act: 'social.delete' }
   if (patch.hand) return { act: 'design.hand' }
+  if (patch.offerEnded !== undefined) return { act: patch.offerEnded ? 'offer.finished' : 'offer.running' }
   if (patch.redoAsk) return { act: 'design.redo_note', note: short(patch.redoAsk.note, 900) }
   if ('offer' in patch && patch.offer !== before?.offer) {
     if (patch.offer === 'Approved') return { act: 'offer.approved', ...extra }

@@ -1,4 +1,4 @@
-import type { CaptionTemplate, PhotoChoiceItem, PhotoComment, Post, PostItem, PostKind, Product } from './types'
+import type { CaptionTemplate, OfferType, PhotoChoiceItem, PhotoComment, Post, PostItem, PostKind, Product } from './types'
 
 // ---------- text, photo and video posts (post.kind) ----------
 /** Where a text, photo or video post goes: a text post goes to Facebook only (Instagram needs a picture). */
@@ -103,6 +103,20 @@ export function stageOf(p: Post): Stage {
   if (p.feedback === 'Done' || p.feedback === 'Cancel') return 'scheduled'
   return 'review'
 }
+
+/** The kinds of offer the Offers page makes, with their names in data/offers.ts. The database rules hold the same list. */
+export const OFFER_KINDS: OfferType[] = ['single', 'hardware', 'accessories', 'build', 'gift', 'other']
+/**
+ * An approved offer made on the Offers page (those have a kind of offer; plain product posters sent from Prices do
+ * not). It stays on that page, wherever its poster is, until someone finishes it.
+ */
+const accepted = (p: Pick<Post, 'kind' | 'offer' | 'offerType'>) => !p.kind && p.offer === 'Approved' && OFFER_KINDS.includes(p.offerType as OfferType)
+/** An offer the shop has now: accepted, and nobody finished it yet. */
+export const isCurrentOffer = (p: Pick<Post, 'kind' | 'offer' | 'offerType' | 'offerEnded'>) => accepted(p) && !p.offerEnded
+/** An offer that was taken off the current ones. It can be put back. */
+export const isFinishedOffer = (p: Pick<Post, 'kind' | 'offer' | 'offerType' | 'offerEnded'>) => accepted(p) && Boolean(p.offerEnded)
+/** Its poster is made and its design approved (or already posted), so the offer shows it. */
+export const offerPosterDone = (p: Post) => Boolean(p.posterUrl) && (Boolean(p.album) || ['scheduled', 'posted'].includes(stageOf(p)))
 
 /** An item's name as the poster and caption show it: the price list name plus the version, when it has one. */
 export const itemName = (i: Pick<PostItem, 'name' | 'label'>) => [i.name.trim(), (i.label ?? '').trim()].filter(Boolean).join(' ')

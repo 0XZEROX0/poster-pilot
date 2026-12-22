@@ -4,7 +4,7 @@ import { collection, deleteField, doc, getDocs, limit, onSnapshot, query, server
 import { track } from './activity'
 import type { Backend } from './backend'
 import { describe, describeDelete, describeNew } from './history'
-import { commentDueFor, webAskFor } from './logic'
+import { commentDueFor, OFFER_KINDS, webAskFor } from './logic'
 import { engineReachable, nudgeEngine, runEngineNow, type EngineJob } from './nudge'
 import { emptyData, type CaptionTemplate, type CommentTemplate, type Data, type Health, type LogEntry, type Post, type Product, type Results, type VersionPhotos } from './types'
 
@@ -22,7 +22,7 @@ import { emptyData, type CaptionTemplate, type CommentTemplate, type Data, type 
 // tell what the person changed and carry it out. `appDirty` is true while something is waiting, so
 // the engine can ask for just those posts. The engine removes each entry when it is done.
 
-const APP_ONLY = new Set(['album', 'ignoredProblem', 'priceIgnored', 'offerNote', 'offerBy', 'marketAsk', 'photoAsk', 'storyDesign', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd', 'partPhotos', 'firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'commentState', 'commentDue', 'photoComments', 'redoAsk', 'hand', 'offerType', 'giftMin'])
+const APP_ONLY = new Set(['album', 'ignoredProblem', 'priceIgnored', 'offerNote', 'offerBy', 'marketAsk', 'photoAsk', 'storyDesign', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd', 'partPhotos', 'firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'commentState', 'commentDue', 'photoComments', 'redoAsk', 'hand', 'offerType', 'giftMin', 'offerEnded', 'offerEndedBy'])
 
 const blankPost: Omit<Post, 'id'> = {
   order: 0, items: [], company: '', priceBefore: '', priceAfter: '', style: '', details: '', posterUrl: '', photoStatus: '', feedback: '',
@@ -57,9 +57,9 @@ export function createFirestoreBackend(db: Firestore, zones: () => string[] | nu
   return {
     subscribe(onData, onError) {
       let data: Data = emptyData
-      const got = { posts: false, catalog: false }
+      const got = { posts: false, offers: true, catalog: false }
       const push = (patch: Partial<Data>) => {
-        data = { ...data, ...patch, loaded: got.posts && got.catalog }
+        data = { ...data, ...patch, loaded: got.posts && got.offers && got.catalog }
         onData(data)
       }
       const fail = (e: Error) => onError(e.message)
@@ -71,16 +71,34 @@ export function createFirestoreBackend(db: Firestore, zones: () => string[] | nu
         got.posts = true
         push({ posts: [] })
       }
+      // The Offers page keeps every approved offer listed until it is finished, but its poster may be in a kind of posts
+      // this role does not read (designs, the Planner). So a role that reads offers asks for those offers too.
+      const running = mine?.includes('offer') ? query(collection(db, 'posts'), where('offer', '==', 'Approved'), where('offerType', 'in', OFFER_KINDS)) : null
+      if (running) got.offers = false
+      const read = { zones: [] as Post[], offers: [] as Post[] }
+      const postsOf = (snap: { docs: { id: string; data: () => DocumentData }[] }) => snap.docs
+        .map((d) => ({ ...blankPost, ...d.data(), id: d.id }) as Post & { appDeleted?: boolean })
+        .filter((p) => !p.appDeleted)
+      const pushPosts = () => {
+        const posts = [...new Map([...read.offers, ...read.zones].map((p) => [p.id, p])).values()].sort((a, b) => a.order - b.order || b.createdAt - a.createdAt)
+        known = new Map(posts.map((p) => [p.id, p]))
+        push({ posts })
+      }
       const stops = [
         !source ? () => {} : onSnapshot(source, (snap) => {
           got.posts = true
-          const posts = snap.docs
-            .map((d) => ({ ...blankPost, ...d.data(), id: d.id }) as Post & { appDeleted?: boolean })
-            .filter((p) => !p.appDeleted)
-            .sort((a, b) => a.order - b.order || b.createdAt - a.createdAt)
-          known = new Map(posts.map((p) => [p.id, p]))
-          push({ posts })
+          read.zones = postsOf(snap)
+          pushPosts()
         }, fail),
+        // Refused while the database still has the rules from before this: the page then works as it did.
+        !running ? () => {} : onSnapshot(running, (snap) => {
+          got.offers = true
+          read.offers = postsOf(snap)
+          pushPosts()
+        }, () => {
+          got.offers = true
+          pushPosts()
+        }),
         onSnapshot(collection(db, 'catalog'), (snap) => {
           got.catalog = true
           const get = (id: string) => snap.docs.find((d) => d.id === id)?.data()
