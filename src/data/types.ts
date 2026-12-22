@@ -131,6 +131,12 @@ export type Post = {
   offerType?: OfferType
   /** App only: with offerType 'gift', the order total (EGP) above which the gift is given. */
   giftMin?: number
+  /**
+   * App only: an approved offer stays on the Offers page as a current offer until someone finishes it (perm
+   * 'offers.finish'): when that was (ms) and who. 0 = put back. Missing: still running. Its posts are not touched.
+   */
+  offerEnded?: number
+  offerEndedBy?: string
   /** App only: who made the post in the app. */
   createdBy?: string
   createdByName?: string

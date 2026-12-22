@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { BUILD_OFFER_MAX, cheapestHit, giftLine, offerBuildOf, offerCalc, offerCost, offerLinesOf, verdictOf } from '../src/data/offers'
+import { isCurrentOffer, isFinishedOffer, offerPosterDone } from '../src/data/logic'
+import { demoPosts } from '../src/data/demo'
+import { describe as historyOf } from '../src/data/history'
 import type { PriceCategory, PriceItem } from '../src/data/prices'
 
 const hit = (shop: string, price: number, inStock: boolean | null = true) => ({ shop, price, inStock, title: '', url: 'https://x' })
@@ -68,5 +71,32 @@ describe('offerLinesOf', () => {
   })
   it('lists the products when there is no build', () => {
     expect(offerLinesOf({ items: [item('A'), item(' '), item('B')] })).toEqual([{ name: 'A', qty: 1 }, { name: 'B', qty: 1 }])
+  })
+})
+
+describe('current offers', () => {
+  const base = { ...demoPosts()[0], offer: 'Approved' as const, offerType: 'hardware' as const, feedback: '' as const, posterUrl: 'x', photoStatus: 'OK' }
+  it('keeps an accepted offer listed at every stage until it is finished', () => {
+    for (const p of [base, { ...base, feedback: 'Done' as const }, { ...base, feedback: 'ignore' as const }, { ...base, fbStatus: 'Published' }]) {
+      expect(isCurrentOffer(p)).toBe(true)
+      expect(isCurrentOffer({ ...p, offerEnded: 5 })).toBe(false)
+      expect(isFinishedOffer({ ...p, offerEnded: 5 })).toBe(true)
+      expect(isCurrentOffer({ ...p, offerEnded: 0 })).toBe(true)
+    }
+  })
+  it('leaves out offers still waiting or sent back, and plain posters sent from Prices', () => {
+    expect(isCurrentOffer({ ...base, offer: '' })).toBe(false)
+    expect(isCurrentOffer({ ...base, offer: 'Rejected' })).toBe(false)
+    expect(isCurrentOffer({ ...base, offerType: undefined })).toBe(false)
+  })
+  it('shows the poster once its design is approved', () => {
+    expect(offerPosterDone(base)).toBe(false)
+    expect(offerPosterDone({ ...base, feedback: 'Done' })).toBe(true)
+    expect(offerPosterDone({ ...base, feedback: 'Done', posterUrl: '' })).toBe(false)
+    expect(offerPosterDone({ ...base, fbStatus: 'Published' })).toBe(true)
+  })
+  it('writes finishing and putting back in the history', () => {
+    expect(historyOf(base, { offerEnded: 5, offerEndedBy: 'A' })?.act).toBe('offer.finished')
+    expect(historyOf(base, { offerEnded: 0, offerEndedBy: '' })?.act).toBe('offer.running')
   })
 })

@@ -99,16 +99,20 @@ export function demoPosts(): Post[] {
     ({ ...p, market: { checkedAt: Date.now() - 4 * 60000, key: marketKey(p), shops: ['Compumarts', 'Elnekhely', 'Elbadr', 'Sigma'], items: items.map((it, i) => ({ name: p.items[i].name, ...it })) } })
   const offer: Partial<Post> = { posterUrl: '', photoStatus: '', offer: '', createdByName: 'Demo' }
   const offers = [
-    withMarket(post([item('CPU', 'Intel Core I5-14400F tray'), item('VGA', 'ASUS Dual RTX 5060 OC Edition 8GB')], 'Intel + Asus', '38,000', '37,499', 'Static BlackFriday', offer), [
+    withMarket(post([item('CPU', 'Intel Core I5-14400F tray'), item('VGA', 'ASUS Dual RTX 5060 OC Edition 8GB')], 'Intel + Asus', '38,000', '37,499', 'Static BlackFriday', { ...offer, offerType: 'hardware' }), [
       { best: hit('Elnekhely', 7850, true, 'Intel Core i5-14400F Processor (MPK)'), others: [hit('Elbadr', 7500, null, 'Intel Core i5-14400F'), hit('Sigma', 8050, true, 'INTEL Core i5-14400F Tray'), hit('Compumarts', 8050, false, 'CPU INTEL CORE i5-14400F')], similar: [] },
       { best: hit('Sigma', 29000, true, 'ASUS Dual GeForce RTX 5060 8GB GDDR7'), others: [hit('Elnekhely', 29499, true, 'ASUS Dual GeForce RTX 5060 8GB GDDR7 OC Edition')], similar: [hit('Compumarts', 27270, true, 'ASUS PRIME GeForce RTX 5060 8GB GDDR7')] },
     ]),
-    withMarket(post([item('Monitor', 'Asus TUF Gaming VG27AQL5A 27 QHD Fast IPS 210Hz')], 'Asus', '11,900', '11,499', 'Static', offer), [
+    withMarket(post([item('Monitor', 'Asus TUF Gaming VG27AQL5A 27 QHD Fast IPS 210Hz')], 'Asus', '11,900', '11,499', 'Static', { ...offer, offerType: 'single' }), [
       { best: hit('Elnekhely', 11899, true, 'ASUS TUF Gaming VG27AQL5A 27-Inch QHD 210Hz'), others: [hit('Elbadr', 11899, null, 'ASUS TUF Gaming VG27AQL5A'), hit('Compumarts', 11899, false, 'ASUS TUF Gaming VG27AQL5A')], similar: [] },
     ]),
   ]
   return [
     ...offers,
+    // Accepted offers: they stay on the Offers page until someone finishes them
+    post([item('Acc', 'Jedel WKL-68 RGB 60% Wired Magnetic Hall Effect'), item('Acc', 'Jedel WD155 7D Dual-Mode Wireless Charging Mouse')], 'Jedel', '2,600', '1,999', 'Static', { offer: 'Approved', offerBy: 'Demo', offerType: 'accessories', createdByName: 'Demo', feedback: 'Done', fbStatus: 'Waiting for Post date and Post time' }),
+    post([item('CPU', 'AMD Ryzen 5 7500F Tray'), item('MB', 'Asus Prime B650M-A II CSM')], 'AMD + Asus Prime', '14,000', '12,999', 'Static', { offer: 'Approved', offerBy: 'Demo', offerType: 'hardware', createdByName: 'Demo' }),
+    post([item('Acc', 'Metaphyuni Metapanda Mouse Pad')], 'MetaPanda', '350', '', 'Static', { offer: 'Approved', offerBy: 'Demo', offerType: 'gift', giftMin: 5000, createdByName: 'Demo', offerEnded: Date.now() - 86400000, offerEndedBy: 'Demo', ...posted(d(-4), '17:00') }),
     // Needs fixing
     post([item('Monitor', 'MSI MAG 276QE27 27" WQHD IPS 275Hz 0.5MS'), { ...item('Acc', 'MAZE M252 Monitor Arm'), photoMissing: true }], 'MSI + MAZE', '13,000', '', 'Static', { posterUrl: '', photoStatus: 'MISSING' }),
     post([item('MB', 'Gigabyte B860M D3HP'), item('CPU', 'Intel Core I5-14400F tray')], 'Gigabyte + Intel', '14,500', '13,499', 'Static BlackFriday', { posterUrl: '', photoStatus: 'AI ERROR' }),

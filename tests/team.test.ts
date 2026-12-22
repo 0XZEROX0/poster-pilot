@@ -31,6 +31,9 @@ describe('roles editor', () => {
     expect(asRole('r', { perms: ['offers.approve'], v: 25 })!.perms).not.toContain('offers.cost')
     expect(asRole('r', { perms: ['offers.approve'], v: 26 })!.perms).toContain('offers.style')
     expect(asRole('r', { perms: ['offers.approve'], v: 27 })!.perms).not.toContain('offers.style')
+    expect(asRole('r', { perms: ['offers.manage'], v: 30 })!.perms).toContain('offers.finish')
+    expect(asRole('r', { perms: ['offers.create'], v: 30 })!.perms).not.toContain('offers.finish')
+    expect(asRole('r', { perms: ['offers.approve'], v: 31 })!.perms).not.toContain('offers.finish')
   })
   it('puts Send products to a member with Prices', () => {
     expect(PERM_GROUPS.find((g) => g.id === 'prices')?.perms).toEqual(expect.arrayContaining(['prices.sendto', 'prices.tags']))
