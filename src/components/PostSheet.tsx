@@ -104,6 +104,8 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
     if ((draft.storyDelay ?? '') !== (post.storyDelay ?? '')) out.storyDelay = draft.storyDelay ?? ''
     // "Also add to the website" turned on or off.
     if (webOn(draft) !== webOn(post)) out.webAdd = draft.webAdd ?? ''
+    // The name of a PC build or bundle there.
+    if (webOn(draft) && (draft.webName ?? '').trim() !== (post.webName ?? '')) out.webName = (draft.webName ?? '').trim()
     // "Website link in the first comment" set, changed or taken away.
     // Turned off before anyone set it: '' keeps the default comment from being added.
     if (draft.firstComment === '' && post.firstComment === undefined) out.firstComment = ''
@@ -510,7 +512,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
             </>
           )}
           {STORIES_ON && !custom && stage !== 'offer' && (mayPlan || post.story) && <StoryBox post={post} draft={draft} canEdit={mayPlan} onChange={set} onRetry={retryStory} onDesign={() => setDesigning(true)} />}
-          {!custom && stage !== 'offer' && !removed && (mayPlan || post.webAdd) && <WebsiteBox post={post} draft={draft} canEdit={mayPlan} onChange={set} onRetry={retryWeb} />}
+          {!custom && stage !== 'offer' && !removed && (mayPlan || post.webAdd) && <WebsiteBox post={post} draft={draft} canEdit={mayPlan} canName={mayPlan && allowed('schedule.webname')} onChange={set} onRetry={retryWeb} />}
           {toFacebook && stage !== 'offer' && !removed && (mayComment || post.firstComment) && (
             <FirstCommentBox post={post} draft={draft} canEdit={mayComment} onInstagram={!custom || placesOf(post).includes('ig')} byDefault={mayComment && !posted && commentUndecided(post)} fillNow={stage === 'scheduled' && !!when} templates={data.commentTemplates ?? []} onChange={set} onRetry={retryComment} />
           )}

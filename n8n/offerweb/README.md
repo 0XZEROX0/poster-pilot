@@ -26,9 +26,11 @@ scheduled) -> `Plan` -> `Claim posts` (webAdd working, updateTime precondition) 
 `Read website categories` -> `Read accessory lists` -> `Build` ->
 `Website call?` -> `Send to website` (POST /wc/v3/products or /products/{id}) -> `Keep answer` -> `Result` -> `Save result`.
 
-- Product: simple, name = items joined " + " (versions-of-one posts: their title), regular price = Price before,
-  sale price = Price after (no sale when Price before is not higher), in stock, reviews off, one category (below), brands from the post's companies and brand names found in the name, description = the name as a centred
-  `<h4>`, Rank Math focus keyword = name, primary category = that category, the poster as the only photo.
+- Product: simple, name = the product (versions-of-one posts: their title; a PC build or bundle: `posts.webName`, typed in the
+  editor with permission `schedule.webname`, else its own price list name, else "Static PC Build" / "Static Bundle", never its
+  products), regular price = Price before,
+  sale price = Price after (no sale when Price before is not higher), in stock, reviews off, one category (below), brands from the post's companies and brand names found in the products, description = the name as a centred
+  `<h4>`, and for a PC build or bundle every product under it, one per line (all of post.build.parts, "2x " in front when more than one), Rank Math focus keyword = name, primary category = that category, the poster as the only photo.
 - Category (2026-12-22; it was always STATIC FRIDAY 797, which was since deleted on the website): a PC build (post.build,
   offerType build, or a price list build) -> Builds 665; more than one product, or a price list bundle -> Bundles 673;
   one product or versions of one -> its own category (table in ../webpage/web_category.js, put in front of build.js).

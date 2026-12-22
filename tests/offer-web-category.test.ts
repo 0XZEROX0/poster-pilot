@@ -1,18 +1,24 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { webNameOf } from '../src/data/logic'
+import type { Post } from '../src/data/types'
 
 // Runs the "Build" Code node of "Static OS - Offer to website" the way n8n does, with made-up node answers.
 const code = readFileSync('n8n/webpage/web_category.js', 'utf8') + readFileSync('n8n/offerweb/build.js', 'utf8')
 const CATS = [[665, 'Builds'], [673, 'Bundles'], [35, 'motherboard'], [38, 'processors'], [59, 'CPU Cooling'], [801, 'Air Cooler'], [802, 'Liquide Cooler'], [129, 'Keyboards'], [28, 'Accessories'], [818, 'Stand and Arms'], [900, 'Routers']].map(([id, name]) => ({ id, name }))
 const LISTS = [{ found: { name: 'x/prices/keyboard', fields: { items: { mapValue: { fields: { a: { mapValue: { fields: { name: { stringValue: 'Metapanda PD75M White' } } } } } } } } } }]
 type Item = [category: string, name: string]
-function run(items: Item[], more: object = {}, cats: object[] = CATS) {
-  const post = { id: 'p', name: 'n', kind: 'upsert', driveId: 'abcdefghijklmnopqrstuv', posterUrl: 'u', webPoster: 'u', productId: 5, live: true, company: '', title: '', priceBefore: '200', priceAfter: '100', build: false, variants: false, items: items.map(([category, name]) => ({ category, name, label: '' })), ...more }
-  const nodes: Record<string, object[]> = { Plan: [{ posts: [post] }], 'Claim posts': [{}], 'Read brands': [], 'Read website categories': cats, 'Read accessory lists': LISTS }
+type Out = { category: string; body: { name: string; description: string; brands: { id: number }[]; categories?: { id: number }[]; meta_data: { value: string }[] } }
+function product(items: Item[], more: object = {}, cats: object[] = CATS): Out {
+  const post = { id: 'p', name: 'n', kind: 'upsert', driveId: 'abcdefghijklmnopqrstuv', posterUrl: 'u', webPoster: 'u', productId: 5, live: true, company: '', title: '', priceBefore: '200', priceAfter: '100', build: false, parts: [], webName: '', variants: false, items: items.map(([category, name]) => ({ category, name, label: '' })), ...more }
+  const nodes: Record<string, object[]> = { Plan: [{ posts: [post] }], 'Claim posts': [{}], 'Read brands': [{ id: 9, name: 'Hiksemi', slug: 'hiksemi' }], 'Read website categories': cats, 'Read accessory lists': LISTS }
   const $ = (n: string) => ({ first: () => ({ json: nodes[n][0] }), all: () => nodes[n].map((json) => ({ json })) })
-  const [out] = new Function('$', 'DateTime', code)($, null) as { json: { category: string; body: { categories?: { id: number }[]; meta_data: { value: string }[] } } }[]
-  expect(out.json.body.meta_data[1].value).toBe(String(out.json.body.categories?.[0].id ?? ''))
-  return out.json.body.categories?.map((c) => c.id)
+  return (new Function('$', 'DateTime', code)($, null) as { json: Out }[])[0].json
+}
+function run(items: Item[], more: object = {}, cats: object[] = CATS) {
+  const { body } = product(items, more, cats)
+  expect(body.meta_data[1].value).toBe(String(body.categories?.[0].id ?? ''))
+  return body.categories?.map((c) => c.id)
 }
 
 describe('the website category of an offer', () => {
@@ -36,5 +42,41 @@ describe('the website category of an offer', () => {
     expect(run([['Bundles', 'Bundle: A']], {}, [{ id: 7, name: 'Bundles' }])).toEqual([7])
     expect(run([['MB', 'B850']], {}, [{ id: 7, name: 'Other' }])).toBeUndefined()
     expect(run([['MB', 'B850']], {}, [])).toEqual([35])
+  })
+})
+
+describe('the website name and description of a PC build or bundle', () => {
+  const PARTS = [['mb', 'Asus Prime A520M-K', 1], ['gpu', 'RX 7600 8GB', 1], ['ram', 'Netac 8GB', 2], ['ssd', 'Hiksemi Wave 256GB', 1], ['case', 'Xigmatek <Amun> & 650W', 1]].map(([slot, name, qty]) => ({ slot, name, qty })) as { slot: string; name: string; qty: number }[]
+  const three: Item[] = [['MB', 'Asus Prime A520M-K'], ['VGA', 'RX 7600 8GB'], ['RAM', 'Netac 8GB']]
+  // The app shows, in the empty name box, the same name the website gets.
+  const appName = (items: Item[], more: object = {}) => webNameOf({ items: items.map(([category, name], i) => ({ slot: i + 1, category, name })), ...more } as unknown as Post)
+  it('uses the typed name and lists every part on its own line', () => {
+    const { body } = product(three, { build: true, parts: PARTS, webName: 'Static Titan' })
+    expect(body.name).toBe('Static Titan')
+    expect(body.description).toBe('<h4 style="text-align: center">Static Titan</h4>\n<ul>\n<li>Asus Prime A520M-K</li>\n<li>RX 7600 8GB</li>\n<li>2x Netac 8GB</li>\n<li>Hiksemi Wave 256GB</li>\n<li>Xigmatek &lt;Amun&gt; &amp; 650W</li>\n</ul>')
+    expect(body.brands).toEqual([{ id: 9 }])
+  })
+  it('never names it after its products', () => {
+    expect(product(three, { build: true, parts: PARTS }).body.name).toBe('Static PC Build')
+    expect(appName(three, { build: { parts: PARTS } })).toBe('Static PC Build')
+    expect(product(three).body.name).toBe('Static Bundle')
+    expect(appName(three)).toBe('Static Bundle')
+    expect(product(three).body.description).toContain('<li>Asus Prime A520M-K</li>\n<li>RX 7600 8GB</li>\n<li>Netac 8GB</li>')
+    const auto: Item[] = [['PC build', 'PC build: Ryzen 5 + RX 7600']]
+    expect(product(auto, { build: true, parts: PARTS }).body.name).toBe('Static PC Build')
+    expect(appName(auto, { build: { parts: PARTS } })).toBe('Static PC Build')
+  })
+  it('keeps the name a build has in the price list', () => {
+    const own: Item[] = [['PC build', 'Static Titan']]
+    const { body } = product(own, { build: true, parts: PARTS })
+    expect(body.name).toBe('Static Titan')
+    expect(appName(own, { build: { parts: PARTS } })).toBe('Static Titan')
+    expect(body.description.match(/<li>/g)).toHaveLength(5)
+  })
+  it('leaves one product and versions of one as they were', () => {
+    const { body } = product([['MB', 'ASUS B850 MAX']], { webName: 'x' })
+    expect(body.name).toBe('ASUS B850 MAX')
+    expect(body.description).toBe('<h4 style="text-align: center">ASUS B850 MAX</h4>')
+    expect(product([['MB', 'B850 W'], ['MB', 'B850 B']], { variants: true, title: 'B850' }).body.name).toBe('B850')
   })
 })
