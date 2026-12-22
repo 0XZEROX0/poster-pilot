@@ -24,9 +24,12 @@ if (c.action === 'upload') {
   }
 }
 if (c.action === 'linkadd') {
-  // WooCommerce downloads each photo from its link into the media library
-  const added = c.urls.map((src) => ({ src, alt: p.name }));
-  body = { images: c.replace ? added : c.main ? [...added, ...images] : [...images, ...added] };
+  // n8n downloaded each ticked photo and uploaded it to the media library ("Upload Link Media"), in the ticked order
+  let ups = [];
+  try { ups = $('Upload Link Media').all().map((x) => x.json); } catch (e) { ups = []; }
+  const added = ups.filter((u) => u && u.id).map((u) => ({ id: u.id, alt: p.name }));
+  if (!added.length) error = 'The photos could not be downloaded from that site' + (ups[0] && ups[0].error ? ' (' + String(ups[0].error.message || '').slice(0, 120) + ')' : '');
+  else body = { images: c.replace ? added : c.main ? [...added, ...images] : [...images, ...added] };
 }
 if (c.action === 'seo') {
   const old = String(p.name || '');
