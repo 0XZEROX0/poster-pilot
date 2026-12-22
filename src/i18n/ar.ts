@@ -2883,4 +2883,7 @@ export const ar: Record<string, string> = {
   'Use the ticked photos': 'استخدم الصور المختارة',
   'The website page now has the new photos.': 'صفحة الموقع فيها الصور الجديدة الآن.',
   'The main photo shows the case with the first power supply photo you ticked, together on white.': 'الصورة الرئيسية تعرض الكيسة مع أول صورة باور اخترتها، معًا على خلفية بيضاء.',
+  'Put the photos on the Static background': 'ضع الصور على خلفية ستاتيك',
+  'The main photo shows the case with the first power supply photo you ticked, together on the Static background.': 'الصورة الرئيسية تعرض الكيسة مع أول صورة باور اخترتها، معًا على خلفية ستاتيك.',
+  'Adding… (about 15 seconds a photo)': 'جاري الإضافة… (حوالي 15 ثانية لكل صورة)',
 }
