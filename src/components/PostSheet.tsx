@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { commentUndecided } from '../data/commentLink'
 import { buildCaption, cairoNow, commentLinkOk, commentPatch, formatPrice, itemName, listPriceOf, maxItems, nextFreeSlot, isBusy, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
+import { changesPoster, followPost, same } from '../data/postEdits'
 import { allowed, backend, isOwner, myId, myName, ownOffer } from '../data/store'
 import type { Data, ItemLayer, Post, PostBuildPart, PostItem, PostPlaces, Product } from '../data/types'
 import { t, tn } from '../i18n'
@@ -30,6 +31,12 @@ const StoryEditor = lazy(() => import('./StoryEditor'))
 /** One post in full: its poster, every field that can be changed, and the actions for its stage. */
 export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onClose: () => void }) {
   const [draft, setDraft] = useState(post)
+  // The post as the draft last saw it. When it changes while this window is open, the fields not touched here follow it.
+  const [base, setBase] = useState(post)
+  if (post !== base) {
+    setBase(post)
+    setDraft((d) => followPost(d, base, post))
+  }
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [confirmPost, setConfirmPost] = useState(false)
   const [confirmTakeDown, setConfirmTakeDown] = useState(false)
@@ -60,9 +67,9 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
    */
   function setItems(items: PostItem[]) {
     const next = items.map((it, i) => ({ ...it, slot: i + 1 }))
-    const same = JSON.stringify(next.map(({ category, name }) => [category, name])) === JSON.stringify(post.items.map(({ category, name }) => [category, name]))
-    const auto = same ? post.priceBefore : listPriceOf(next, data.products, post.variants).priceBefore
-    setDraft((d) => ({ ...d, items: same ? post.items : next, ...(ownBefore ? {} : { priceBefore: auto }) }))
+    const unchanged = same(next.map(({ category, name }) => [category, name]), post.items.map(({ category, name }) => [category, name]))
+    const auto = unchanged ? post.priceBefore : listPriceOf(next, data.products, post.variants).priceBefore
+    setDraft((d) => ({ ...d, items: unchanged ? post.items : next, ...(ownBefore ? {} : { priceBefore: auto }) }))
     setSwapping(-1)
     setAdding(false)
   }
@@ -82,15 +89,15 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   function changes(): Partial<Post> {
     const out: Partial<Post> = {}
     for (const key of ['priceBefore', 'priceAfter', 'style', 'details', 'postDate', 'postTime', 'caption', 'captionStyle'] as const) if (draft[key] !== post[key]) out[key] = draft[key]
-    if (JSON.stringify(draft.items) !== JSON.stringify(post.items)) out.items = draft.items
+    if (!same(draft.items, post.items)) out.items = draft.items
     // A new date or time replaces a "Post now" the engine has not carried out yet.
     if (post.postNow && ('postDate' in out || 'postTime' in out)) out.postNow = ''
     if (post.variants && (draft.title ?? '') !== (post.title ?? '')) out.title = draft.title ?? ''
     // PC build: the photo links chosen by hand for its parts (empty ones are left out).
     // PC build: its parts, changed in Fix (or by someone who approves).
-    if (post.build && draft.build && JSON.stringify(draft.build) !== JSON.stringify(post.build)) out.build = draft.build
+    if (post.build && draft.build && !same(draft.build, post.build)) out.build = draft.build
     if (post.build && JSON.stringify(cleanPartPhotos(draft.partPhotos)) !== JSON.stringify(cleanPartPhotos(post.partPhotos))) out.partPhotos = cleanPartPhotos(draft.partPhotos)
-    if (custom && JSON.stringify(draft.media ?? []) !== JSON.stringify(post.media ?? [])) out.media = draft.media ?? []
+    if (custom && !same(draft.media ?? [], post.media ?? [])) out.media = draft.media ?? []
     if (custom && (draft.places ?? 'fb+ig') !== (post.places ?? 'fb+ig')) out.places = draft.places ?? 'fb+ig'
     // The story choice: where it goes and how long after the post.
     if ((draft.story ?? '') !== (post.story ?? '')) out.story = draft.story ?? ''
@@ -111,10 +118,10 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
     }
     if (patch.firstComment && !commentLinkOk(patch.firstComment)) return showToast(t('Paste a full web link that starts with https://'))
     if (patch.photoComments?.some((c) => !commentLinkOk(c.link))) return showToast(t('Paste a full web link that starts with https://'))
-    // A new price or style means a new poster, as in the sheet. A waiting offer gets its design made again too, once
+    // A new price or style means a new poster, as in the sheet; a new caption never does. A waiting offer gets its design made again too, once
     // it has one (or one is being made); before that, the first design is made with the new details anyway.
     const hasDesign = stage !== 'offer' || Boolean(post.posterUrl) || isBusy(post)
-    if (!extra.feedback && !posted && hasDesign && ('priceBefore' in patch || 'priceAfter' in patch || 'style' in patch || 'items' in patch || 'build' in patch || 'title' in patch || 'partPhotos' in patch)) patch.feedback = 'Redo'
+    if (!extra.feedback && !posted && hasDesign && changesPoster(patch)) patch.feedback = 'Redo'
     if (Object.keys(patch).length) await backend.updatePost(post.id, patch)
     showToast(t(message))
     onClose()
@@ -232,7 +239,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   // after approval only someone who may approve offers or posters, or management, so an approved offer is not changed behind their back.
   // On the Fix page it is its own permission ('Change products in Fix'), so a role that fixes problems can be given it alone.
   const mayChangeItems = !posted && !custom && (stage === 'offer' ? mayEdit : stage === 'fix' ? allowed('fix.items') : allowed('offers.approve') || mayReview || mayManage)
-  const buildChanged = isBuild && JSON.stringify(draft.build) !== JSON.stringify(post.build)
+  const buildChanged = isBuild && !same(draft.build, post.build)
   const itemsChanged = buildChanged || JSON.stringify(draft.items.map((it) => [it.category, it.name])) !== JSON.stringify(post.items.map((it) => [it.category, it.name]))
   const layersChanged = JSON.stringify(draft.items.map((it) => it.layer ?? '')) !== JSON.stringify(post.items.map((it) => it.layer ?? ''))
   const priceChanged = draft.priceBefore !== post.priceBefore || draft.priceAfter !== post.priceAfter
