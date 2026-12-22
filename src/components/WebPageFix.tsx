@@ -11,7 +11,7 @@ const oops = (e: unknown) => showToast(`${t('Could not change the website page')
  * photos (main photo, order, remove, upload), its title and SEO, or have its text written again, without making the
  * page from the start. Each part has its own permission; every change also needs Edit prices.
  */
-export function WebPageFix({ pageId, canEdit }: { pageId: number; canEdit: boolean }) {
+export function WebPageFix({ pageId, canEdit, psu }: { pageId: number; canEdit: boolean; psu?: string }) {
   const canPhotos = allowed('prices.webpage.photos')
   const canSeo = allowed('prices.webpage.seo')
   const canText = allowed('prices.webpage.text')
@@ -22,9 +22,12 @@ export function WebPageFix({ pageId, canEdit }: { pageId: number; canEdit: boole
   const [seo, setSeo] = useState<WebSeo | null>(null)
   const [main, setMain] = useState(true)
   const [note, setNote] = useState('')
+  // Photos from a link. A combo (case + power supply) has two links: the case's page and the power supply's page.
   const [link, setLink] = useState('')
-  const [found, setFound] = useState<string[] | null>(null)
+  const [link2, setLink2] = useState('')
+  const [found, setFound] = useState<{ title: string; urls: string[] }[] | null>(null)
   const [ticked, setTicked] = useState<string[]>([])
+  const [replace, setReplace] = useState(true)
   if (!canEdit || !webFixing() || !WEB_FIX_PERMS.some((p) => allowed(p))) return null
 
   const show = (p: WebPageNow) => {
@@ -66,25 +69,36 @@ export function WebPageFix({ pageId, canEdit }: { pageId: number; canEdit: boole
     }
     await run('upload', () => uploadWebPhoto(pageId, data, main), 'Photo added to the website page.')
   }
-  const linkOk = /^https?:\/\/\S+\.\S+/i.test(link.trim())
+  const isLink = (v: string) => /^https?:\/\/\S+\.\S+/i.test(v.trim())
+  const linkOk = (isLink(link) || (!!psu && isLink(link2))) && (!link.trim() || isLink(link)) && (!link2.trim() || isLink(link2))
   const findPhotos = async () => {
     setBusy('find')
     setFound(null)
     setTicked([])
-    try {
-      setFound(await findLinkPhotos(pageId, link.trim()))
-    } catch (e) {
-      oops(e)
+    const asks = [
+      { title: psu ? t('Case photos') : '', link: link.trim() },
+      { title: t('Power supply photos'), link: psu ? link2.trim() : '' },
+    ].filter((a) => a.link)
+    const groups: { title: string; urls: string[] }[] = []
+    for (const a of asks) {
+      try {
+        groups.push({ title: a.title, urls: await findLinkPhotos(pageId, a.link) })
+      } catch (e) {
+        showToast(`${a.title || t('Photos from a link')}: ${t(String((e as Error)?.message || e))}`)
+      }
     }
+    setFound(groups.length ? groups : null)
     setBusy('')
   }
   const tick = (u: string) => setTicked((x) => (x.includes(u) ? x.filter((y) => y !== u) : [...x, u]))
+  const tickAll = (urls: string[]) => setTicked((x) => [...x, ...urls.filter((u) => !x.includes(u))])
   const addTicked = async () => {
-    // in the order they were ticked: the first ticked is the main photo when added as main
-    if (await run('add', () => addLinkPhotos(pageId, ticked, main), 'Photos added to the website page.')) {
+    // in the order they were ticked: the first ticked is the main photo
+    if (await run('add', () => addLinkPhotos(pageId, ticked, main || replace, replace), replace ? 'The website page now has the new photos.' : 'Photos added to the website page.')) {
       setFound(null)
       setTicked([])
       setLink('')
+      setLink2('')
     }
   }
   const field = (k: keyof WebSeo, label: string, max: number, long?: boolean) => (
@@ -140,29 +154,54 @@ export function WebPageFix({ pageId, canEdit }: { pageId: number; canEdit: boole
                     <label className="check-line"><input type="checkbox" checked={main} disabled={!!busy} onChange={(e) => setMain(e.target.checked)} /> {t('As the main photo')}</label>
                   </div>
                   <div className="web-fix-from-link">
-                    <p className="hint">{t('Photos from a link: paste the product page (the maker\'s page or a shop page), then tick the photos to add.')}</p>
+                    <p className="hint">{psu
+                      ? t('Photos from links: paste the case\'s page and the power supply\'s page (the maker\'s page or a shop page), then tick the photos to use.')
+                      : t('Photos from a link: paste the product page (the maker\'s page or a shop page), then tick the photos to add.')}</p>
                     <div className="row-sub">
-                      <input type="url" inputMode="url" dir="ltr" value={link} placeholder="https://…" aria-label={t('Page with the photos')} disabled={!!busy} onChange={(e) => setLink(e.target.value)} />
+                      <input type="url" inputMode="url" dir="ltr" value={link} placeholder={psu ? `${t('Case page')}: https://…` : 'https://…'} aria-label={psu ? t('Case page') : t('Page with the photos')} disabled={!!busy} onChange={(e) => setLink(e.target.value)} />
+                    </div>
+                    {psu && (
+                      <div className="row-sub">
+                        <input type="url" inputMode="url" dir="ltr" value={link2} placeholder={`${t('Power supply page')}: https://…`} aria-label={t('Power supply page')} disabled={!!busy} onChange={(e) => setLink2(e.target.value)} />
+                      </div>
+                    )}
+                    {psu && <p className="hint" dir="auto">{t('Power supply in this combo')}: {psu}</p>}
+                    <div className="web-actions">
                       <button type="button" className="btn btn-ghost" disabled={!!busy || !linkOk} onClick={findPhotos}><Icon name="search" size={18} />{busy === 'find' ? t('Looking…') : t('Find photos')}</button>
                     </div>
-                    {found && found.length > 0 && (
+                    {found && found.some((g) => g.urls.length > 0) && (
                       <>
-                        <ul className="web-fix-photos web-fix-found">
-                          {found.map((u) => {
-                            const n = ticked.indexOf(u)
-                            return (
-                              <li key={u} className={n >= 0 ? 'main' : undefined}>
-                                <button type="button" disabled={!!busy} onClick={() => tick(u)} aria-pressed={n >= 0} title={u}>
-                                  <img src={u} alt="" loading="lazy" referrerPolicy="no-referrer" />
-                                </button>
-                                {n >= 0 && <small className="web-fix-main">{n + 1}</small>}
-                              </li>
-                            )
-                          })}
-                        </ul>
-                        <p className="hint">{main ? t('The photos are added in the order you tick them. The first one becomes the main photo.') : t('The photos are added at the end, in the order you tick them.')}</p>
+                        {found.map((g) => (
+                          <div key={g.title} className="web-fix-group">
+                            {(g.title || g.urls.length > 1) && (
+                              <div className="row-sub">
+                                {g.title && <h5>{g.title}</h5>}
+                                {g.urls.length > 1 && <button type="button" className="btn btn-ghost" disabled={!!busy} onClick={() => tickAll(g.urls)}>{t('Tick all')}</button>}
+                              </div>
+                            )}
+                            {g.urls.length === 0 ? <p className="muted">{t('No product photos found on that page')}</p> : (
+                              <ul className="web-fix-photos web-fix-found">
+                                {g.urls.map((u) => {
+                                  const n = ticked.indexOf(u)
+                                  return (
+                                    <li key={u} className={n >= 0 ? 'main' : undefined}>
+                                      <button type="button" disabled={!!busy} onClick={() => tick(u)} aria-pressed={n >= 0} title={u}>
+                                        <img src={u} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                                      </button>
+                                      {n >= 0 && <small className="web-fix-main">{n + 1}</small>}
+                                    </li>
+                                  )
+                                })}
+                              </ul>
+                            )}
+                          </div>
+                        ))}
+                        <label className="check-line"><input type="checkbox" checked={replace} disabled={!!busy} onChange={(e) => setReplace(e.target.checked)} /> {t('Replace all the old photos')}</label>
+                        <p className="hint">{replace
+                          ? t('The page keeps only the photos you tick, in the order you tick them. The first one becomes the main photo. The old photos leave the page.')
+                          : main ? t('The photos are added in the order you tick them. The first one becomes the main photo.') : t('The photos are added at the end, in the order you tick them.')}</p>
                         <div className="web-actions">
-                          <button type="button" className="btn btn-primary" disabled={!!busy || ticked.length === 0} onClick={addTicked}><Icon name="plus" size={18} />{busy === 'add' ? t('Adding… (the website downloads them)') : `${t('Add the ticked photos')} (${ticked.length})`}</button>
+                          <button type="button" className="btn btn-primary" disabled={!!busy || ticked.length === 0} onClick={addTicked}><Icon name="plus" size={18} />{busy === 'add' ? t('Adding… (the website downloads them)') : `${replace ? t('Use the ticked photos') : t('Add the ticked photos')} (${ticked.length})`}</button>
                         </div>
                       </>
                     )}
