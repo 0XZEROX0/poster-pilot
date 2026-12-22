@@ -8,7 +8,8 @@
 //   linkadd  add the ticked photos: n8n downloads each one and uploads it to the media library (as main photo, or replace all)
 //   seo      change the title, link (slug), focus keyword, SEO title and meta description
 //   rewrite  Claude writes the description again (photos, links and Specifications kept), with an optional note
-// Every answer is the page as it is after the change (edit_answer.js).
+// Every answer is the page as it is after the change (edit_answer.js). Each saved change then gets a line in the app's
+// activity log under the person's name (edit_log.js).
 const fs = require('fs');
 const rd = f => fs.readFileSync(__dirname + '/' + f, 'utf8');
 const J = JSON.stringify;
@@ -66,10 +67,12 @@ ${iff('hasBody', 'Change it?', '$json.hasBody === true')}
 const save = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Save Product', onError: 'continueRegularOutput', credentials: ${WP}, parameters: { method: 'PUT', url: expr("https://static-eg.com/wp-json/wc/v3/products/{{ $('Check request').first().json.id }}"), authentication: 'genericCredentialType', genericAuthType: 'httpBasicAuth', sendBody: true, specifyBody: 'json', jsonBody: expr('{{ JSON.stringify($json.body) }}'), options: { timeout: 60000 } } } });
 ${code('shape', 'Answer', rd('edit_answer.js'))}
 ${answer('reply', 'Answer the app', '$json')}
+${code('logLine', 'Activity line', rd('edit_log.js'))}
+const logSave = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Save activity line', onError: 'continueRegularOutput', credentials: ${FS}, parameters: { method: 'POST', url: '${DB}:commit', authentication: 'predefinedCredentialType', nodeCredentialType: 'googleApi', sendBody: true, specifyBody: 'json', jsonBody: expr('{{ JSON.stringify({ writes: $json.writes }) }}'), options: { timeout: 20000 } } } });
 export default workflow('static-os-webpage-edit', 'Static OS - Website page edit')
   .add(hook).to(who).to(signedIn.onTrue(member).onFalse(refuse))
   .add(member).to(role).to(check).to(ok.onTrue(getP).onFalse(refuse))
   .add(getP).to(found.onTrue(isUpload.onTrue(file.to(upload.to(plan))).onFalse(isLink.onTrue(linkHtml.to(linkRender.to(linkPhotos.to(plan)))).onFalse(isLinkAdd.onTrue(linkList.to(linkGet.to(linkFiles.to(isCombo.onTrue(comboPage.to(comboRender.to(comboFirst.to(linkUp)))).onFalse(linkUp))).add(linkUp).to(plan))).onFalse(isRewrite.onTrue(rewrite.to(plan)).onFalse(plan))))).onFalse(missing))
   .add(plan).to(hasBody.onTrue(save.to(shape)).onFalse(shape))
-  .add(shape).to(reply);
+  .add(shape).to(reply).to(logLine).to(logSave);
 `);

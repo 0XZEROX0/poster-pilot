@@ -59,7 +59,7 @@ xigmatek.com photos. xigmatek.com hangs up on browser User-Agents and only answe
 "Static OS - Website page edit" (`x0OOEzSrhrOEfCtK`, webhook `static-os-webpage-edit`, built by `edit-hook.cjs`) lets
 the app change a product page on static-eg.com without making it again. The app posts form data (`token` = Firebase
 ID token, `action`, `id` = WooCommerce product id, fields). The engine checks the member's role, reads the product and
-answers the page as it is now (`edit_answer.js`).
+answers the page as it is now (`edit_answer.js`). Each saved change also gets a line in the activity log under the person's name (`edit_log.js`).
 
 | action  | permission              | what it does (`edit_plan.js`)                                    |
 |---------|-------------------------|------------------------------------------------------------------|

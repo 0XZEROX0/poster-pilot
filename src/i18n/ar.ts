@@ -2886,4 +2886,10 @@ export const ar: Record<string, string> = {
   'Put the photos on the Static background': 'ضع الصور على خلفية ستاتيك',
   'The main photo shows the case with the first power supply photo you ticked, together on the Static background.': 'الصورة الرئيسية تعرض الكيسة مع أول صورة باور اخترتها، معًا على خلفية ستاتيك.',
   'Adding… (about 15 seconds a photo)': 'جاري الإضافة… (حوالي 15 ثانية لكل صورة)',
+  'Website page made': 'تم إنشاء صفحة على الموقع',
+  'Website page not made': 'لم يتم إنشاء صفحة الموقع',
+  'Website photos changed': 'تم تغيير صور الموقع',
+  'Website title and SEO changed': 'تم تغيير العنوان والـ SEO في الموقع',
+  'Website text written again': 'تمت كتابة نص الموقع من جديد',
+  'Website pages': 'صفحات الموقع',
 }

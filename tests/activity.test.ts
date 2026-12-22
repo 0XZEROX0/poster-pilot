@@ -54,6 +54,13 @@ group('activity by place', () => {
     expect(sectionOf({ app: 'prices', act: 'price.bulk.edit' })).toBe('Changed together')
     expect(sectionOf({ app: 'hr', act: 'hr.penalty_removed' })).toBe('Penalties')
   })
+  it('shows website page changes under Prices with their own words', () => {
+    for (const act of ['website.page', 'website.page.failed', 'website.photos', 'website.seo', 'website.text']) {
+      expect(placeOf({ app: 'prices', act })).toBe('prices')
+      expect(sectionOf({ app: 'prices', act })).toBe('Website pages')
+      expect(actText(act)).not.toBe(act)
+    }
+  })
   it('gives every action the app writes a place, and a section where the place has sections', () => {
     for (const [app, acts] of Object.entries(ACTIVITY_ACTS)) for (const act of acts) {
       const place = placeOf({ app: app as never, act })
