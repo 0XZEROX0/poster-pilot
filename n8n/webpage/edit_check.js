@@ -48,8 +48,10 @@ if (!error && action === 'linkread') {
   if (!out.link) { out.ok = false; out.error = 'Not a page link'; }
 }
 if (!error && action === 'linkadd') {
-  out.urls = [...new Set(String(body.urls || '').split('\n').map(httpUrl).filter(Boolean))].slice(0, 12);
+  out.urls = [...new Set(String(body.urls || '').split('\n').map(httpUrl).filter(Boolean))].slice(0, 20);
   out.main = String(body.main) === '1';
+  // replace = the ticked photos become the page's only photos (the old ones leave the page, they stay in the media library)
+  out.replace = String(body.replace) === '1';
   if (!out.urls.length) { out.ok = false; out.error = 'Pick at least one photo'; }
 }
 if (!error && action === 'rewrite') out.note = str(body.note, 1000);

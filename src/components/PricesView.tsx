@@ -896,6 +896,8 @@ function WebSection({ cat, item, canEdit, onName }: { cat: string; item: PriceIt
   }
   const review = webNeedsReview(item)
   const pending = webPending(item)
+  // A combo (case + power supply): the power supply's name, after the "+".
+  const comboPsu = (x: PriceItem) => (casePsu(x) && x.name.includes('+') ? x.name.slice(x.name.indexOf('+') + 1).trim() : undefined)
   // The page on static-eg.com this product is linked to (or the draft made for it): Fix website page.
   const fixId = (w?.ok ? w.id : undefined) ?? item.webPage?.draft
   // What confirming would change on the website (the app's prices and stock win).
@@ -957,7 +959,7 @@ function WebSection({ cat, item, canEdit, onName }: { cat: string; item: PriceIt
         </div>
       )}
       {picking && <WebPicker start={item.name} onPick={pick} />}
-      {fixId ? <WebPageFix key={fixId} pageId={fixId} canEdit={canEdit} /> : null}
+      {fixId ? <WebPageFix key={fixId} pageId={fixId} canEdit={canEdit} psu={comboPsu(item)} /> : null}
     </section>
   )
 }

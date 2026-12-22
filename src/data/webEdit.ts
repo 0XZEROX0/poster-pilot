@@ -56,8 +56,11 @@ export const saveWebPhotos = (id: number, order: number[]) => call('photos', id,
 export const uploadWebPhoto = (id: number, file: string, main: boolean) => call('upload', id, { file, main: main ? '1' : '0' })
 /** The product photos found on a page (the maker's page or a shop page), to tick which ones to add. */
 export const findLinkPhotos = async (id: number, link: string) => (await ask('linkread', id, { link })).found
-/** Adds the ticked photos from their links (the website downloads them), as main photos or at the end. */
-export const addLinkPhotos = (id: number, urls: string[], main: boolean) => call('linkadd', id, { urls: urls.join('\n'), main: main ? '1' : '0' })
+/**
+ * Adds the ticked photos from their links (the website downloads them), as main photos or at the end. With `replace`
+ * they become the page's only photos (the old ones leave the page; they stay in the website's media library).
+ */
+export const addLinkPhotos = (id: number, urls: string[], main: boolean, replace = false) => call('linkadd', id, { urls: urls.join('\n'), main: main ? '1' : '0', replace: replace ? '1' : '0' })
 /** Saves the title, link and Rank Math fields. */
 export const saveWebSeo = (id: number, seo: WebSeo) => call('seo', id, { ...seo })
 /** Has the description written again by AI, with what to change. Photos and specs stay. */

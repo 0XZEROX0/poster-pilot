@@ -26,7 +26,7 @@ if (c.action === 'upload') {
 if (c.action === 'linkadd') {
   // WooCommerce downloads each photo from its link into the media library
   const added = c.urls.map((src) => ({ src, alt: p.name }));
-  body = { images: c.main ? [...added, ...images] : [...images, ...added] };
+  body = { images: c.replace ? added : c.main ? [...added, ...images] : [...images, ...added] };
 }
 if (c.action === 'seo') {
   const old = String(p.name || '');

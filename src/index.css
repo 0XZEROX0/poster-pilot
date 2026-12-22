@@ -1161,6 +1161,9 @@ button.stock:hover { filter: brightness(1.15); }
 .web-fix-from-link { display: flex; flex-direction: column; gap: 8px; }
 .web-fix-from-link .row-sub { flex-wrap: wrap; gap: 8px; align-items: center; }
 .web-fix-from-link input { flex: 1 1 260px; min-width: 0; }
+.web-fix-group { display: flex; flex-direction: column; gap: 6px; }
+.web-fix-group h5 { margin: 0; font-size: 0.8125rem; }
+.web-fix-group .row-sub { align-items: center; gap: 8px; }
 .web-fix-found li button { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
 .web-fix-field { display: flex; flex-direction: column; gap: 4px; }
 .web-fix-field input, .web-fix-field textarea { width: 100%; min-width: 0; }
