@@ -83,9 +83,21 @@ const layers = isBuild ? products.map(() => -1) : products.map(p => layerFor(p.n
 // 1) Names stacked, one per line. Spec words (size, resolution, Hz, ms, panel type) are taken out of each name (a monitor's specs are shown as icons),
 // but the model name after them is kept; each name is kept to 7 words.
 const SPEC_WORD = /^(?:\d{2}(?:\.\d)?(?:″|”|"|''|in|inch)|\d{2,3}hz|\d+(?:\.\d+)?ms|qhd|fhd|uhd|wqhd|uwqhd|4k|2k|ips|va|tn|oled|qd-oled|w-?oled)$/i;
+// A graphics card name that is too long keeps its memory size (8GB, 16G...), the most important part (user, 2026-12-22): first GDDR6 / GDDR7
+// is dropped, then 'Graphics Card' and 'Edition'. If it is still too long, words go from the end, but never the brand, the chip
+// (RTX 5060 Ti, RX 9060 XT, Arc B580) or the memory size.
+const isCard = s => /\b(?:rtx|gtx|rx|arc|geforce|radeon)\b/i.test(s) && !/\b(?:laptop|notebook|ssd|nvme|ddr[345]|ryzen|core)\b/i.test(s);
+const CARD_KEEP = /^(?:rtx|gtx|rx|arc|ti|xt|xtx|gre|super|[ab]?\d{3,4}(?:ti|xt|xtx)?|[(\[]?\d{1,2}GB?[)\]]?,?)$/i;
+const fitWords = (words, max) => {
+  if (words.length <= max || !isCard(words.join(' '))) return words.slice(0, max);
+  let w = words.join(' ').replace(/\b(\d{1,2})\s+(GB?)\b/ig, '$1$2').split(' ');
+  for (const re of [/^[(\[]?G?DDR\d\w*[)\]]?,?$/i, /^(?:graphics?|video|vga|cards?|edition)$/i]) if (w.length > max) w = w.filter(x => !re.test(x));
+  for (let i = w.length - 1; i > 0 && w.length > max; i--) if (!CARD_KEEP.test(w[i])) w.splice(i, 1);
+  return w.slice(0, max);
+};
 const shorten = raw => {
   const words = String(raw || '').replace(/\bfast\s+ips\b/ig, 'IPS').replace(/\s+/g, ' ').trim().split(' ');
-  const kept = words.filter((w, i) => !(i >= 2 && SPEC_WORD.test(w))).slice(0, 7);
+  const kept = fitWords(words.filter((w, i) => !(i >= 2 && SPEC_WORD.test(w))), 7);
   return kept.join(' ').replace(/[\s,\-\/|+]+$/, '');
 };
 // Versions of one product: the shared name once, and a smaller line naming the versions ("Jungle Panda · Hurricane Panda").
@@ -105,7 +117,7 @@ let specLines = [];
 if (isBuild) {
   const rank = p => { const i = SPEC_ORDER.indexOf(String(p && p.slot || '')); return i < 0 ? 99 : i; };
   const ordered = splitCasePsu(bparts).map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i).map(x => x.p);
-  const names = ordered.map(p => (p.qty > 1 ? p.qty + 'x ' : '') + String(p.name).split(' ').slice(0, 7).join(' ').replace(/(?:\s\+|[\s,\-\/|&])+$/, '')); // keeps '80+'
+  const names = ordered.map(p => (p.qty > 1 ? p.qty + 'x ' : '') + fitWords(String(p.name).split(' '), 7).join(' ').replace(/(?:\s\+|[\s,\-\/|&])+$/, '')); // keeps '80+'
   if (names.length <= 9) specLines = names;
   else for (let i = 0; i < names.length; i++) {
     const a = names[i], b = names[i + 1];
