@@ -67,7 +67,7 @@ answers the page as it is now (`edit_answer.js`).
 | photos  | `prices.webpage.photos` | keeps `order` (comma ids, first = main photo), drops the rest   |
 | upload  | `prices.webpage.photos` | uploads `file` (data URL) to the media library, adds it (`main=1` = first) |
 | linkread | `prices.webpage.photos` | reads a pasted page (`link`; Link HTML, or Link Render in a browser) and answers `found` = its product photos (`link_photos.js`) |
-| linkadd | `prices.webpage.photos` | adds the ticked photo links (`urls`, one per line, max 20); WooCommerce downloads them (`main=1` = first, `replace=1` = only these, old photos leave the page) |
+| linkadd | `prices.webpage.photos` | adds the ticked photo links (`urls`, one per line, max 20); n8n downloads each one (browser User-Agent + Referer; some maker hosts refuse WordPress) and uploads it to the media library (`main=1` = first, `replace=1` = only these, old photos leave the page) |
 | seo     | `prices.webpage.seo`    | name, slug, Rank Math focus / title / description, h4 heading   |
 | rewrite | `prices.webpage.text`   | Claude writes the description again from `note`; kept only if it keeps every photo and the Specifications |
 

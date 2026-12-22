@@ -5,7 +5,7 @@
 //   photos   keep / remove / reorder the photos (first = main photo)
 //   upload   add a photo from the phone or PC (as main photo when asked)
 //   linkread the photos on a page the person pasted (to tick which ones to add)
-//   linkadd  add the ticked photos from their links (the website downloads them; as main photo when asked)
+//   linkadd  add the ticked photos: n8n downloads each one and uploads it to the media library (as main photo, or replace all)
 //   seo      change the title, link (slug), focus keyword, SEO title and meta description
 //   rewrite  Claude writes the description again (photos, links and Specifications kept), with an optional note
 // Every answer is the page as it is after the change (edit_answer.js).
@@ -50,6 +50,11 @@ ${iff('isLink', 'Link photos?', "$('Check request').first().json.action === 'lin
 const linkHtml = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Link HTML', onError: 'continueRegularOutput', parameters: { url: expr("{{ $('Check request').first().json.link }}"), sendHeaders: true, headerParameters: { parameters: [ { name: 'User-Agent', value: '${UA}' }, { name: 'Accept', value: 'text/html,application/xhtml+xml' } ] }, options: { redirect: { redirect: { followRedirects: true, maxRedirects: 5 } }, response: { response: { outputPropertyName: 'data', responseFormat: 'text' } }, timeout: 30000 } } } });
 const linkRender = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Link Render', onError: 'continueRegularOutput', credentials: ${CF}, parameters: { method: 'POST', url: expr("{{ typeof $json.data === 'string' && $json.data.length > 2000 ? 'https://invalid.invalid/' : 'https://api.cloudflare.com/client/v4/accounts/3dd0b278be9f2c2510451057063fe511/browser-rendering/content' }}"), authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', sendBody: true, specifyBody: 'json', jsonBody: expr("{{ JSON.stringify({ url: $('Check request').first().json.link, gotoOptions: { waitUntil: 'networkidle2', timeout: 45000 } }) }}"), options: { timeout: 90000 } } } });
 ${code('linkPhotos', 'Link Photos', rd('link_photos.js'))}
+${iff('isLinkAdd', 'Link add?', "$('Check request').first().json.action === 'linkadd'")}
+${code('linkList', 'Link photo list', rd('edit_link_files.js'))}
+const linkGet = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Download Link Photo', onError: 'continueRegularOutput', parameters: { url: expr('{{ $json.url }}'), sendHeaders: true, headerParameters: { parameters: [ { name: 'User-Agent', value: '${UA}' }, { name: 'Accept', value: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8' }, { name: 'Referer', value: expr('{{ $json.referer }}') } ] }, options: { redirect: { redirect: { followRedirects: true, maxRedirects: 5 } }, response: { response: { responseFormat: 'file', outputPropertyName: 'data' } }, timeout: 60000 } } } });
+${code('linkFiles', 'Link photo files', rd('edit_link_media.js'))}
+const linkUp = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Upload Link Media', onError: 'continueRegularOutput', credentials: ${WP}, parameters: { method: 'POST', url: 'https://static-eg.com/wp-json/wp/v2/media', authentication: 'genericCredentialType', genericAuthType: 'httpBasicAuth', sendHeaders: true, headerParameters: { parameters: [ { name: 'Content-Disposition', value: expr('{{ "attachment; filename=" + $json.fileName }}') }, { name: 'Content-Type', value: expr('{{ $json.mime }}') } ] }, sendBody: true, contentType: 'binaryData', inputDataFieldName: 'data', options: { timeout: 120000 } } } });
 ${iff('isRewrite', 'Rewrite?', "$('Check request').first().json.action === 'rewrite'")}
 const rewrite = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Rewrite Ask', onError: 'continueRegularOutput', credentials: ${AI}, parameters: { method: 'POST', url: 'https://api.anthropic.com/v1/messages', authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', sendHeaders: true, headerParameters: { parameters: [ { name: 'anthropic-version', value: '2026-10-21' }, { name: 'anthropic-beta', value: 'server-side-fallback-2026-07-01' }, { name: 'content-type', value: 'application/json' } ] }, sendBody: true, specifyBody: 'json', jsonBody: ${J(REWRITE)}, options: { timeout: 300000 } } } });
 ${code('plan', 'Plan', rd('edit_plan.js'))}
@@ -60,7 +65,7 @@ ${answer('reply', 'Answer the app', '$json')}
 export default workflow('static-os-webpage-edit', 'Static OS - Website page edit')
   .add(hook).to(who).to(signedIn.onTrue(member).onFalse(refuse))
   .add(member).to(role).to(check).to(ok.onTrue(getP).onFalse(refuse))
-  .add(getP).to(found.onTrue(isUpload.onTrue(file.to(upload.to(plan))).onFalse(isLink.onTrue(linkHtml.to(linkRender.to(linkPhotos.to(plan)))).onFalse(isRewrite.onTrue(rewrite.to(plan)).onFalse(plan)))).onFalse(missing))
+  .add(getP).to(found.onTrue(isUpload.onTrue(file.to(upload.to(plan))).onFalse(isLink.onTrue(linkHtml.to(linkRender.to(linkPhotos.to(plan)))).onFalse(isLinkAdd.onTrue(linkList.to(linkGet.to(linkFiles.to(linkUp.to(plan))))).onFalse(isRewrite.onTrue(rewrite.to(plan)).onFalse(plan))))).onFalse(missing))
   .add(plan).to(hasBody.onTrue(save.to(shape)).onFalse(shape))
   .add(shape).to(reply);
 `);
