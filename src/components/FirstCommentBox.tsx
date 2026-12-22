@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { commentLinkOk, commentMessage, commentStateOf, titleOf } from '../data/logic'
+import { defaultLinkOf, offerPage, productLinks } from '../data/commentLink'
 import { loadWebProducts, usePrices } from '../data/prices'
 import { allowed, backend } from '../data/store'
 import type { CommentTemplate, PhotoComment, Post } from '../data/types'
@@ -12,10 +13,14 @@ import { Chip, Icon, showToast } from './ui'
  * shows links in comments as plain text (they cannot be clicked). The link is part of the editor's unsaved changes
  * and goes out with Save; a link changed after the comment went out changes the comment.
  */
-export function FirstCommentBox({ post, draft, canEdit, onInstagram, templates, onChange, onRetry }: {
+export function FirstCommentBox({ post, draft, canEdit, onInstagram, byDefault = false, fillNow = false, templates, onChange, onRetry }: {
   post: Post
   draft: Post
   canEdit: boolean
+  /** Nobody set or turned off this post's comment yet: the box starts ticked with the product's page. */
+  byDefault?: boolean
+  /** The post already has its time, so its default link goes into the unsaved changes; else it is added once it gets one. */
+  fillNow?: boolean
   /** Saved texts for before and after the link, to pick from. */
   templates: CommentTemplate[]
   /** The post goes to Instagram too (a poster always does; a text, photo or video post when its places say so). */
@@ -23,8 +28,11 @@ export function FirstCommentBox({ post, draft, canEdit, onInstagram, templates, 
   onChange: (patch: Partial<Post>) => void
   onRetry: () => void
 }) {
-  const link = draft.firstComment ?? ''
-  const [open, setOpen] = useState(Boolean(link))
+  // The product's page the comment gets by itself, shown until the person changes something here.
+  const [suggested, setSuggested] = useState('')
+  const waiting = byDefault && !fillNow && draft.firstComment === undefined
+  const link = draft.firstComment ?? (waiting ? suggested : '')
+  const [open, setOpen] = useState(Boolean(link) || (byDefault && draft.firstComment !== ''))
   const before = draft.commentBefore ?? ''
   const after = draft.commentAfter ?? ''
   const saved = (post.firstComment ?? '') === link.trim() && !!post.commentIg === !!draft.commentIg
@@ -44,14 +52,17 @@ export function FirstCommentBox({ post, draft, canEdit, onInstagram, templates, 
       {open && (
         <>
           <CommentFields post={post} canEdit={canEdit} templates={templates} link={link} before={before} after={after}
-            onChange={(c) => onChange({ ...(c.link !== undefined ? { firstComment: c.link } : {}), ...(c.before !== undefined ? { commentBefore: c.before } : {}), ...(c.after !== undefined ? { commentAfter: c.after } : {}) })} />
+            onSuggest={waiting ? setSuggested : undefined}
+            onChange={(c) => onChange({ firstComment: c.link ?? (link || draft.firstComment), ...(c.before !== undefined ? { commentBefore: c.before } : {}), ...(c.after !== undefined ? { commentAfter: c.after } : {}) })} />
           {onInstagram && (
             <label className="check">
-              <input type="checkbox" checked={!!draft.commentIg} disabled={!canEdit} onChange={(e) => onChange({ commentIg: e.target.checked })} />
+              <input type="checkbox" checked={!!draft.commentIg} disabled={!canEdit} onChange={(e) => onChange({ firstComment: link || draft.firstComment, commentIg: e.target.checked })} />
               <span>{t('Also comment on Instagram (the link shows as text there and cannot be clicked)')}</span>
             </label>
           )}
-          {!saved && <p className="hint">{t('After saving, the link is posted as the first comment a few minutes after the post goes out.')}</p>}
+          {waiting && suggested && <p className="hint">{t('This link is posted as the first comment by itself once the post is approved with a date and time. Untick to post without it.')}</p>}
+          {!link.trim() && canEdit && <p className="hint">{t('No link yet: choose or paste one, or the post goes out without a comment.')}</p>}
+          {!saved && !waiting && link.trim() && <p className="hint">{t('After saving, the link is posted as the first comment a few minutes after the post goes out.')}</p>}
         </>
       )}
       {!open && post.commentId && !saved && <p className="hint">{t('After saving, the comment is taken off the post.')}</p>}
@@ -68,10 +79,12 @@ export function FirstCommentBox({ post, draft, canEdit, onInstagram, templates, 
  * The parts of one comment: a template, the text before, the product link (picked from the post's products or pasted),
  * the text after, and how the comment will read. Shared by the post's own first comment and each photo of an album.
  */
-function CommentFields({ post, canEdit, templates, link, before, after, onChange }: {
+function CommentFields({ post, canEdit, templates, link, before, after, onSuggest, onChange }: {
   post: Post
   canEdit: boolean
   templates: CommentTemplate[]
+  /** Takes the default link instead of `onChange` while the comment is not part of the unsaved changes. */
+  onSuggest?: (url: string) => void
   link: string
   before: string
   after: string
@@ -85,7 +98,7 @@ function CommentFields({ post, canEdit, templates, link, before, after, onChange
         <span>{t('Text before the link')}</span>
         <textarea dir="auto" rows={2} maxLength={1000} disabled={!canEdit} value={before} onChange={(e) => onChange({ before: e.target.value })} />
       </label>
-      {canEdit && <ProductLinks post={post} link={link} onPick={(url) => onChange({ link: url })} />}
+      {canEdit && <ProductLinks post={post} link={link} onAuto={onSuggest ?? ((url) => onChange({ link: url }))} onPick={(url) => onChange({ link: url })} />}
       <label>
         <span>{t('Link')}</span>
         <input type="url" dir="ltr" inputMode="url" placeholder="https://static-eg.com/product/..." disabled={!canEdit} value={link} onChange={(e) => onChange({ link: e.target.value })} />
@@ -160,40 +173,37 @@ export function PhotoCommentsBox({ post, draft, canEdit, templates, designOf, on
   )
 }
 
-const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase()
+/** The page addresses are all known (the ones the price list does not have were looked up). */
+const canFill = (own: { url: string }[], pages: Map<number, string> | null) => own.every((l) => l.url) || pages !== null
 
 /**
- * The website pages of the post's products, from their confirmed links in the price list, plus the offer's own page when
+ * The website pages of the post's products (and every part of a PC build), from their confirmed links in the price list, plus the offer's own page when
  * "Also add to the website" made one. One link fills the box by itself when it is empty; several are offered in a list.
  */
-function ProductLinks({ post, link, onPick }: { post: Post; link: string; onPick: (url: string) => void }) {
+function ProductLinks({ post, link, onAuto, onPick }: { post: Post; link: string; onAuto: (url: string) => void; onPick: (url: string) => void }) {
   const { cats } = usePrices()
   const [pages, setPages] = useState<Map<number, string> | null>(null)
-  const linked = useMemo(() => {
-    const names = new Set(post.items.map((it) => norm(it.name)))
-    const out: { name: string; id: number; url: string }[] = []
-    for (const c of cats) for (const it of c.items) if (it.web?.ok && names.has(norm(it.name))) out.push({ name: it.name, id: it.web.id, url: it.web.url ?? '' })
-    return out
-  }, [cats, post.items])
+  const { own, parts } = useMemo(() => productLinks(post, cats), [cats, post.items, post.build])
   // Links saved without their page address: the address comes from the website's product list (one read, only then).
-  const needPages = linked.some((l) => !l.url)
+  const needPages = [...own, ...parts].some((l) => !l.url)
   useEffect(() => {
     if (!needPages || pages) return
     loadWebProducts().then((list) => setPages(new Map(list.map((p) => [p.id, p.url]))), () => setPages(new Map()))
   }, [needPages, pages])
   const choices = useMemo(() => {
     const out: { label: string; url: string }[] = []
-    if (post.webLink && (post.webAdd === 'live' || post.webAdd === 'scheduled')) out.push({ label: t('This offer on the website'), url: post.webLink })
-    for (const l of linked) {
+    if (offerPage(post)) out.push({ label: t('This offer on the website'), url: offerPage(post) })
+    for (const l of [...own, ...parts]) {
       const url = l.url || pages?.get(l.id) || ''
       if (url && !out.some((o) => o.url === url)) out.push({ label: l.name, url })
     }
     return out
-  }, [linked, pages, post.webLink, post.webAdd])
-  // An empty box takes the only link there is.
+  }, [own, parts, pages, post.webLink, post.webAdd])
+  // An empty box takes the offer's page, or the product's when there is only one. A build's other parts are only offered.
+  const auto = canFill(own, pages) ? defaultLinkOf(post, own.map((l) => ({ url: l.url || pages?.get(l.id) || '' }))) : ''
   useEffect(() => {
-    if (!link && choices.length === 1) onPick(choices[0].url)
-  }, [choices])
+    if (!link && auto) onAuto(auto)
+  }, [auto])
   if (choices.length < 2) return null
   return (
     <label>
