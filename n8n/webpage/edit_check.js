@@ -55,6 +55,8 @@ if (!error && action === 'linkadd') {
   // combo: this ticked power supply photo is put into the main photo beside the case (the first ticked case photo)
   out.mix = httpUrl(body.mix);
   if (out.mix && !out.urls.includes(out.mix)) out.mix = '';
+  // onStatic = each photo is put on the Static background (default; the app sends onStatic=0 to keep the photos as they are)
+  out.onStatic = String(body.onStatic) !== '0';
   if (!out.urls.length) { out.ok = false; out.error = 'Pick at least one photo'; }
 }
 if (!error && action === 'rewrite') out.note = str(body.note, 1000);

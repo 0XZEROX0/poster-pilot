@@ -28,6 +28,8 @@ export function WebPageFix({ pageId, canEdit, psu }: { pageId: number; canEdit: 
   const [found, setFound] = useState<{ title: string; urls: string[] }[] | null>(null)
   const [ticked, setTicked] = useState<string[]>([])
   const [replace, setReplace] = useState(true)
+  // the photos are put on the Static background (like every photo the page maker makes)
+  const [onStatic, setOnStatic] = useState(true)
   if (!canEdit || !webFixing() || !WEB_FIX_PERMS.some((p) => allowed(p))) return null
 
   const show = (p: WebPageNow) => {
@@ -99,7 +101,7 @@ export function WebPageFix({ pageId, canEdit, psu }: { pageId: number; canEdit: 
   const mix = (main || replace) && ticked.some((u) => caseUrls.includes(u) && !psuUrls.includes(u)) ? ticked.find((u) => psuUrls.includes(u) && !caseUrls.includes(u)) || '' : ''
   const addTicked = async () => {
     // in the order they were ticked: the first ticked is the main photo
-    if (await run('add', () => addLinkPhotos(pageId, ticked, main || replace, replace, mix), replace ? 'The website page now has the new photos.' : 'Photos added to the website page.')) {
+    if (await run('add', () => addLinkPhotos(pageId, ticked, main || replace, replace, mix, onStatic), replace ? 'The website page now has the new photos.' : 'Photos added to the website page.')) {
       setFound(null)
       setTicked([])
       setLink('')
@@ -205,9 +207,10 @@ export function WebPageFix({ pageId, canEdit, psu }: { pageId: number; canEdit: 
                         <p className="hint">{replace
                           ? t('The page keeps only the photos you tick, in the order you tick them. The first one becomes the main photo. The old photos leave the page.')
                           : main ? t('The photos are added in the order you tick them. The first one becomes the main photo.') : t('The photos are added at the end, in the order you tick them.')}</p>
-                        {mix && <p className="hint">{t('The main photo shows the case with the first power supply photo you ticked, together on white.')}</p>}
+                        <label className="check-line"><input type="checkbox" checked={onStatic} disabled={!!busy} onChange={(e) => setOnStatic(e.target.checked)} /> {t('Put the photos on the Static background')}</label>
+                        {mix && <p className="hint">{onStatic ? t('The main photo shows the case with the first power supply photo you ticked, together on the Static background.') : t('The main photo shows the case with the first power supply photo you ticked, together on white.')}</p>}
                         <div className="web-actions">
-                          <button type="button" className="btn btn-primary" disabled={!!busy || ticked.length === 0} onClick={addTicked}><Icon name="plus" size={18} />{busy === 'add' ? t('Adding… (the website downloads them)') : `${replace ? t('Use the ticked photos') : t('Add the ticked photos')} (${ticked.length})`}</button>
+                          <button type="button" className="btn btn-primary" disabled={!!busy || ticked.length === 0} onClick={addTicked}><Icon name="plus" size={18} />{busy === 'add' ? (onStatic ? t('Adding… (about 15 seconds a photo)') : t('Adding… (the website downloads them)')) : `${replace ? t('Use the ticked photos') : t('Add the ticked photos')} (${ticked.length})`}</button>
                         </div>
                       </>
                     )}
