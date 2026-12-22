@@ -52,6 +52,9 @@ if (!error && action === 'linkadd') {
   out.main = String(body.main) === '1';
   // replace = the ticked photos become the page's only photos (the old ones leave the page, they stay in the media library)
   out.replace = String(body.replace) === '1';
+  // combo: this ticked power supply photo is put into the main photo beside the case (the first ticked case photo)
+  out.mix = httpUrl(body.mix);
+  if (out.mix && !out.urls.includes(out.mix)) out.mix = '';
   if (!out.urls.length) { out.ok = false; out.error = 'Pick at least one photo'; }
 }
 if (!error && action === 'rewrite') out.note = str(body.note, 1000);

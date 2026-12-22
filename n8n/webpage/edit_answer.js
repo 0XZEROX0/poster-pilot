@@ -11,7 +11,8 @@ return [{ json: {
   ok: !error,
   error,
   found: link ? link.found : undefined,
-  skipped: (() => { try { const c = $('Check request').first().json; return c.action === 'linkadd' ? c.urls.length - $('Upload Link Media').all().filter((x) => x.json && x.json.id).length : 0; } catch (e) { return 0; } })(),
+  combo: (() => { try { return $('Combo photo first').all().some((x) => x.json && x.json.combo); } catch (e) { return undefined; } })(),
+  skipped: (() => { try { const c = $('Check request').first().json; return c.action === 'linkadd' ? Math.max(0, c.urls.length - $('Upload Link Media').all().filter((x) => x.json && x.json.id && !x.json.combo).length) : 0; } catch (e) { return 0; } })(),
   product: {
     id: p.id, name: p.name, slug: p.slug, status: p.status, permalink: p.permalink,
     images: (p.images || []).map((im) => ({ id: im.id, src: im.src, alt: im.alt })),

@@ -92,9 +92,14 @@ export function WebPageFix({ pageId, canEdit, psu }: { pageId: number; canEdit: 
   }
   const tick = (u: string) => setTicked((x) => (x.includes(u) ? x.filter((y) => y !== u) : [...x, u]))
   const tickAll = (urls: string[]) => setTicked((x) => [...x, ...urls.filter((u) => !x.includes(u))])
+  // a combo's main photo shows the case and its power supply together: the first ticked power supply photo is put
+  // beside the first ticked case photo in one picture (made by n8n)
+  const psuUrls = psu && found ? found.find((g) => g.title === t('Power supply photos'))?.urls || [] : []
+  const caseUrls = psu && found ? found.find((g) => g.title === t('Case photos'))?.urls || [] : []
+  const mix = (main || replace) && ticked.some((u) => caseUrls.includes(u) && !psuUrls.includes(u)) ? ticked.find((u) => psuUrls.includes(u) && !caseUrls.includes(u)) || '' : ''
   const addTicked = async () => {
     // in the order they were ticked: the first ticked is the main photo
-    if (await run('add', () => addLinkPhotos(pageId, ticked, main || replace, replace), replace ? 'The website page now has the new photos.' : 'Photos added to the website page.')) {
+    if (await run('add', () => addLinkPhotos(pageId, ticked, main || replace, replace, mix), replace ? 'The website page now has the new photos.' : 'Photos added to the website page.')) {
       setFound(null)
       setTicked([])
       setLink('')
@@ -200,6 +205,7 @@ export function WebPageFix({ pageId, canEdit, psu }: { pageId: number; canEdit: 
                         <p className="hint">{replace
                           ? t('The page keeps only the photos you tick, in the order you tick them. The first one becomes the main photo. The old photos leave the page.')
                           : main ? t('The photos are added in the order you tick them. The first one becomes the main photo.') : t('The photos are added at the end, in the order you tick them.')}</p>
+                        {mix && <p className="hint">{t('The main photo shows the case with the first power supply photo you ticked, together on white.')}</p>}
                         <div className="web-actions">
                           <button type="button" className="btn btn-primary" disabled={!!busy || ticked.length === 0} onClick={addTicked}><Icon name="plus" size={18} />{busy === 'add' ? t('Adding… (the website downloads them)') : `${replace ? t('Use the ticked photos') : t('Add the ticked photos')} (${ticked.length})`}</button>
                         </div>
