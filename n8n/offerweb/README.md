@@ -22,13 +22,18 @@ the Static Friday bundle offers were added by hand (product 13040, Ultra 5 225F 
 ## n8n: "Static OS - Offer to website" `VxHTLa1Rv6xqbgH8` (folder Posters & Facebook)
 
 `When app asks` / hourly safety run (minute 7) / manual -> runQuery posts where webAdd in (asked, working, remove,
-scheduled) -> `Plan` -> `Claim posts` (webAdd working, updateTime precondition) -> `Read brands` -> `Build` ->
+scheduled) -> `Plan` -> `Claim posts` (webAdd working, updateTime precondition) -> `Read brands` ->
+`Read website categories` -> `Read accessory lists` -> `Build` ->
 `Website call?` -> `Send to website` (POST /wc/v3/products or /products/{id}) -> `Keep answer` -> `Result` -> `Save result`.
 
 - Product: simple, name = items joined " + " (versions-of-one posts: their title), regular price = Price before,
-  sale price = Price after (no sale when Price before is not higher), in stock, reviews off, category STATIC FRIDAY
-  797 only, brands from the post's companies and brand names found in the name, description = the name as a centred
-  `<h4>`, Rank Math focus keyword = name, primary category 797, the poster as the only photo.
+  sale price = Price after (no sale when Price before is not higher), in stock, reviews off, one category (below), brands from the post's companies and brand names found in the name, description = the name as a centred
+  `<h4>`, Rank Math focus keyword = name, primary category = that category, the poster as the only photo.
+- Category (2026-12-22; it was always STATIC FRIDAY 797, which was since deleted on the website): a PC build (post.build,
+  offerType build, or a price list build) -> Builds 665; more than one product, or a price list bundle -> Bundles 673;
+  one product or versions of one -> its own category (table in ../webpage/web_category.js, put in front of build.js).
+  Accessories are all "Acc" on an offer, so `Read accessory lists` finds the kind. A category made in the app is matched
+  by name; an unknown one is left to the website.
 - When: a post already published goes live at once. Otherwise the product is sent with `date_created_gmt` = the
   post's date and time; WordPress keeps it as status `future` (tested 2026-11-23, product 13042, trashed) and
   publishes it by itself at that minute. The hourly run re-publishes a `scheduled` one 5 minutes after its time as a

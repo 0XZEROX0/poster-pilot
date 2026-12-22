@@ -72,3 +72,7 @@ answers the page as it is now (`edit_answer.js`). Each saved change also gets a 
 | rewrite | `prices.webpage.text`   | Claude writes the description again from `note`; kept only if it keeps every photo and the Specifications |
 
 Every change also needs `prices.edit`; the owner may do everything (`edit_check.js`).
+
+Website category (2026-12-22): web_category.js goes in front of assemble_product.js in the "Assemble Product" node (and of
+../offerweb/build.js in the "Build" node). The product's price list category decides where its page goes; the AI's choice
+is used only when the price list does not say (other accessories, categories made in the app).

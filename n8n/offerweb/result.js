@@ -38,13 +38,13 @@ if (j.call) {
     } else if (a.status === 'future' || (a.status === 'publish' && j.at)) {
       // Sent with the post's future time: WordPress holds it as scheduled (its answer may still say "publish").
       state = 'scheduled';
-      note = 'Goes live on the website with the post.';
+      note = 'Goes live on the website with the post' + (j.category ? ', in ' + j.category : '') + '.';
       set('webLive', { booleanValue: false });
       set('webAt', S(j.at));
       log = ['website.scheduled', j.at];
     } else if (a.status === 'publish') {
       state = 'live';
-      note = 'Live on the website.';
+      note = 'Live on the website' + (j.category ? ', in ' + j.category : '') + '.';
       set('webLive', { booleanValue: true });
       set('webAt', S(when));
       log = ['website.live', ''];

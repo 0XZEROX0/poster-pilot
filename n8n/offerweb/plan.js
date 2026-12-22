@@ -66,7 +66,8 @@ for (const j of $input.all().map(i => i.json)) {
   const items = Array.isArray(f.items) ? f.items : [];
   posts.push(Object.assign({
     id, name: d.name,
-    items: items.map(it => ({ name: clean(it && it.name), label: clean(it && it.label) })),
+    items: items.map(it => ({ name: clean(it && it.name), label: clean(it && it.label), category: clean(it && it.category) })),
+    build: !!f.build || clean(f.offerType) === 'build',
     variants: f.variants === true, title: clean(f.title), company: clean(f.company),
     priceBefore: clean(f.priceBefore), priceAfter: clean(f.priceAfter),
     posterUrl: clean(f.posterUrl), webPoster: clean(f.webPoster), productId, live,
