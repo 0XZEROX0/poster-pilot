@@ -19,7 +19,9 @@ const find = ${fsPost('Find posts for the website', ':runQuery', J(J(QUERY)), ',
 const plan = ${code('Plan', 'plan.js')};
 const claim = ${fsPost('Claim posts', ':batchWrite', "expr('{{ { writes: $json.writes } }}')", ', retryOnFail: true, maxTries: 3, waitBetweenTries: 3000')};
 const brands = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Read brands', executeOnce: true, retryOnFail: true, maxTries: 2, waitBetweenTries: 3000, credentials: ${WOO}, parameters: { method: 'GET', url: 'https://static-eg.com/wp-json/wc/v3/products/brands?per_page=100&_fields=id,name,slug', authentication: 'predefinedCredentialType', nodeCredentialType: 'wooCommerceApi', options: { timeout: 60000 } } } });
-const build = node({ type: 'n8n-nodes-base.code', version: 2, config: { name: 'Build', parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: ${J(rd('build.js'))} } } });
+const cats = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Read website categories', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', retryOnFail: true, maxTries: 2, waitBetweenTries: 3000, credentials: ${WOO}, parameters: { method: 'GET', url: 'https://static-eg.com/wp-json/wc/v3/products/categories?per_page=100&_fields=id,name,slug', authentication: 'predefinedCredentialType', nodeCredentialType: 'wooCommerceApi', options: { timeout: 60000 } } } });
+const accs = ${fsPost('Read accessory lists', ':batchGet', J(J({ documents: ['keyboard', 'mouse', 'pad', 'headset', 'gamepad', 'stand', 'speaker', 'acc'].map(id => DB.replace('https://firestore.googleapis.com/v1/', '') + '/prices/' + id), mask: { fieldPaths: ['items'] } })), ", executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', retryOnFail: true, maxTries: 2, waitBetweenTries: 3000")};
+const build = node({ type: 'n8n-nodes-base.code', version: 2, config: { name: 'Build', parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: ${J(rd('../webpage/web_category.js') + rd('build.js'))} } } });
 const call = ifElse({ version: 2.2, config: { name: 'Website call?', parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [ { leftValue: expr('{{ $json.call }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } } ], combinator: 'and' } } } });
 const send = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Send to website', onError: 'continueRegularOutput', credentials: ${WOO}, notes: 'POST /products makes the product, POST /products/{id} changes it. No retry: the website fetches the poster during this call.', parameters: { method: 'POST', url: expr('{{ $json.url }}'), authentication: 'predefinedCredentialType', nodeCredentialType: 'wooCommerceApi', sendBody: true, contentType: 'json', specifyBody: 'json', jsonBody: expr('{{ JSON.stringify($json.body) }}'), options: { timeout: 120000, batching: { batch: { batchSize: 1, batchInterval: 1000 } } } } } });
 const keep = ${code('Keep answer', 'keep.js', true)};
@@ -36,7 +38,7 @@ export default workflow('static-os-offer-website', 'Static OS - Offer to website
   .add(asked).to(find)
   .add(hourly).to(find)
   .add(manual).to(find)
-  .add(find).to(plan).to(claim).to(brands).to(build).to(call.onTrue(send.to(keep.to(result))).onFalse(result))
+  .add(find).to(plan).to(claim).to(brands).to(cats).to(accs).to(build).to(call.onTrue(send.to(keep.to(result))).onFalse(result))
   .add(result).to(save)
   .add(hook).to(readPost).to(check).to(okPoster.onTrue(download.to(give)).onFalse(refuse));
 `);

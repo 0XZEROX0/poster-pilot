@@ -1752,7 +1752,7 @@ export const ar: Record<string, string> = {
   "In front": "في الأمام",
   "Saving makes the poster again with the products in this order. It comes back to Review; its date and time stay.": "الحفظ يصنع البوستر من جديد بالمنتجات بهذا الترتيب. يرجع للمراجعة، ويبقى التاريخ والوقت.",
   "Also add to the website": "أضفه أيضًا إلى الموقع",
-  "After saving, the offer is added to static-eg.com under Static Friday with the poster as its photo. It goes live when the post goes out.": "بعد الحفظ يُضاف العرض إلى static-eg.com في قسم Static Friday والبوستر صورته. يظهر على الموقع مع نزول البوست.",
+  "After saving, the offer is added to static-eg.com with the poster as its photo: a PC build goes in Builds, a bundle in Bundles, and one product in its own category. It goes live when the post goes out.": "بعد الحفظ يُضاف العرض إلى static-eg.com والبوستر صورته: تجميعة الكمبيوتر في قسم Builds، والباندل في قسم Bundles، والمنتج الواحد في قسمه. يظهر على الموقع مع نزول البوست.",
   "After saving, the offer is hidden on the website again (kept as a draft there).": "بعد الحفظ يُخفى العرض من الموقع (يبقى مسودة هناك).",
   "Being added to the website": "جاري الإضافة إلى الموقع",
   "On the website from": "على الموقع من",

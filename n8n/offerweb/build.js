@@ -2,10 +2,39 @@
 // that failed its precondition, because the post changed meanwhile, is left for the next run).
 // The product is made like the Static Friday bundle offers added by hand (product 13040, 2026-11-23): simple product,
 // name = the products joined with " + ", Price before crossed out (regular price) and Price after (sale price), in
-// stock, reviews off, category STATIC FRIDAY (797) only, the brands of its products, the poster as its one photo,
-// description = the name as a centred heading, Rank Math focus keyword = the name, primary category 797.
+// stock, reviews off, one category (see categoryOf), the brands of its products, the poster as its one photo,
+// description = the name as a centred heading, Rank Math focus keyword = the name, primary category = that category.
 // A product with a date in the future is held by WordPress as "scheduled" and goes live by itself at that minute.
-const CATEGORY = 797;
+// Category: a PC build goes in Builds, more than one product in Bundles, one product (or versions of one) in its own
+// category. web_category.js (in front of this code) has the table; the accessories all have the category "Acc" on an
+// offer, so the price list says which kind it is. A category made in the app is matched by name with the website's.
+const BUILDS = 665, BUNDLES = 673;
+const rowsOf = n => { try { return $(n).all().map(i => i.json); } catch (e) { return []; } };
+const webCats = rowsOf('Read website categories').filter(c => c && c.id && c.name);
+const same = s => String(s || '').toLowerCase().replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+const accessory = {};
+for (const r of rowsOf('Read accessory lists')) {
+  const d = r && r.found;
+  const items = d && d.fields && d.fields.items && d.fields.items.mapValue && d.fields.items.mapValue.fields || {};
+  for (const k of Object.keys(items)) {
+    const nm = ((items[k].mapValue || {}).fields || {}).name;
+    if (nm && nm.stringValue) accessory[same(nm.stringValue)] = d.name.split('/').pop();
+  }
+}
+const categoryOf = p => {
+  const one = p.items[0] || {};
+  const single = p.variants || p.items.length === 1;
+  let id = 0, label = '';
+  if (p.build || (single && /^(pc|pc builds?)$/i.test(one.category)) || (single && /^pc build\s*:/i.test(one.name))) { id = BUILDS; label = 'builds'; }
+  else if (!single || /bundle/i.test(one.category) || /^bundle\s*:/i.test(one.name)) { id = BUNDLES; label = 'bundles'; }
+  else {
+    label = same(one.category);
+    id = webCategoryOf(/^acc$/i.test(one.category) ? accessory[same(one.name)] || 'acc' : one.category, one.name);
+  }
+  // A category that was deleted on the website (or one made in the app): the website's category with that name.
+  if (id && (!webCats.length || webCats.some(c => c.id === id))) return webCats.find(c => c.id === id) || { id, name: '' };
+  return webCats.find(c => same(c.name) === label) || null;
+};
 // The website takes a photo only from a link that ends in .jpg, so the poster is served by this workflow's own
 // webhook (it checks that the post is being added right now, and that the file is that post's poster).
 const POSTER = 'https://static-server.tail0ea3a8.ts.net/webhook/d4c1dd09-58b2-4dce-8b84-26010d881e3b/offer-poster/';
@@ -37,14 +66,18 @@ plan.posts.forEach((p, i) => {
   const companies = p.company.split('+').map(c => words(c).trim()).filter(Boolean);
   const hay = words(name);
   const picked = brands.filter(b => companies.includes(words(b.name).trim()) || companies.includes(words(b.slug).trim()) || hay.includes(words(b.name)));
+  const category = categoryOf(p);
+  job.category = category ? String(category.name).replace(/&amp;/g, '&') : '';
   const body = {
     name, type: 'simple', status: 'publish', catalog_visibility: 'visible',
     regular_price: String(sale ? before : (after || before)), sale_price: sale ? String(after) : '',
     description: '<h4 style="text-align: center">' + esc(name) + '</h4>', short_description: '',
-    categories: [{ id: CATEGORY }], brands: picked.map(b => ({ id: b.id })),
+    brands: picked.map(b => ({ id: b.id })),
     stock_status: 'instock', manage_stock: false, reviews_allowed: false,
-    meta_data: [{ key: 'rank_math_focus_keyword', value: name }, { key: 'rank_math_primary_product_cat', value: String(CATEGORY) }],
+    meta_data: [{ key: 'rank_math_focus_keyword', value: name }, { key: 'rank_math_primary_product_cat', value: category ? String(category.id) : '' }],
   };
+  // Not known: the website puts a new product in its Uncategorized, and an old one stays where it is.
+  if (category) body.categories = [{ id: category.id }];
   // A new photo only for a new product or a new poster (each upload adds a file to the website's media library).
   if (!p.productId || p.webPoster !== p.posterUrl) body.images = [{ src: POSTER + p.id + '-' + p.driveId.replace(/[^A-Za-z0-9]/g, '').slice(-8) + '-' + slug(name) + '.jpg', name, alt: name }];
   // Not live yet: it goes live at the post's time (WordPress holds it as scheduled), or now.

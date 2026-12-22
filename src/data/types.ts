@@ -169,7 +169,7 @@ export type Post = {
   /** Engine only: what Facebook and Instagram answered, with the Cairo time. */
   takeDownNote?: string
   /**
-   * "Also add to the website": the offer goes on static-eg.com as a product under Static Friday, with the poster as its
+   * "Also add to the website": the offer goes on static-eg.com as a product in its own category, with the poster as its
    * photo, Price before crossed out and Price after as the price. It goes live when the post goes out.
    * The app writes 'asked' (on, or something changed) or 'remove' (off); the engine then writes where it stands:
    * 'working', 'waiting' (no approved poster or no date and time yet), 'scheduled' (made, goes live at webAt),

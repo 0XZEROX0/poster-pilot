@@ -287,7 +287,8 @@ return rows.map((row, i) => {
       brand,
       brandId: row.json.brandId || 0,
       category,
-      categoryId: key ? CATEGORY_IDS[key] : 0,
+      // the category the product has in the price list; the AI's choice only when that does not say
+      categoryId: ((id) => (id && id !== 28 ? id : (key && CATEGORY_IDS[key]) || id))(webCategoryOf(row.json.cat, originalName)),
       isMonitor,
       shortDescription: isMonitor ? buildMonitorShortDescription(brand, a.monitor_attributes) : '',
       attributes: buildAttributes(category, a, row.json.brandName, gpuByName[normKey(originalName)]),
