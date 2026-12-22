@@ -2882,4 +2882,5 @@ export const ar: Record<string, string> = {
   'The page keeps only the photos you tick, in the order you tick them. The first one becomes the main photo. The old photos leave the page.': 'الصفحة تحتفظ فقط بالصور التي اخترتها، بترتيب اختيارك. أول صورة تصبح الرئيسية. الصور القديمة تُحذف من الصفحة.',
   'Use the ticked photos': 'استخدم الصور المختارة',
   'The website page now has the new photos.': 'صفحة الموقع فيها الصور الجديدة الآن.',
+  'The main photo shows the case with the first power supply photo you ticked, together on white.': 'الصورة الرئيسية تعرض الكيسة مع أول صورة باور اخترتها، معًا على خلفية بيضاء.',
 }
