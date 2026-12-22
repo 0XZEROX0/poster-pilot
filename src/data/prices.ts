@@ -887,6 +887,19 @@ function hold() {
   }
 }
 
+/** The price list once, for work outside a screen: what is loaded already, else after a short wait (empty when it does not come). */
+export function pricesOnce(waitMs = 10_000): Promise<PriceCategory[]> {
+  if (state.loaded && stop) return Promise.resolve(state.cats)
+  return new Promise((resolve) => {
+    const release = hold()
+    const done = () => { clearTimeout(timer); listeners.delete(check); release(); resolve(state.cats) }
+    const check = () => { if (state.loaded) done() }
+    const timer = setTimeout(done, waitMs)
+    listeners.add(check)
+    check()
+  })
+}
+
 /** The price list, live, while the calling screen is open. */
 export function usePrices(): PriceState {
   useEffect(hold, [])

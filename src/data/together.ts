@@ -78,7 +78,9 @@ export function togetherCaption(posts: Post[], templates: CaptionTemplate[]): st
   // The lines every caption ends with, compared without spaces at the ends.
   let tail = 0
   const shortest = Math.min(...captions.map((c) => c.length))
-  while (tail < shortest && captions.every((c) => c[c.length - 1 - tail].trim() === captions[0][captions[0].length - 1 - tail].trim())) tail++
+  // A listed product (🔵 or 🟠, not the price) is never shared: two builds with the same last part both keep it.
+  const product = (line: string) => /^(🔵|🟠)/u.test(line.trim()) && !/^(🔵|🟠)\s*[\d,٬]+\s*EGP$/u.test(line.trim())
+  while (tail < shortest && !product(captions[0][captions[0].length - 1 - tail]) && captions.every((c) => c[c.length - 1 - tail].trim() === captions[0][captions[0].length - 1 - tail].trim())) tail++
   // A caption that is all shared lines keeps its last line as its own text.
   if (tail === shortest) tail = Math.max(0, shortest - 1)
   const own = captions.map((c) => c.slice(0, c.length - tail).join('\n').trim()).filter(Boolean)

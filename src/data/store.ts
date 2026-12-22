@@ -7,7 +7,9 @@ import { createFirestoreBackend } from './firestoreBackend'
 import { createLocalBackend } from './localBackend'
 import { loadProfiles, myNameFor, pruneGone, syncMyProfile } from './profiles'
 import { askToJoin, cancelRequest, findAccess, POST_PAGES, watchMembership, zonesFor, type Access, type Page, type Perm, type Standing } from './team'
-import { emptyData, type Data } from './types'
+import { commentDueNow, defaultLinkOf, productLinks } from './commentLink'
+import { commentLinkOk, commentPatch } from './logic'
+import { emptyData, type Data, type Post } from './types'
 import { showToast } from '../components/ui'
 import { t } from '../i18n'
 import { forgetKept } from './kept'
@@ -46,7 +48,32 @@ function guarded(b: Backend): Backend {
       else reportAppError('Save', e)
       throw e
     })
-  return { ...b, addPost: tell(b.addPost), updatePost: tell(b.updatePost), postTogether: tell(b.postTogether), removePost: tell(b.removePost), saveTemplates: tell(b.saveTemplates) }
+  const updatePost = tell(b.updatePost)
+  // The first comment is on by default: a post approved with its date and time gets its product's page as its comment.
+  const withComment: Backend['updatePost'] = async (id, patch) => {
+    const before = state.data.posts.find((p) => p.id === id)
+    const due = commentDueNow(before, patch) && allowed('schedule') && allowed('schedule.comment')
+    await updatePost(id, patch)
+    if (due) void addDefaultComment(b, before!)
+  }
+  return { ...b, addPost: tell(b.addPost), updatePost: withComment, postTogether: tell(b.postTogether), removePost: tell(b.removePost), saveTemplates: tell(b.saveTemplates) }
+}
+
+/** A change of its own after the post's, so a problem here never stops the approval or the new time. */
+async function addDefaultComment(b: Backend, post: Post) {
+  try {
+    const { loadWebProducts, pricesOnce } = await import('./prices')
+    const { own } = productLinks(post, await pricesOnce())
+    // Links saved without their page address: it comes from the website's product list.
+    const pages = own.some((l) => !l.url) ? new Map((await loadWebProducts()).map((w) => [w.id, w.url])) : null
+    const link = defaultLinkOf(post, own.map((l) => ({ url: l.url || pages?.get(l.id) || '' })))
+    const now = state.data.posts.find((p) => p.id === post.id)
+    // Someone set or turned off the comment meanwhile: theirs stays.
+    if (!commentLinkOk(link) || !now || now.firstComment !== undefined) return
+    await b.updatePost(post.id, commentPatch(now, link, false))
+  } catch (e) {
+    reportAppError('First comment', e)
+  }
 }
 let stop = () => {}
 
@@ -88,7 +115,7 @@ if (firebaseConfigured && auth && firestore) {
     }
   })
 } else {
-  backend = createLocalBackend()
+  backend = guarded(createLocalBackend())
   listen()
 }
 
@@ -201,7 +228,7 @@ export const signOutNow = () => {
 /** Demo mode only: start again from the sample data. */
 export function restartDemo() {
   if (state.mode !== 'demo') return
-  backend = createLocalBackend()
+  backend = guarded(createLocalBackend())
   listen()
 }
 

@@ -38,7 +38,7 @@ describe('buildCaption', () => {
   })
   it('joins items and matches the style without caring about case', () => {
     const p = post({ captionStyle: 'Black Friday', items: [...post().items, { category: 'CPU', name: 'AMD Ryzen 5 7500F Tray', manualPhoto: '', nextPhoto: false }] })
-    expect(buildCaption(p, templates)).toBe('🔵 Asus Prime B650M-A II CSM + AMD Ryzen 5 7500F Tray\n❌ قبل: 6,500 EGP\n✅ دلوقتي: 5,899 EGP')
+    expect(buildCaption(p, templates)).toBe('🔵 Asus Prime B650M-A II CSM\n🟠 AMD Ryzen 5 7500F Tray\n❌ قبل: 6,500 EGP\n✅ دلوقتي: 5,899 EGP')
   })
   it('drops the before line when there is no real offer', () => {
     expect(buildCaption(post({ captionStyle: 'black friday', priceAfter: '' }), templates)).toBe('🔵 Asus Prime B650M-A II CSM\n✅ دلوقتي: 6,500 EGP')

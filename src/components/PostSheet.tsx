@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
+import { commentUndecided } from '../data/commentLink'
 import { buildCaption, cairoNow, commentLinkOk, commentPatch, formatPrice, itemName, listPriceOf, maxItems, nextFreeSlot, isBusy, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
 import { allowed, backend, isOwner, myId, myName, ownOffer } from '../data/store'
 import type { Data, ItemLayer, Post, PostBuildPart, PostItem, PostPlaces, Product } from '../data/types'
@@ -97,6 +98,8 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
     // "Also add to the website" turned on or off.
     if (webOn(draft) !== webOn(post)) out.webAdd = draft.webAdd ?? ''
     // "Website link in the first comment" set, changed or taken away.
+    // Turned off before anyone set it: '' keeps the default comment from being added.
+    if (draft.firstComment === '' && post.firstComment === undefined) out.firstComment = ''
     Object.assign(out, commentPatch(post, draft.firstComment ?? '', !!draft.commentIg, draft.commentBefore ?? '', draft.commentAfter ?? '', mayPhotoComments ? draft.photoComments ?? [] : undefined))
     return out
   }
@@ -502,7 +505,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
           {STORIES_ON && !custom && stage !== 'offer' && (mayPlan || post.story) && <StoryBox post={post} draft={draft} canEdit={mayPlan} onChange={set} onRetry={retryStory} onDesign={() => setDesigning(true)} />}
           {!custom && stage !== 'offer' && !removed && (mayPlan || post.webAdd) && <WebsiteBox post={post} draft={draft} canEdit={mayPlan} onChange={set} onRetry={retryWeb} />}
           {toFacebook && stage !== 'offer' && !removed && (mayComment || post.firstComment) && (
-            <FirstCommentBox post={post} draft={draft} canEdit={mayComment} onInstagram={!custom || placesOf(post).includes('ig')} templates={data.commentTemplates ?? []} onChange={set} onRetry={retryComment} />
+            <FirstCommentBox post={post} draft={draft} canEdit={mayComment} onInstagram={!custom || placesOf(post).includes('ig')} byDefault={mayComment && !posted && commentUndecided(post)} fillNow={stage === 'scheduled' && !!when} templates={data.commentTemplates ?? []} onChange={set} onRetry={retryComment} />
           )}
           {isAlbum && toFacebook && !removed && (mayPhotoComments || !!post.photoComments?.length) && (
             <PhotoCommentsBox post={post} draft={draft} canEdit={mayPhotoComments} templates={data.commentTemplates ?? []} onChange={set}

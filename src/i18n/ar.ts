@@ -2306,6 +2306,8 @@ export const ar: Record<string, string> = {
   "Link": "الرابط",
   "Paste a full web link that starts with https://": "الصق رابطًا كاملًا يبدأ بـ https://",
   "Also comment on Instagram (the link shows as text there and cannot be clicked)": "علّق أيضًا على إنستجرام (الرابط يظهر كنص هناك ولا يمكن الضغط عليه)",
+  "This link is posted as the first comment by itself once the post is approved with a date and time. Untick to post without it.": "يُنشر هذا الرابط كأول تعليق تلقائياً بعد الموافقة على البوست وتحديد تاريخه ووقته. ألغِ التحديد للنشر بدونه.",
+  "No link yet: choose or paste one, or the post goes out without a comment.": "لا يوجد رابط بعد: اختر رابطاً أو الصقه، وإلا يُنشر البوست بدون تعليق.",
   "After saving, the link is posted as the first comment a few minutes after the post goes out.": "بعد الحفظ، يُنشر الرابط كأول تعليق بعد نشر البوست ببضع دقائق.",
   "After saving, the comment is taken off the post.": "بعد الحفظ، يُحذف التعليق من البوست.",
   "Product link": "رابط المنتج",

@@ -182,13 +182,33 @@ export const formatPrice = (s: string) => {
 }
 
 /**
- * Fills a caption template the way the engine does: {name} {price} {before} {category} {company}
- * {details}. A line whose placeholder has no value is dropped.
+ * The products a caption lists: every part of a PC build ("2x " for two of the same), else the post's products. The
+ * engine keeps at most 3 products in `items`, so a build's full list is in `build.parts`. Versions of one product share
+ * one name, so they are not a list. Same rule as the engine (n8n/captions/lines.js).
  */
-export function buildCaption(p: Pick<Post, 'items' | 'variants' | 'title' | 'company' | 'priceBefore' | 'priceAfter' | 'details' | 'captionStyle'>, templates: CaptionTemplate[]): string {
+export function captionLines(p: Pick<Post, 'items' | 'variants' | 'build'>): string[] {
+  if (p.variants) return []
+  const parts = (p.build?.parts ?? []).filter((x) => x.name.trim()).map((x) => (x.qty > 1 ? `${x.qty}x ` : '') + x.name.trim())
+  const items = p.items.map(itemName).filter(Boolean)
+  return parts.length > items.length ? parts : items
+}
+
+/** One product per line with blue and orange balls in turn. `lead` is the template's text before {name}: its ball is the first one. */
+function ballList(list: string[], lead: string): string {
+  const orange = lead.includes('🟠')
+  const has = orange || lead.includes('🔵')
+  return list.map((n, i) => (i === 0 && has ? n : `${(i % 2 === 1) !== orange ? '🟠' : '🔵'} ${n}`)).join('\n')
+}
+
+/**
+ * Fills a caption template the way the engine does: {name} {price} {before} {category} {company}
+ * {details}. A line whose placeholder has no value is dropped. With more than one product, {name} is a list: one per line.
+ */
+export function buildCaption(p: Pick<Post, 'items' | 'variants' | 'title' | 'company' | 'priceBefore' | 'priceAfter' | 'details' | 'captionStyle' | 'build'>, templates: CaptionTemplate[]): string {
   const wanted = p.captionStyle.trim().toLowerCase()
   const tpl = templates.find((t) => t.name.trim().toLowerCase() === wanted) ?? templates.find((t) => t.name.trim().toLowerCase() === 'default') ?? templates[0]
   if (!tpl) return ''
+  const list = captionLines(p)
   const values: Record<string, string> = {
     name: titleOf(p),
     price: formatPrice(priceOf(p)),
@@ -203,7 +223,7 @@ export function buildCaption(p: Pick<Post, 'items' | 'variants' | 'title' | 'com
       const used = [...line.matchAll(/\{(\w+)\}/g)].map((m) => m[1])
       return used.every((k) => !(k in values) || values[k])
     })
-    .map((line) => line.replace(/\{(\w+)\}/g, (m, k: string) => (k in values ? values[k] : m)))
+    .map((line) => line.replace(/\{(\w+)\}/g, (m, k: string, at: number) => (k === 'name' && list.length > 1 ? ballList(list, line.slice(0, at)) : k in values ? values[k] : m)))
     .join('\n')
     .trim()
 }

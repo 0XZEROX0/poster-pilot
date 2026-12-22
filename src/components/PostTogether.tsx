@@ -140,7 +140,7 @@ export function PostTogetherSheet({ data, ids, day, time, onClose, onDone }: { d
           <label><span>{t('Time')}</span><input type="time" value={postTime} onChange={(e) => { setPostTime(e.target.value); setError('') }} /></label>
         </div>
         {mayComment && places !== 'ig' && (
-          <FirstCommentBox post={album} draft={{ ...album, ...comment }} canEdit onInstagram={places.includes('ig')} templates={data.commentTemplates ?? []}
+          <FirstCommentBox post={album} draft={{ ...album, ...comment }} canEdit onInstagram={places.includes('ig')} byDefault fillNow templates={data.commentTemplates ?? []}
             onChange={(patch) => setComment((c) => ({ ...c, ...patch }))} onRetry={() => undefined} />
         )}
         {mayPhotos && places !== 'ig' && (
