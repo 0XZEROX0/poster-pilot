@@ -1,18 +1,20 @@
-import { webOn, webStateOf } from '../data/logic'
+import { webNameOf, webOn, webSet, webStateOf } from '../data/logic'
 import type { Post } from '../data/types'
 import { t } from '../i18n'
 import { Chip, dayLabel, Icon, timeLabel } from './ui'
 
 /**
  * "Also add to the website": the offer goes on static-eg.com in its category (Builds, Bundles, or the product's own)
- * (name = the products, Price before crossed out, Price after as the price, the poster as its photo). It goes live
+ * (name = the product, or for a PC build or bundle the name typed here, with every part listed in the description; Price before crossed out, Price after as the price, the poster as its photo). It goes live
  * when the post goes out; a post already out goes live at once. Turning it off hides the website product again.
  * The choice is part of the editor's unsaved changes and goes out with Save (or Approve).
  */
-export function WebsiteBox({ post, draft, canEdit, onChange, onRetry }: {
+export function WebsiteBox({ post, draft, canEdit, canName, onChange, onRetry }: {
   post: Post
   draft: Post
   canEdit: boolean
+  /** May name a PC build or bundle for the website (permission 'schedule.webname'). */
+  canName: boolean
   onChange: (patch: Partial<Post>) => void
   onRetry: () => void
 }) {
@@ -27,6 +29,13 @@ export function WebsiteBox({ post, draft, canEdit, onChange, onRetry }: {
         <input type="checkbox" checked={on} disabled={!canEdit} onChange={(e) => onChange({ webAdd: e.target.checked ? 'asked' : (post.webProductId || post.webAdd === 'working' ? 'remove' : '') })} />
         <span>{t('Also add to the website')}</span>
       </label>
+      {on && webSet(draft) && (canName || draft.webName) && (
+        <label>
+          <span>{t('Name on the website')}</span>
+          <input type="text" dir="auto" maxLength={150} disabled={!canName} placeholder={webNameOf(draft)} value={draft.webName ?? ''} onChange={(e) => onChange({ webName: e.target.value })} />
+          <span className="hint">{t('Every product is listed in the description, each on its own line. Left empty, the name shown in the box is used.')}</span>
+        </label>
+      )}
       {on && !saved && <p className="hint">{t('After saving, the offer is added to static-eg.com with the poster as its photo: a PC build goes in Builds, a bundle in Bundles, and one product in its own category. It goes live when the post goes out.')}</p>}
       {!on && saved && post.webProductId ? <p className="hint">{t('After saving, the offer is hidden on the website again (kept as a draft there).')}</p> : null}
       {state && on === saved && (

@@ -182,6 +182,8 @@ export type Post = {
    * 'live', 'failed' (see webNote), 'removed' (hidden on the website again). '' or missing: off.
    */
   webAdd?: WebAdd
+  /** The name a person gave a PC build or bundle for the website (permission 'schedule.webname'). '' or missing: the usual name (webNameOf). App only. */
+  webName?: string
   /** Engine only: the website product, its page, what happened last (with the Cairo time), and when it goes live (Cairo 'YYYY-MM-DD HH:mm'). */
   webProductId?: number
   webLink?: string

@@ -2910,4 +2910,8 @@ export const ar: Record<string, string> = {
   'It also leaves the current offers on the Offers page.': 'سيختفي أيضًا من العروض الحالية في صفحة العروض.',
   'Finish offers': 'إنهاء العروض',
   'An approved offer stays on the Offers page under Current offers until this person presses Finish offer. Finished offers can be put back. Its poster and its posts are not touched.': 'العرض الموافق عليه يبقى في صفحة العروض ضمن العروض الحالية حتى يضغط هذا الشخص على إنهاء العرض. يمكن إرجاع العروض المنتهية. لا يتغير البوستر ولا البوستات.',
+  'Name on the website': 'الاسم على الموقع',
+  'Every product is listed in the description, each on its own line. Left empty, the name shown in the box is used.': 'تُكتب كل المنتجات في الوصف، كل منتج في سطر. إذا تركته فارغًا يُستخدم الاسم الظاهر في الخانة.',
+  'Name builds and bundles on the website': 'تسمية التجميعات والباقات على الموقع',
+  'With Also add to the website turned on, type the name a PC build or bundle gets on static-eg.com. Needs Schedule too.': 'عند تشغيل «أضفه أيضًا إلى الموقع»، يكتب الاسم الذي تظهر به التجميعة أو الباقة على static-eg.com. يحتاج أيضًا إلى صلاحية الجدولة.',
 }

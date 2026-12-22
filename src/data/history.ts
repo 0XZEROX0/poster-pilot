@@ -75,7 +75,7 @@ export const ACT_TEXT: Record<string, string> = {
 
 export const FIELD_TEXT: Record<string, string> = {
   items: 'Items', priceBefore: 'Price before', priceAfter: 'Price after', style: 'Style', details: 'Details', caption: 'Caption',
-  captionStyle: 'Caption style', postDate: 'Date', postTime: 'Time', photos: 'Photos', layers: 'Place on the poster', story: 'Story', storyDelay: 'Story time',
+  captionStyle: 'Caption style', webName: 'Name on the website', postDate: 'Date', postTime: 'Time', photos: 'Photos', layers: 'Place on the poster', story: 'Story', storyDelay: 'Story time',
 }
 
 /** The story choice as short text for the history: "Facebook + Instagram", "-" for none, or minutes after the post. */
@@ -90,7 +90,7 @@ const photosText = (items: Post['items']) => items.map((i) => [i.manualPhoto ? '
 /** The content fields a person can change, with the before and after as short text. */
 export function changesOf(before: Post | undefined, patch: Partial<Post>): LogChange[] {
   const out: LogChange[] = []
-  for (const f of ['priceBefore', 'priceAfter', 'style', 'details', 'captionStyle', 'caption'] as const) {
+  for (const f of ['priceBefore', 'priceAfter', 'style', 'details', 'captionStyle', 'caption', 'webName'] as const) {
     if (!(f in patch) || patch[f] === undefined) continue
     const from = String(before?.[f] ?? ''), to = String(patch[f] ?? '')
     if (from !== to) out.push({ f, from: short(from), to: short(to) })

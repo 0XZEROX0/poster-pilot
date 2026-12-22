@@ -67,6 +67,8 @@ for (const j of $input.all().map(i => i.json)) {
   posts.push(Object.assign({
     id, name: d.name,
     items: items.map(it => ({ name: clean(it && it.name), label: clean(it && it.label), category: clean(it && it.category) })),
+    parts: (f.build && Array.isArray(f.build.parts) ? f.build.parts : []).filter(x => x && clean(x.name)).map(x => ({ name: clean(x.name), qty: Number(x.qty) || 1 })),
+    webName: clean(f.webName),
     build: !!f.build || clean(f.offerType) === 'build',
     variants: f.variants === true, title: clean(f.title), company: clean(f.company),
     priceBefore: clean(f.priceBefore), priceAfter: clean(f.priceAfter),

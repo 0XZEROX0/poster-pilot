@@ -1,9 +1,9 @@
 // "Build" Code node of "Static OS - Offer to website": the website call for each post this run claimed (a claim
 // that failed its precondition, because the post changed meanwhile, is left for the next run).
 // The product is made like the Static Friday bundle offers added by hand (product 13040, 2026-11-23): simple product,
-// name = the products joined with " + ", Price before crossed out (regular price) and Price after (sale price), in
+// name = the product (a PC build or bundle: setName), Price before crossed out (regular price) and Price after (sale price), in
 // stock, reviews off, one category (see categoryOf), the brands of its products, the poster as its one photo,
-// description = the name as a centred heading, Rank Math focus keyword = the name, primary category = that category.
+// description = the name as a centred heading and, for a PC build or bundle, every product on its own line, Rank Math focus keyword = the name, primary category = that category.
 // A product with a date in the future is held by WordPress as "scheduled" and goes live by itself at that minute.
 // Category: a PC build goes in Builds, more than one product in Bundles, one product (or versions of one) in its own
 // category. web_category.js (in front of this code) has the table; the accessories all have the category "Acc" on an
@@ -21,6 +21,20 @@ for (const r of rowsOf('Read accessory lists')) {
     if (nm && nm.stringValue) accessory[same(nm.stringValue)] = d.name.split('/').pop();
   }
 }
+// A PC build or bundle has the name typed in the app (post.webName), else the name it was given in the price list, else a
+// plain one: never a list of its products (2026-12-22, from the user). Same rule as webSet and webNameOf in src/data/logic.ts.
+const AUTO_SET_NAME = /^(pc build|bundle)\s*:/i;
+const isBuild = p => p.build || (p.items.length === 1 && (/^(pc|pc builds?)$/i.test(p.items[0].category) || /^pc build\s*:/i.test(p.items[0].name)));
+const isSet = p => !p.variants && (isBuild(p) || p.items.length > 1 || (p.items.length === 1 && (/bundle/i.test(p.items[0].category) || AUTO_SET_NAME.test(p.items[0].name))));
+const setName = p => {
+  const one = p.items.length === 1 ? p.items[0] : null;
+  const listed = one && (p.parts.length ? !p.parts.some(x => x.name === one.name) : /^(pc|pc builds?)$|bundle/i.test(one.category));
+  return p.webName || (listed && one.name && !AUTO_SET_NAME.test(one.name) ? one.name : isBuild(p) ? 'Static PC Build' : 'Static Bundle');
+};
+// Every product of it: all the parts of a PC build (the items hold at most its first 3), else the items.
+const linesOf = p => p.parts.length > p.items.length || (p.parts.length && p.items.length === 1)
+  ? p.parts.map(x => (x.qty > 1 ? x.qty + 'x ' : '') + x.name)
+  : p.items.map(it => [it.name, it.label].filter(Boolean).join(' ')).filter(Boolean);
 const categoryOf = p => {
   const one = p.items[0] || {};
   const single = p.variants || p.items.length === 1;
@@ -53,7 +67,8 @@ plan.posts.forEach((p, i) => {
   if (status[i] && status[i].code) return;
   const job = { id: p.id, name: p.name, kind: p.kind, state: p.state || '', note: p.note || '', at: p.at || '', productId: p.productId, posterUrl: p.posterUrl, title: '' };
   const full = p.items.map(it => [it.name, it.label].filter(Boolean).join(' ')).filter(Boolean).join(' + ');
-  const name = ((p.variants && p.title) ? p.title : full).slice(0, 200);
+  const set = isSet(p) && !!full;
+  const name = (set ? setName(p) : (p.variants && p.title) ? p.title : full).slice(0, 200);
   job.title = name;
   if (p.kind === 'clear') return out.push({ json: Object.assign(job, { call: false }) });
   if (p.kind === 'hide') return out.push({ json: Object.assign(job, { call: true, url: API + '/' + p.productId, body: { status: 'draft' } }) });
@@ -64,14 +79,15 @@ plan.posts.forEach((p, i) => {
   const sale = after && before > after;
   // Brands: the companies of its products (from the price list), else any brand name found in the product names.
   const companies = p.company.split('+').map(c => words(c).trim()).filter(Boolean);
-  const hay = words(name);
+  const hay = words([full].concat(p.parts.map(x => x.name)).join(' '));
   const picked = brands.filter(b => companies.includes(words(b.name).trim()) || companies.includes(words(b.slug).trim()) || hay.includes(words(b.name)));
   const category = categoryOf(p);
   job.category = category ? String(category.name).replace(/&amp;/g, '&') : '';
   const body = {
     name, type: 'simple', status: 'publish', catalog_visibility: 'visible',
     regular_price: String(sale ? before : (after || before)), sale_price: sale ? String(after) : '',
-    description: '<h4 style="text-align: center">' + esc(name) + '</h4>', short_description: '',
+    description: '<h4 style="text-align: center">' + esc(name) + '</h4>'
+      + (set ? '\n<ul>\n' + linesOf(p).map(l => '<li>' + esc(l) + '</li>').join('\n') + '\n</ul>' : ''), short_description: '',
     brands: picked.map(b => ({ id: b.id })),
     stock_status: 'instock', manage_stock: false, reviews_allowed: false,
     meta_data: [{ key: 'rank_math_focus_keyword', value: name }, { key: 'rank_math_primary_product_cat', value: category ? String(category.id) : '' }],
