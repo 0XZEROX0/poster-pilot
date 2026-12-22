@@ -15,7 +15,7 @@ const text = String(r.text || '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '
 const md = String(r.markdown || '');
 const host = (u) => ((String(u).match(/^https?:\/\/([^\/?#]+)/i) || [])[1] || '').toLowerCase();
 const site = host(link).split('.').slice(-2).join('.');
-const NOT_PHOTO = /(logo|icon|sprite|avatar|flag|badge|award|favicon|payment|visa|mastercard|banner|placeholder|loading|spinner|\.svg|\.gif|facebook|twitter|youtube|instagram|whatsapp|tiktok)/i;
+const NOT_PHOTO = /(logo|icon|sprite|avatar|flag|badge|award|favicon|payment|visa|mastercard|banner|placeholder|loading|spinner|\.svg|\.gif|facebook|twitter|youtube|instagram|whatsapp|tiktok|where_to_buy|wheretobuy|retailer|promo)/i;
 const unesc = (s) => String(s).replace(/&amp;/g, '&').replace(/&#0?38;/g, '&').replace(/\\\//g, '/').trim();
 const abs = (u) => {
   u = unesc(u);
@@ -29,7 +29,8 @@ const full = (u) => u.replace(/-\d{2,4}x\d{2,4}(\.(jpe?g|png|webp|avif))(\?|$)/i
 const bigOf = (srcset) => { let best = '', w = 0; for (const part of String(srcset).split(',')) { const [u, d] = part.trim().split(/\s+/); const n = parseInt(d, 10) || 1; if (u && n >= w) { w = n; best = u; } } return best; };
 const okPhoto = (u) => u && !NOT_PHOTO.test(u) && (/\.(jpe?g|png|webp|avif)(\?|$)/i.test(u) || /(img|image|cdn|media|gain|upload|product)/i.test(u))
   // the shop's own photos (its domain or its CDN), not photos of other products from ads or other sites
-  && (host(u).endsWith(site) || /cdn|shopify|cloudfront|akamai|imgix|wp-content/i.test(host(u)));
+  // or the maker's own asset host (xpg.com keeps its photos on assets.adata.com)
+  && (host(u).endsWith(site) || /cdn|shopify|cloudfront|akamai|imgix|wp-content|assets?\.|static\.|images?\.|img\.|media\.|storage\./i.test(host(u)));
 const attr = (tag, name) => { const m = tag.match(new RegExp('\\s' + name + '\\s*=\\s*("([^"]*)"|\'([^\']*)\')', 'i')); return m ? (m[2] != null ? m[2] : m[3]) : ''; };
 
 // 1) the product gallery itself (WooCommerce and common zoom galleries): only these when found
@@ -64,9 +65,10 @@ for (const m of html.matchAll(/<meta[^>]*property="og:image(?::secure_url)?"[^>]
 const ld = JSON.stringify(r.jsonld || '');
 for (const m of ld.matchAll(/"image":\s*\[?\s*(?:\{[^}]*"url":\s*)?"(https?:[^"]+)"/g)) lead.push(m[1]);
 
-// 3) every other photo on the page (markdown + <img>), used only when there is no gallery
+// 3) every other photo on the page (markdown + <img>), used when there is no real gallery (fewer than 3 photos: a
+// schema.org Product often names only one hero photo, e.g. xpg.com)
 const rest = [...md.matchAll(/!\[[^\]]*\]\((https?:[^)\s]+)\)/g)].map((m) => m[1]);
-if (!gallery.length) {
+if (gallery.length < 3) {
   for (const m of html.matchAll(/<img\b[^>]*>/gi)) {
     const t = m[0];
     // other products' cards (related / recently viewed) and tiny thumbnails are not this product's photos
@@ -76,7 +78,7 @@ if (!gallery.length) {
     rest.push(bigOf(attr(t, 'data-srcset') || attr(t, 'srcset')) || attr(t, 'data-src') || attr(t, 'data-lazy-src') || attr(t, 'src'));
   }
 }
-const pick = gallery.length ? [...lead, ...gallery] : [...lead, ...rest];
+const pick = gallery.length >= 3 ? [...lead, ...gallery] : [...lead, ...gallery, ...rest];
 const photos = [...new Set(pick.map(abs).map(full).filter(okPhoto))];
 return [{ json: {
   brandWorkflow: 'Link',
