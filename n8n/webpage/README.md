@@ -76,3 +76,12 @@ Every change also needs `prices.edit`; the owner may do everything (`edit_check.
 Website category (2026-12-22): web_category.js goes in front of assemble_product.js in the "Assemble Product" node (and of
 ../offerweb/build.js in the "Build" node). The product's price list category decides where its page goes; the AI's choice
 is used only when the price list does not say (other accessories, categories made in the app).
+
+Link photos on the Static background (linkadd, `onStatic` not `0`, 2026-12-23): "Reflection ask" (`edit_reflect_ask.js`)
+sends each photo (under 3.7 MB) to Claude ("Reflection check"), which answers where a shiny-floor reflection starts;
+"Photos and reflections" joins each photo with its answer. "Static photo pages" (`edit_static_pages.js`) builds one page
+per 3 photos: background, white cut, everything below Claude's floor line cleared, combo power supply beside the case.
+"Render Static Photo" sends each page to Cloudflare Browser Rendering `/content` (one page every 12 s, the free plan
+refuses more), and the page comes back with each finished JPEG in `<pre id="r<n>">`. "Static photos to redo"
+(`edit_static_again.js`) keeps the photos that came back; the rest go again after 30 s ("Redo left?", up to 4 passes).
+"Static photos ready" (`edit_static_ready.js`) uses them, or the photo as it came. 7 photos take about 2.5 minutes.
