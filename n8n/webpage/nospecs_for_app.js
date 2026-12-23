@@ -7,7 +7,6 @@ const row = $('Loop Over Items').first().json;
 const cat = String(row.cat || ''), pid = String(row.pid || '');
 if (!cat || !pid) return [{ json: { writes: [], skip: 'not from Static OS' } }];
 const page = { state: 'nospecs', note: 'No page made: the official specs were not found. Check the product name (brand and model) and try again.', at: Date.now() };
-if (row.Cats) page.cats = row.Cats;   // kept for Try again
 const writes = [{ update: { name: `${base}/prices/${cat}`, fields: { items: ev({ [pid]: { webPage: page } }) } }, updateMask: { fieldPaths: [`items.${pid}.webPage`] }, currentDocument: { exists: true } },
   // a new version lets "Static OS - New product pages" start the next product that waits
   { transform: { document: `${base}/prices/_meta`, fieldTransforms: [{ fieldPath: 'version', increment: { integerValue: '1' } }, { fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] } }];
