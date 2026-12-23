@@ -12,6 +12,9 @@ return [{ json: {
   error,
   found: link ? link.found : undefined,
   combo: (() => { for (const n of ['Static photos ready', 'Combo photo first']) { try { if ($(n).all().some((x) => x.json && x.json.combo)) return true; } catch (e) {} } return false; })(),
+  // link photos: how many went on the Static background, and in how many a floor reflection was cut off
+  onStatic: (() => { try { return $('Static photos ready').all().filter((x) => x.json && x.json.onStatic).length; } catch (e) { return undefined; } })(),
+  reflections: (() => { try { return $('Static photo pages').all().reduce((t, x) => t + ((x.json && x.json.reflections) || []).length, 0); } catch (e) { return undefined; } })(),
   skipped: (() => { try { const c = $('Check request').first().json; return c.action === 'linkadd' ? Math.max(0, c.urls.length - $('Upload Link Media').all().filter((x) => x.json && x.json.id && !x.json.combo).length) : 0; } catch (e) { return 0; } })(),
   product: {
     id: p.id, name: p.name, slug: p.slug, status: p.status, permalink: p.permalink,
