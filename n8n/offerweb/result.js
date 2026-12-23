@@ -29,7 +29,10 @@ if (j.call) {
     log = ['website.error', note];
   } else {
     set('webProductId', { integerValue: String(a.id) });
-    if (a.permalink) set('webLink', S(a.permalink));
+    // A product that is not public yet answers with a link only the shop's admins can open (?post_type=product&p=123):
+    // its real address, the one visitors get once it is live, is /product/<slug>/.
+    const link = /[?&]p=\d+/.test(String(a.permalink || '')) && a.slug ? 'https://static-eg.com/product/' + a.slug + '/' : a.permalink;
+    if (link) set('webLink', S(link));
     if (j.kind === 'hide' || a.status === 'draft') {
       state = j.state === 'waiting' ? 'waiting' : 'removed';
       note = state === 'waiting' ? j.note + ' Hidden on the website until then.' : 'Hidden on the website (kept as a draft there).';
@@ -53,6 +56,9 @@ if (j.call) {
       note = 'The website saved it as "' + a.status + '".';
       log = ['website.error', note];
     }
+    // The first comment is on by default (2026-12-22, from the user); a post approved before it had a page gets it here. It
+    // goes out only once visitors can open the page (Static OS - First comment checks).
+    if (j.noComment && link && (state === 'scheduled' || state === 'live')) { set('firstComment', S(link)); set('commentState', S('asked')); set('commentDue', { integerValue: '0' }); }
     if (j.kind === 'upsert' && j.posterUrl) set('webPoster', S(j.posterUrl));
   }
 }

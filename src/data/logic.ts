@@ -515,7 +515,7 @@ export const postsMissingPrice = (posts: Post[], products: Product[]) => posts.f
 /** The website option is on for this post (asked, being made, waiting, scheduled, live or failed). */
 export const webOn = (p: Pick<Post, 'webAdd'>) => !!p.webAdd && p.webAdd !== 'remove' && p.webAdd !== 'removed'
 /** Changes that the website product follows: its name, prices, poster (approved again after a redo) and when it goes live. */
-const WEB_FIELDS = ['postDate', 'postTime', 'postNow', 'priceBefore', 'priceAfter', 'items', 'build', 'title', 'webName', 'feedback'] as const
+const WEB_FIELDS = ['postDate', 'postTime', 'postNow', 'priceBefore', 'priceAfter', 'items', 'build', 'title', 'webName', 'webCats', 'feedback'] as const
 type WebNamed = Pick<Post, 'items' | 'variants' | 'build'> & Partial<Pick<Post, 'offerType' | 'webName'>>
 const AUTO_SET_NAME = /^(pc build|bundle)\s*:/i
 const isWebBuild = (p: WebNamed) => !!p.build || p.offerType === 'build'
@@ -534,6 +534,8 @@ export function webNameOf(p: WebNamed): string {
   const listed = p.build ? !p.build.parts.some((x) => x.name.trim() === own) : /^(pc|pc builds?)$|bundle/i.test(one?.category.trim() ?? '')
   return own && listed && !AUTO_SET_NAME.test(own) ? own : isWebBuild(p) ? 'Static PC Build' : 'Static Bundle'
 }
+/** What the website category is when nobody chose one, for the drop-down. Same rule as categoryOf in n8n/offerweb/build.js. */
+export const webAutoCategory = (p: WebNamed) => (!webSet(p) ? 'Automatic (its own category)' : isWebBuild(p) ? 'Automatic (Builds)' : 'Automatic (Bundles)')
 /**
  * The webAdd to save with a change, or undefined to leave it: when the website option is on, a change the website
  * product follows asks the engine to bring the product up to date again.

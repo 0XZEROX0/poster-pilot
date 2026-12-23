@@ -264,6 +264,8 @@ const pickText = (p, b, key) => {
 };
 
 return rows.map((row, i) => {
+  // the website categories a person chose in Static OS (perm 'web.cats'), the main one first
+  const chosen = [...new Set(String(row.json.Cats || '').split(',').map(Number).filter((n) => n > 0))];
   const originalName = row.json['Name Product'];
   const mk = nameKey(originalName);
   const a = parseJson(pickText(analysis[i]?.json, analysisB[i]?.json, mk));
@@ -287,8 +289,9 @@ return rows.map((row, i) => {
       brand,
       brandId: row.json.brandId || 0,
       category,
-      // the category the product has in the price list; the AI's choice only when that does not say
-      categoryId: ((id) => (id && id !== 28 ? id : (key && CATEGORY_IDS[key]) || id))(webCategoryOf(row.json.cat, originalName)),
+      categoryIds: chosen,
+      // the one chosen, else the category the product has in the price list; the AI's choice only when that does not say
+      categoryId: chosen[0] || ((id) => (id && id !== 28 ? id : (key && CATEGORY_IDS[key]) || id))(webCategoryOf(row.json.cat, originalName)),
       isMonitor,
       shortDescription: isMonitor ? buildMonitorShortDescription(brand, a.monitor_attributes) : '',
       attributes: buildAttributes(category, a, row.json.brandName, gpuByName[normKey(originalName)]),

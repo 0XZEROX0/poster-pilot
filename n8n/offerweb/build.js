@@ -2,8 +2,8 @@
 // that failed its precondition, because the post changed meanwhile, is left for the next run).
 // The product is made like the Static Friday bundle offers added by hand (product 13040, 2026-11-23): simple product,
 // name = the product (a PC build or bundle: setName), Price before crossed out (regular price) and Price after (sale price), in
-// stock, reviews off, one category (see categoryOf), the brands of its products, the poster as its one photo,
-// description = the name as a centred heading and, for a PC build or bundle, every product on its own line, Rank Math focus keyword = the name, primary category = that category.
+// stock, reviews off, the categories chosen in the app or its own one (see categoriesOf), the brands of its products, the poster as its one photo,
+// description = the name as a centred heading and, for a PC build or bundle, every product on its own line, Rank Math focus keyword = the name, primary category = the first of them.
 // A product with a date in the future is held by WordPress as "scheduled" and goes live by itself at that minute.
 // Category: a PC build goes in Builds, more than one product in Bundles, one product (or versions of one) in its own
 // category. web_category.js (in front of this code) has the table; the accessories all have the category "Acc" on an
@@ -49,6 +49,12 @@ const categoryOf = p => {
   if (id && (!webCats.length || webCats.some(c => c.id === id))) return webCats.find(c => c.id === id) || { id, name: '' };
   return webCats.find(c => same(c.name) === label) || null;
 };
+// The categories chosen in the app (post.webCats), those the website still has; else the one from categoryOf.
+const categoriesOf = p => {
+  const chosen = (p.webCats || []).map(id => webCats.find(c => c.id === id) || (webCats.length ? null : { id, name: '' })).filter(Boolean);
+  const auto = chosen.length ? null : categoryOf(p);
+  return auto ? [auto] : chosen;
+};
 // The website takes a photo only from a link that ends in .jpg, so the poster is served by this workflow's own
 // webhook (it checks that the post is being added right now, and that the file is that post's poster).
 const POSTER = 'https://static-server.tail0ea3a8.ts.net/webhook/d4c1dd09-58b2-4dce-8b84-26010d881e3b/offer-poster/';
@@ -65,7 +71,7 @@ const esc = s => clean(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/
 const out = [];
 plan.posts.forEach((p, i) => {
   if (status[i] && status[i].code) return;
-  const job = { id: p.id, name: p.name, kind: p.kind, state: p.state || '', note: p.note || '', at: p.at || '', productId: p.productId, posterUrl: p.posterUrl, title: '' };
+  const job = { id: p.id, name: p.name, kind: p.kind, state: p.state || '', note: p.note || '', at: p.at || '', productId: p.productId, posterUrl: p.posterUrl, noComment: p.noComment === true, title: '' };
   const full = p.items.map(it => [it.name, it.label].filter(Boolean).join(' ')).filter(Boolean).join(' + ');
   const set = isSet(p) && !!full;
   const name = (set ? setName(p) : (p.variants && p.title) ? p.title : full).slice(0, 200);
@@ -81,8 +87,8 @@ plan.posts.forEach((p, i) => {
   const companies = p.company.split('+').map(c => words(c).trim()).filter(Boolean);
   const hay = words([full].concat(p.parts.map(x => x.name)).join(' '));
   const picked = brands.filter(b => companies.includes(words(b.name).trim()) || companies.includes(words(b.slug).trim()) || hay.includes(words(b.name)));
-  const category = categoryOf(p);
-  job.category = category ? String(category.name).replace(/&amp;/g, '&') : '';
+  const categories = categoriesOf(p);
+  job.category = categories.map(c => String(c.name).replace(/&amp;/g, '&')).filter(Boolean).join(', ');
   const body = {
     name, type: 'simple', status: 'publish', catalog_visibility: 'visible',
     regular_price: String(sale ? before : (after || before)), sale_price: sale ? String(after) : '',
@@ -90,10 +96,10 @@ plan.posts.forEach((p, i) => {
       + (set ? '\n<ul>\n' + linesOf(p).map(l => '<li>' + esc(l) + '</li>').join('\n') + '\n</ul>' : ''), short_description: '',
     brands: picked.map(b => ({ id: b.id })),
     stock_status: 'instock', manage_stock: false, reviews_allowed: false,
-    meta_data: [{ key: 'rank_math_focus_keyword', value: name }, { key: 'rank_math_primary_product_cat', value: category ? String(category.id) : '' }],
+    meta_data: [{ key: 'rank_math_focus_keyword', value: name }, { key: 'rank_math_primary_product_cat', value: categories.length ? String(categories[0].id) : '' }],
   };
   // Not known: the website puts a new product in its Uncategorized, and an old one stays where it is.
-  if (category) body.categories = [{ id: category.id }];
+  if (categories.length) body.categories = categories.map(c => ({ id: c.id }));
   // A new photo only for a new product or a new poster (each upload adds a file to the website's media library).
   if (!p.productId || p.webPoster !== p.posterUrl) body.images = [{ src: POSTER + p.id + '-' + p.driveId.replace(/[^A-Za-z0-9]/g, '').slice(-8) + '-' + slug(name) + '.jpg', name, alt: name }];
   // Not live yet: it goes live at the post's time (WordPress holds it as scheduled), or now.

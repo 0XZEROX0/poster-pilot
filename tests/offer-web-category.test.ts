@@ -38,6 +38,13 @@ describe('the website category of an offer', () => {
     expect(run([['Acc', 'Something else']])).toEqual([28])
     expect(run([['Routers', 'TP-Link AX55']])).toEqual([900])
   })
+  it('uses the categories chosen in the app, the first one as the main one', () => {
+    expect(run([['MB', 'ASUS B850 MAX']], { webCats: [673, 35] })).toEqual([673, 35])
+    expect(run([['MB', 'ASUS B850 MAX']], { webCats: [12345, 38] })).toEqual([38])
+    expect(run([['MB', 'ASUS B850 MAX']], { webCats: [12345] })).toEqual([35])
+    expect(run([['MB', 'ASUS B850 MAX']], { webCats: [] })).toEqual([35])
+    expect(product([['MB', 'ASUS B850 MAX']], { webCats: [673, 35] }).category).toBe('Bundles, motherboard')
+  })
   it('never sends a category the website does not have', () => {
     expect(run([['Bundles', 'Bundle: A']], {}, [{ id: 7, name: 'Bundles' }])).toEqual([7])
     expect(run([['MB', 'B850']], {}, [{ id: 7, name: 'Other' }])).toBeUndefined()
