@@ -29,7 +29,7 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   schedule: ['Schedule', 'Set, move and cancel times in the Planner.'],
   'comment.templates': ['Manage first comment templates', 'Save, change and delete the ready texts (before and after the website link) that anyone with "Website link in the first comment" can pick.'],
   'schedule.webname': ['Name builds and bundles on the website', 'With Also add to the website turned on, type the name a PC build or bundle gets on static-eg.com. Needs Schedule too.'],
-  'web.cats': ['Choose website categories', 'Choose one or more static-eg.com categories for a product: in a post with Also add to the website turned on (needs Schedule too), and for a new product in Prices (needs Make website pages too). Without it, Static OS chooses the category.'],
+  'web.cats': ['Choose website categories', 'With Also add to the website turned on, choose one or more static-eg.com categories for the offer. Without it, Static OS chooses the category. Needs Schedule too.'],
   'schedule.comment': ['Website link in the first comment', 'Add a link (for example the product on static-eg.com) that is posted as the first comment on the Facebook post (and Instagram if chosen) once it goes out. Needs Schedule too.'],
   'comment.photos': ['First comment on each photo of an album', 'On a post of designs posted together, give each photo of the Facebook album its own first comment (for example each colour\'s page on static-eg.com). Facebook only: Instagram takes comments on the whole carousel. Needs "Website link in the first comment" too.'],
   'schedule.together': ['Post designs together', 'Tick several approved designs in the Planner (for example one product in 4 colours) and post them as one post: an album on Facebook and a carousel on Instagram, at one date and time. Needs Schedule too.'],
@@ -282,8 +282,8 @@ const ADDED_IF: [number, Perm, Perm[]][] = [[5, 'prices.bundles.send', ['designs
   [31, 'offers.finish', ['offers.approve', 'offers.manage']],
   // Naming builds and bundles on the website goes to roles saved before it that schedule posts. The database rules hold the same.
   [32, 'schedule.webname', ['schedule']],
-  // Choosing website categories goes to roles saved before it that schedule posts or make website pages. The database rules hold the same.
-  [34, 'web.cats', ['schedule', 'prices.webpage']],
+  // Choosing website categories goes to roles saved before it that schedule posts. The database rules hold the same.
+  [34, 'web.cats', ['schedule']],
   // Unfinished website checkouts go to roles saved before them that could already open Leads. The database rules hold the same.
   [33, 'leads.checkout', ['leads', 'leads.edit', 'leads.delete']],
   // Getting better price requests from the Builder goes to roles saved before it that could already give an extra discount.

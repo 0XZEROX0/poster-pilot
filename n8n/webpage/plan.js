@@ -49,7 +49,7 @@ const notes = [];
 const perCat = new Map();
 const setPage = (p, page) => {
   if (!perCat.has(p.cat)) perCat.set(p.cat, {});
-  perCat.get(p.cat)[p.pid] = { webPage: { ...page, at: NOW, byName: p.page && p.page.byName || undefined, cats: p.page && p.page.cats || undefined } };
+  perCat.get(p.cat)[p.pid] = { webPage: { ...page, at: NOW, byName: p.page && p.page.byName || undefined } };
   notes.push(p.name + ': ' + page.state);
 };
 const flush = () => {
@@ -122,5 +122,5 @@ flush();
 const specs = s => (s == null ? '' : typeof s === 'string' ? s : JSON.stringify(s)).slice(0, 4000);
 return [{ json: {
   writes, notes, publish,
-  start: start ? { cat: start.cat, pid: start.pid, name: start.name, brand: start.company || start.name.split(/\s+/)[0], type: start.catName, specs: specs(start.specs), link: String((start.page && start.page.link) || ''), cats: String((start.page && start.page.cats) || '') } : null,
+  start: start ? { cat: start.cat, pid: start.pid, name: start.name, brand: start.company || start.name.split(/\s+/)[0], type: start.catName, specs: specs(start.specs), link: String((start.page && start.page.link) || '') } : null,
 } }];
