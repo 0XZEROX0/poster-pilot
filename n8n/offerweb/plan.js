@@ -69,6 +69,8 @@ for (const j of $input.all().map(i => i.json)) {
     items: items.map(it => ({ name: clean(it && it.name), label: clean(it && it.label), category: clean(it && it.category) })),
     parts: (f.build && Array.isArray(f.build.parts) ? f.build.parts : []).filter(x => x && clean(x.name)).map(x => ({ name: clean(x.name), qty: Number(x.qty) || 1 })),
     webName: clean(f.webName),
+    // The website categories chosen in the app (permission 'web.cats'), the main one first; none: build.js chooses.
+    webCats: (Array.isArray(f.webCats) ? f.webCats : []).map(Number).filter(n => n > 0),
     // Nobody set the first comment or turned it off, and the post is not out: it gets this page (see result.js).
     noComment: f.firstComment === undefined && !clean(f.commentState) && !/^published/i.test(clean(f.fbStatus)),
     build: !!f.build || clean(f.offerType) === 'build',

@@ -180,10 +180,11 @@ export const multiPicks = () => allowed('filters.multi')
 /**
  * A drop-down you can type into: tap it, type a few letters, and the list shrinks to what matches.
  * Enter picks the highlighted one (the first match), arrows move, Escape closes. Same look as FilterPick;
- * `form` gives it the look of a field in a form instead.
+ * `form` gives it the look of a field in a form instead. `several`: a field that always takes several choices, not a filter.
  */
-export function FindPick({ label, value, onChange, options, disabled, form, placeholder, multi: multiAsked }: { label: string; value: string; onChange: (v: string) => void; options: FilterOption[]; disabled?: boolean; form?: boolean; placeholder?: string; multi?: boolean }) {
-  const multi = Boolean(multiAsked) && multiPicks()
+export function FindPick({ label, value, onChange, options, disabled, form, placeholder, several, multi: filterMulti }: { label: string; value: string; onChange: (v: string) => void; options: FilterOption[]; disabled?: boolean; form?: boolean; placeholder?: string; several?: boolean; multi?: boolean }) {
+  const multiAsked = several || filterMulti
+  const multi = several || (Boolean(filterMulti) && multiPicks())
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)

@@ -29,8 +29,8 @@ scheduled) -> `Plan` -> `Claim posts` (webAdd working, updateTime precondition) 
 - Product: simple, name = the product (versions-of-one posts: their title; a PC build or bundle: `posts.webName`, typed in the
   editor with permission `schedule.webname`, else its own price list name, else "Static PC Build" / "Static Bundle", never its
   products), regular price = Price before,
-  sale price = Price after (no sale when Price before is not higher), in stock, reviews off, one category (below), brands from the post's companies and brand names found in the products, description = the name as a centred
-  `<h4>`, and for a PC build or bundle every product under it, one per line (all of post.build.parts, "2x " in front when more than one), Rank Math focus keyword = name, primary category = that category, the poster as the only photo.
+  sale price = Price after (no sale when Price before is not higher), in stock, reviews off, the categories chosen in the app (`posts.webCats`, see ../webcats) or one of its own (below), brands from the post's companies and brand names found in the products, description = the name as a centred
+  `<h4>`, and for a PC build or bundle every product under it, one per line (all of post.build.parts, "2x " in front when more than one), Rank Math focus keyword = name, primary category = the first of them, the poster as the only photo.
 - Category (2026-12-22; it was always STATIC FRIDAY 797, which was since deleted on the website): a PC build (post.build,
   offerType build, or a price list build) -> Builds 665; more than one product, or a price list bundle -> Bundles 673;
   one product or versions of one -> its own category (table in ../webpage/web_category.js, put in front of build.js).
@@ -38,7 +38,7 @@ scheduled) -> `Plan` -> `Claim posts` (webAdd working, updateTime precondition) 
   by name; an unknown one is left to the website.
 - When: a post already published goes live at once. Otherwise the product is sent with `date_created_gmt` = the
   post's date and time; WordPress keeps it as status `future` (tested 2026-11-23, product 13042, trashed) and
-  publishes it by itself at that minute. The hourly run re-publishes a `scheduled` one 5 minutes after its time as a
+  publishes it by itself at that minute. The hourly run re-publishes a `scheduled` one 1 minute after its time as a
   safety net and marks it `live`. Approved without date/time, or not approved yet: `waiting` (a product that is not
   live yet is put back to draft meanwhile).
 - Photo: WooCommerce only takes a photo link ending in .jpg, so the same workflow serves the poster at
@@ -46,6 +46,8 @@ scheduled) -> `Plan` -> `Claim posts` (webAdd working, updateTime precondition) 
   (`Poster link` -> `Read the post` -> `Is it that poster?` -> Drive download -> respond). It answers only while that
   post is `working` and only with that post's own poster; otherwise 404. A new photo is sent only for a new product or
   a new poster.
+- `webLink` is always the page's public address (`/product/<slug>/`), also before it is live. A post nobody gave a first comment gets
+  this page as its comment (2026-12-23).
 - Firestore reads: one query per hour when nothing is waiting, plus one read per poster fetch.
 - App engine `qRX3fplFZLoSmgir`: `What to run` accepts `offerweb`; `Run which` output 11 "Offers to website" ->
   `Start offers to website` (engine-ops.cjs prints the operations).

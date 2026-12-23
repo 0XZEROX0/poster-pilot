@@ -40,6 +40,9 @@ save.js). Every 5 minutes (+ manual): runQuery posts where `commentDue <= now` (
 
 - Post not out yet: `waiting`, looked at again 2 minutes after its minute (every 5 minutes for 2 hours after, then hourly;
   given up after 3 days). No reads while it waits.
+- Public link (2026-12-23): a static-eg.com link is opened as a visitor first. An admin-only address (`?post_type=product&p=`)
+  is replaced with the page's real one. A page visitors cannot open yet holds the comment (looked at every 2 minutes, for up to
+  3 hours, then `failed` with a note), and an offer page that should be live is published ("Page still hidden?" -> "Make it public").
 - Out: POST /{fbPostId}/comments {message: link} -> `commentId`. A changed link edits the comment (POST /{commentId}).
   Instagram: POST /{igMediaId}/comments once IG status has the media id (old one deleted first; Instagram comments
   cannot be edited). `remove`: DELETE both.

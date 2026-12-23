@@ -1,5 +1,6 @@
 import { KIND_LABEL, titleOf, webOn } from './logic'
 import type { LogChange, LogEntry, Post } from './types'
+import { webCatsText } from './webCats'
 
 // The history of every offer and post: what happened, who did it and when.
 // The app writes an entry together with each change it makes (same database step, so a change that
@@ -75,7 +76,7 @@ export const ACT_TEXT: Record<string, string> = {
 
 export const FIELD_TEXT: Record<string, string> = {
   items: 'Items', priceBefore: 'Price before', priceAfter: 'Price after', style: 'Style', details: 'Details', caption: 'Caption',
-  captionStyle: 'Caption style', webName: 'Name on the website', postDate: 'Date', postTime: 'Time', photos: 'Photos', layers: 'Place on the poster', story: 'Story', storyDelay: 'Story time',
+  captionStyle: 'Caption style', webName: 'Name on the website', webCats: 'Website categories', postDate: 'Date', postTime: 'Time', photos: 'Photos', layers: 'Place on the poster', story: 'Story', storyDelay: 'Story time',
 }
 
 /** The story choice as short text for the history: "Facebook + Instagram", "-" for none, or minutes after the post. */
@@ -94,6 +95,10 @@ export function changesOf(before: Post | undefined, patch: Partial<Post>): LogCh
     if (!(f in patch) || patch[f] === undefined) continue
     const from = String(before?.[f] ?? ''), to = String(patch[f] ?? '')
     if (from !== to) out.push({ f, from: short(from), to: short(to) })
+  }
+  if (patch.webCats) {
+    const from = webCatsText(before?.webCats) || '-', to = webCatsText(patch.webCats) || '-'
+    if (from !== to) out.push({ f: 'webCats', from: short(from), to: short(to) })
   }
   // The story choice. Logged as an edit, so older database rules accept the history line too.
   for (const f of ['story', 'storyDelay'] as const) {

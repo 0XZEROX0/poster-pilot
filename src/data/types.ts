@@ -184,6 +184,8 @@ export type Post = {
   webAdd?: WebAdd
   /** The name a person gave a PC build or bundle for the website (permission 'schedule.webname'). '' or missing: the usual name (webNameOf). App only. */
   webName?: string
+  /** The website categories a person chose, the first one is the main one (permission 'web.cats'). [] or missing: automatic. App only. */
+  webCats?: number[]
   /** Engine only: the website product, its page, what happened last (with the Cairo time), and when it goes live (Cairo 'YYYY-MM-DD HH:mm'). */
   webProductId?: number
   webLink?: string

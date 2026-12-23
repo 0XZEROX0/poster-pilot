@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { nameOf } from '../data/profiles'
-import { bulkPatches, bundleProducts, groupKey, casePsu, productOf, fieldLabel, loadWebProducts, matches, money, newProductId, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, STOCK_LABEL, stockOf, stockPatch, TAG_LABEL, tagOf, usePrices, webNameDiff, webNeedsOption, webNeedsReview, webPending, webStockLabel, webPageBusy, wantsWebPage, draftEditUrl, type WebPageState, type ItemPatch, type StockState, type PriceCategory, type PriceChange, type PriceItem, type WebAlt, type WebOption, type WebProduct } from '../data/prices'
+import { bulkPatches, bundleProducts, groupKey, casePsu, productOf, fieldLabel, loadWebProducts, matches, money, newProductId, pageCats, parseMoney, prices, SPEC_FIELDS, SPEC_LABEL, specChips, sameName as sameNameLoose, STOCK_LABEL, stockOf, stockPatch, TAG_LABEL, tagOf, usePrices, webNameDiff, webNeedsOption, webNeedsReview, webPending, webStockLabel, webPageBusy, wantsWebPage, draftEditUrl, type WebPageState, type ItemPatch, type StockState, type PriceCategory, type PriceChange, type PriceItem, type WebAlt, type WebOption, type WebProduct } from '../data/prices'
 import { costKey, costs, lowestPrice, profitOf, profitText, setCostShown, useCosts, useCostShown, type CostMap } from '../data/costs'
 import { allowed } from '../data/store'
 import { locale, t, tn } from '../i18n'
@@ -13,6 +13,7 @@ import { bundleBefore, KIND_CAT_NAME, kindCategory, misplaced, partsOut, postBui
 import { isCheaperElsewhere, mktOf } from '../data/priceMarket'
 import { Sheet } from './Sheet'
 import { Chip, Empty, FilterBar, FilterPick, FindPick, Icon, multiPicks, SearchBox, showToast } from './ui'
+import { WebCatsPick } from './WebCatsPick'
 import { keepPicks, onlyPick, pickAny, picked, togglePick } from '../data/picks'
 import { useKept } from '../data/kept'
 import { brandIndex, brandsOf } from '../data/logic'
@@ -657,6 +658,7 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, cos
   const [cat, setCat] = useState(startCat)
   const [name, setName] = useState(item?.name ?? '')
   const [company, setCompany] = useState(item?.company ?? '')
+  const [webCats, setWebCats] = useState<number[]>([])
   const [inb, setIn] = useState(item?.in === null || item?.in === undefined ? '' : String(item.in))
   const [alone, setAlone] = useState(item?.alone === null || item?.alone === undefined ? '' : String(item.alone))
   const [online, setOnline] = useState(item?.online === null || item?.online === undefined ? '' : String(item.online))
@@ -733,7 +735,7 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, cos
         if (canCost && costNow !== cost0) await costs.save(cat, id, patch.name!, costNow, cost0)
         // A new product gets its page on static-eg.com made by itself (perm 'Make website pages'). The engine first
         // looks for it on the website, so a product that is already there is only linked.
-        if (!item && allowed('prices.webpage') && wantsWebPage({ name: patch.name!, kind: undefined, web: undefined })) await prices.askWebPage(cat, id).catch(() => {})
+        if (!item && allowed('prices.webpage') && wantsWebPage({ name: patch.name!, kind: undefined, web: undefined })) await prices.askWebPage(cat, id, undefined, undefined, webCats).catch(() => {})
       }
       showToast(t('Saved'))
       onClose()
@@ -756,6 +758,8 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, cos
     }
   }
   const ro = !canEdit
+  // A new product gets a website page by itself: the website categories it goes in can be chosen here.
+  const canCats = !item && canEdit && allowed('prices.webpage') && allowed('web.cats')
   return (
     <Sheet
       title={item ? item.name : t('New product')}
@@ -792,6 +796,7 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, cos
             <label><span>{t('Price after')}</span><input inputMode="numeric" value={onlineSale} readOnly={ro} placeholder={t('Empty = no sale')} onChange={(e) => setOnlineSale(e.target.value)} /></label>
           </div>
         </fieldset>}
+        {canCats && <WebCatsPick value={webCats} auto={t('Automatic (its category in Prices)')} onChange={setWebCats} />}
         {canCost && (
           <div className="cost-field">
             <label><span>{t('Cost')} <small className="muted">({t('only people allowed to see cost see this')})</small></span>
@@ -1002,6 +1007,7 @@ function WebPageBox({ cat, item, canEdit }: { cat: string; item: PriceItem; canE
   // Specs not found (or it failed, or a close product stopped it): paste the product's page to read them from (perm 'prices.webpage.link').
   const canLink = can && allowed('prices.webpage.link') && !busyNow && !item.web && !!page && (page.state === 'nospecs' || page.state === 'failed' || page.state === 'maybe')
   const [link, setLink] = useState('')
+  const [webCats, setWebCats] = useState(() => pageCats(page))
   // A draft made here: publish it on the website from Static OS (perm 'prices.webpage.publish').
   const canPublish = canEdit && allowed('prices.webpage.publish') && page?.state === 'done' && !!page.draft && !page.publish
   const publish = async () => {
@@ -1019,7 +1025,7 @@ function WebPageBox({ cat, item, canEdit }: { cat: string; item: PriceItem; canE
   const ask = async (force?: boolean, from?: string) => {
     setBusy(true)
     try {
-      await prices.askWebPage(cat, item.id, force, from)
+      await prices.askWebPage(cat, item.id, force, from, webCats)
       if (from) setLink('')
       showToast(t('Asked. The page is made in the next few minutes.'))
     } catch (e) {
@@ -1055,6 +1061,7 @@ function WebPageBox({ cat, item, canEdit }: { cat: string; item: PriceItem; canE
           {busyNow ? null : page.state !== 'done' && page.state !== 'onsite' && (page.state === 'asked' || page.state === 'working') && <p className="hint bad">{t('This has taken too long. Try again.')}</p>}
         </>
       )}
+      {can && !busyNow && !item.web && allowed('web.cats') && <WebCatsPick value={webCats} auto={t('Automatic (its category in Prices)')} onChange={setWebCats} />}
       {canLink && (
         <div className="web-link-ask">
           <p className="hint">{t('Have the product page? Paste its link (the maker\'s page, or a shop page) and the page is made from what it says and shows.')}</p>

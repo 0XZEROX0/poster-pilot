@@ -18,6 +18,7 @@ const name = String(made.name || title || row['Name Product'] || '');
 const page = ok
   ? { state: 'done', note: 'Draft page made on the website. Check it and publish it there.', draft: Number(made.id), url: String(made.permalink || ''), name, at: now }
   : { state: 'failed', note: ('The website did not make the page: ' + String(made.message || (made.error && (made.error.message || made.error)) || 'no answer')).slice(0, 400), at: now };
+if (row.Cats) page.cats = row.Cats;   // kept for Try again
 const item = { webPage: page };
 const paths = [`items.${pid}.webPage`];
 if (ok) {
