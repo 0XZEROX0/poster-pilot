@@ -15,6 +15,8 @@ import { useDesktop } from './useDesktop'
 import { Empty, FilterBar, FilterPick, Icon, SearchBox, showToast } from './ui'
 import { picked } from '../data/picks'
 
+/** The team's own leads, or the customers who did not finish the website checkout. */
+type Source = '' | 'checkout' | 'team'
 type Show = 'open' | 'due' | 'all' | LeadStatus
 
 const STATUS_TONE: Record<LeadStatus, string> = { new: 'chip-info', talking: '', followup: 'chip-warn', won: 'chip-good', lost: 'chip-bad' }
@@ -33,7 +35,8 @@ const mayLog = () => allowed('leads') || allowed('leads.edit')
 const mayEdit = (l: Lead) => allowed('leads.edit') || (allowed('leads') && l.createdBy === myId())
 const mayDelete = () => isOwner() || allowed('leads.delete')
 /** How to reach the customer, in one line: the number, else the username, else "chat link". */
-const contactOf = (l: Lead) => l.phone || (l.username ? `@${l.username.replace(/^@/, '')}` : safeUrl(l.chatUrl) ? t('Chat link') : '')
+const contactOf = (l: Lead) => l.phone || (l.username ? `@${l.username.replace(/^@/, '')}` : safeUrl(l.chatUrl) ? t('Chat link') : l.checkout?.email ?? '')
+const egp = (n: number) => `${Math.round(n).toLocaleString('en-US')} EGP`
 
 function StatusChip({ s }: { s: LeadStatus }) {
   return <span className={`chip ${STATUS_TONE[s]}`}>{t(STATUS_LABEL[s])}</span>
@@ -49,11 +52,13 @@ function NextChip({ l, today }: { l: Lead; today: string }) {
 
 export function LeadsView() {
   const desktop = useDesktop()
+  const withCheckout = allowed('leads.checkout')
   const today = cairoNow().date
   const [open, setOpen] = useState<Lead[] | null>(null)
   const [closed, setClosed] = useState<Lead[] | null>(null)
   const [error, setError] = useState('')
   const [show, setShow] = useKept<Show>('leads.show', 'open')
+  const [source, setSource] = useKept<Source>('leads.source', '')
   const [platform, setPlatform] = useKept('leads.platform', '')
   const [category, setCategory] = useKept('leads.category', '')
   const [seller, setSeller] = useKept('leads.seller', '')
@@ -61,13 +66,13 @@ export function LeadsView() {
   const [selected, setSelected] = useState<string | null>(null)
   const [form, setForm] = useState<{ edit?: Lead } | null>(null)
 
-  useEffect(() => leads.watchOpen((list) => { setOpen(list); setError('') }, (e) => setError(String(e))), [])
+  useEffect(() => leads.watchOpen((list) => { setOpen(list); setError('') }, (e) => setError(String(e)), withCheckout), [withCheckout])
   // Bought and lost leads are read once, only when someone looks for them.
   const wantClosed = show === 'won' || show === 'lost' || show === 'all' || search.trim().length >= 3
   useEffect(() => {
     if (!wantClosed || closed) return
-    leads.loadClosed().then(setClosed, (e) => setError(String(e)))
-  }, [wantClosed, closed])
+    leads.loadClosed(withCheckout).then(setClosed, (e) => setError(String(e)))
+  }, [wantClosed, closed, withCheckout])
 
   const all = useMemo(() => {
     const byId = new Map<string, Lead>()
@@ -78,10 +83,12 @@ export function LeadsView() {
 
   const inShow = (x: Lead) => show === 'all' ? true : show === 'open' ? !x.closed : show === 'due' ? followUpDue(x, today) : x.status === show
   // Platform, Category and Salesperson can each hold several choices (data/picks.ts).
+  const okSource = (x: Lead) => !withCheckout || !source || (source === 'checkout') === Boolean(x.checkout)
   const okPlatform = (x: Lead) => picked(platform, x.platform)
   const okCategory = (x: Lead) => picked(category, x.category)
   const okSeller = (x: Lead) => picked(seller, x.seller)
-  const found = all.filter((x) => (search.trim() ? matchesLead(x, search) : inShow(x)))
+  const shown = all.filter((x) => (search.trim() ? matchesLead(x, search) : inShow(x)))
+  const found = shown.filter(okSource)
   const list = found
     .filter((x) => okPlatform(x) && okCategory(x) && okSeller(x))
     .sort((a, b) => {
@@ -120,6 +127,14 @@ export function LeadsView() {
             ...STATUSES.map((s) => ({ value: s, label: t(STATUS_LABEL[s]), count: isClosed(s) && !closed ? undefined : statusCount(s) })),
             { value: 'all', label: t('All leads') },
           ]} />
+        {withCheckout && (
+          <FilterPick label={t('Came from')} value={source} onChange={(v) => setSource(v as Source)}
+            options={[
+              { value: '', label: t('All leads'), count: shown.length },
+              { value: 'checkout', label: t('Unfinished checkouts'), count: shown.filter((x) => x.checkout).length },
+              { value: 'team', label: t('Added by the team'), count: shown.filter((x) => !x.checkout).length },
+            ]} />
+        )}
         <FilterPick multi label={t('Platform')} value={platform} onChange={setPlatform}
           options={[{ value: '', label: t('All platforms'), count: count((x) => okCategory(x) && okSeller(x)) }, ...PLATFORMS.map((p) => ({ value: p, label: t(PLATFORM_LABEL[p]), count: count((x) => x.platform === p && okCategory(x) && okSeller(x)) }))]} />
         {categories.length > 0 && (
@@ -144,8 +159,8 @@ export function LeadsView() {
               : list.map((x) => (
                 <button key={x.id} className={`mt-card${current?.id === x.id && desktop ? ' sel' : ''}${followUpDue(x, today) ? ' late' : ''}`} onClick={() => setSelected(x.id)}>
                   <span className="mt-row"><b dir="auto">{x.name || t('No name')}</b><StatusChip s={x.status} /></span>
-                  <span className="t2" dir="auto">{t(PLATFORM_LABEL[x.platform])}{contactOf(x) ? <> · <bdi dir="ltr">{contactOf(x)}</bdi></> : null}</span>
-                  {(x.product || x.category) && <span className="t2" dir="auto">{x.product || x.category}</span>}
+                  <span className="t2" dir="auto">{x.checkout ? t('Unfinished checkout') : t(PLATFORM_LABEL[x.platform])}{contactOf(x) ? <> · <bdi dir="ltr">{contactOf(x)}</bdi></> : null}</span>
+                  {(x.product || x.category) && <span className="t2" dir="auto">{x.product || x.category}{x.checkout && x.checkout.total > 0 ? <> · <bdi dir="ltr">{egp(x.checkout.total)}</bdi></> : null}</span>}
                   <span className="mt-row">
                     <small className="muted">{[dayShort(x.date), x.seller].filter(Boolean).join(' · ')}</small>
                     <NextChip l={x} today={today} />
@@ -212,7 +227,7 @@ function LeadDetail({ l, today, onEdit, onDeleted, onClosed }: { l: Lead; today:
     <div className="mt-detail">
       <div className="mt-head">
         <div>
-          <div className="mt-no">{t(PLATFORM_LABEL[l.platform])} · {tn('added by %n', { n: nameOf(l.createdBy, l.createdByName) || t('Someone') })}</div>
+          <div className="mt-no">{l.checkout ? t('Unfinished checkout on the website') : <>{t(PLATFORM_LABEL[l.platform])} · {tn('added by %n', { n: nameOf(l.createdBy, l.createdByName) || t('Someone') })}</>}</div>
           <h2 dir="auto">{l.name || t('No name')}</h2>
         </div>
         <div className="mt-acts">
@@ -226,6 +241,12 @@ function LeadDetail({ l, today, onEdit, onDeleted, onClosed }: { l: Lead; today:
         {l.phone && <><dt>{t('Number')}</dt><dd dir="ltr">{l.phone}</dd></>}
         {l.username && <><dt>{t('Username')}</dt><dd dir="ltr">{l.username}</dd></>}
         {l.chatUrl && <><dt>{t('Chat link')}</dt><dd dir="ltr">{chat ? <a href={chat} target="_blank" rel="noreferrer">{chat}</a> : l.chatUrl}</dd></>}
+        {l.checkout?.email && <><dt>{t('Email')}</dt><dd dir="ltr"><a href={`mailto:${l.checkout.email}`}>{l.checkout.email}</a></dd></>}
+        {l.checkout?.address && <><dt>{t('Address')}</dt><dd dir="auto">{l.checkout.address}</dd></>}
+        {l.checkout?.cart && <><dt>{t('In the basket')}</dt><dd className="plain" dir="auto">{l.checkout.cart}</dd></>}
+        {l.checkout && l.checkout.total > 0 && <><dt>{t('Basket value')}</dt><dd dir="ltr">{egp(l.checkout.total)}</dd></>}
+        {l.checkout && <><dt>{t('Delivery or pickup')}</dt><dd dir="auto">{l.checkout.delivery || t('Left before choosing')}</dd></>}
+        {l.checkout && l.checkout.orderId > 0 && <><dt>{t('Website order')}</dt><dd dir="ltr">#{l.checkout.orderId}</dd></>}
         <dt>{t('Asked on')}</dt><dd>{dayShort(l.date) || '—'}</dd>
         <dt>{t('Category')}</dt><dd dir="auto">{l.category || '—'}</dd>
         <dt>{t('Product')}</dt><dd dir="auto">{l.product || '—'}</dd>

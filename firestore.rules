@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'schedule.webname', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'schedule.webname', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -763,8 +763,10 @@ service cloud.firestore {
     // lead, and changes the details only of the leads they added; 'Edit any lead' changes any lead's details.
     // The log can only grow. 'Delete leads' (and the owner) delete a lead.
     function leadOk(d) {
-      return d.keys().hasOnly(['name', 'phone', 'username', 'chatUrl', 'platform', 'seller', 'sellerId', 'category', 'product', 'productId', 'date', 'status', 'nextOn', 'notes', 'closed', 'createdAt', 'createdBy', 'createdByName', 'updatedAt', 'steps'])
-        && d.name is string && d.name.size() <= 120
+      return leadFields(d) && d.keys().hasOnly(['name', 'phone', 'username', 'chatUrl', 'platform', 'seller', 'sellerId', 'category', 'product', 'productId', 'date', 'status', 'nextOn', 'notes', 'closed', 'createdAt', 'createdBy', 'createdByName', 'updatedAt', 'steps']);
+    }
+    function leadFields(d) {
+      return d.name is string && d.name.size() <= 120
         && d.phone is string && d.phone.size() <= 40
         && d.username is string && d.username.size() <= 120
         && d.chatUrl is string && d.chatUrl.size() <= 500
@@ -797,6 +799,21 @@ service cloud.firestore {
         && (can('leads.edit') || resource.data.createdBy == request.auth.uid
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closed', 'nextOn', 'steps', 'updatedAt']));
       allow delete: if isOwner() || can('leads.delete');
+    }
+    // Customers who filled in the checkout on static-eg.com and did not order (checkoutLeads/{C + the website's row id}).
+    // Only the engine (n8n "Static OS - Checkout leads") adds them. 'See unfinished checkouts' reads them (roles saved
+    // before version 33 have it when they could open Leads); following up and editing work as on the other leads. What
+    // the website saved (email, address, basket, value, delivery, order) never changes from the app.
+    function seesCheckouts() {
+      return canNew('leads.checkout', 33, ['leads', 'leads.edit', 'leads.delete']);
+    }
+    match /checkoutLeads/{id} {
+      allow read: if seesCheckouts();
+      allow update: if seesCheckouts() && canAny(['leads', 'leads.edit']) && leadFields(request.resource.data)
+        && (request.resource.data.steps.size() > resource.data.steps.size() || request.resource.data.steps == resource.data.steps)
+        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closed', 'nextOn', 'steps', 'updatedAt'])
+          || (can('leads.edit') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'username', 'chatUrl', 'platform', 'seller', 'sellerId', 'category', 'product', 'productId', 'date', 'notes', 'status', 'closed', 'nextOn', 'steps', 'updatedAt'])));
+      allow delete: if seesCheckouts() && (isOwner() || can('leads.delete'));
     }
     // Store follow-up: a quotation from the shop saved in the Builder with the customer's name and phone, one document
     // each with its call log inside (followups/{auto id}). 'Save quotes for follow-up' adds new ones (every role saved

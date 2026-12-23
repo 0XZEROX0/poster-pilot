@@ -52,4 +52,14 @@ describe('leads', () => {
     expect(f.nextOn).toBe('')
     expect(waNumber('0100 123 4567')).toBe('201001234567')
   })
+  it('reads what the website saved about an unfinished checkout', () => {
+    const d = { name: 'Omar', phone: '01001234567', platform: 'website', status: 'new', email: 'o@x.com', address: 'Alexandria', cart: 'RTX 5060 × 1', total: 24500, delivery: '', orderId: 0, steps: [] }
+    const l = toLead('C7', d, true)
+    expect(l.checkout).toEqual({ email: 'o@x.com', address: 'Alexandria', cart: 'RTX 5060 × 1', total: 24500, delivery: '', orderId: 0 })
+    expect(matchesLead(l, 'rtx 5060')).toBe(true)
+    expect(matchesLead(l, 'o@x.com')).toBe(true)
+    expect(toLead('L1', d).checkout).toBeNull()
+    // Saving the form never writes the website's part back.
+    expect(cleanFields(l)).not.toHaveProperty('checkout')
+  })
 })
