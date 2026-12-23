@@ -778,6 +778,40 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   await ok('owner deletes a lead', deleteDoc(doc(boss, 'leads/L2')))
   await ok('owner gives Sales back to u-rev', updateDoc(doc(boss, 'members/u-rev'), { role: 'sales' }))
 }
+// checkoutLeads: unfinished website checkouts; only the engine adds them, 'leads.checkout' reads them
+{
+  await env.withSecurityRulesDisabled(async (c) => {
+    const f = c.firestore()
+    for (const [id, perms, v] of [['ckall', ['leads', 'leads.checkout'], 33], ['ckno', ['leads'], 33], ['ckold', ['leads'], 32], ['ckedit', ['leads.edit', 'leads.checkout'], 33], ['ckdel', ['leads.delete', 'leads.checkout'], 33], ['ckonly', ['leads.checkout'], 33], ['ckprice', ['prices.edit'], 32]]) {
+      await setDoc(doc(f, `roles/${id}`), { name: id, perms, v })
+      await setDoc(doc(f, `members/u-${id}`), m(`${id}@x.com`, id))
+    }
+    const row = { name: 'Sara', phone: '01001234567', username: '', chatUrl: '', platform: 'website', seller: '', sellerId: '', category: '', product: 'RTX', productId: '', date: '2026-12-23', status: 'new', nextOn: '', notes: '', closed: false, createdAt: new Date(), createdBy: 'website-checkout', createdByName: 'Website checkout', updatedAt: new Date(), steps: [{ at: 1, by: 'website-checkout', byName: 'Website checkout', kind: 'added', note: '' }], email: 's@x.com', address: 'Alex', cart: 'RTX × 1', total: 100, delivery: '', orderId: 0 }
+    await setDoc(doc(f, 'checkoutLeads/C1'), row)
+    await setDoc(doc(f, 'checkoutLeads/C2'), row)
+  })
+  const all = P('u-ckall'), none = P('u-ckno'), older = P('u-ckold'), edit = P('u-ckedit'), del = P('u-ckdel'), only = P('u-ckonly'), price = P('u-ckprice'), plain = P('u-plain')
+  const open = (db) => getDocs(query(collection(db, 'checkoutLeads'), where('closed', '==', false)))
+  const s0 = { at: 1, by: 'website-checkout', byName: 'Website checkout', kind: 'added', note: '' }
+  const s1 = { at: 2, by: 'u-ckall', byName: 'M', kind: 'reply', note: 'Too expensive' }
+  await ok('role with See unfinished checkouts reads them', open(all))
+  await ok('role saved before it that opens Leads reads them', open(older))
+  await no('Leads without See unfinished checkouts does not', open(none))
+  await no('role saved before it without Leads does not', open(price))
+  await no('role without anything does not', open(plain))
+  await ok('owner reads them', open(boss))
+  await no('nobody adds one from the app', setDoc(doc(boss, 'checkoutLeads/C9'), { name: 'x' }))
+  await ok('logs what the customer said and moves the status', updateDoc(doc(all, 'checkoutLeads/C1'), { steps: [s0, s1], status: 'followup', nextOn: '2026-12-25', updatedAt: serverTimestamp() }))
+  await no('takes a line out of the log', updateDoc(doc(all, 'checkoutLeads/C1'), { steps: [s0], updatedAt: serverTimestamp() }))
+  await no('changes the name without Edit any lead', updateDoc(doc(all, 'checkoutLeads/C1'), { name: 'Other', updatedAt: serverTimestamp() }))
+  await ok('Edit any lead sets the salesperson', updateDoc(doc(edit, 'checkoutLeads/C1'), { seller: 'Mona', updatedAt: serverTimestamp() }))
+  await no('Edit any lead changes the basket value', updateDoc(doc(edit, 'checkoutLeads/C1'), { total: 5, updatedAt: serverTimestamp() }))
+  await no('Leads without See unfinished checkouts follows one up', updateDoc(doc(none, 'checkoutLeads/C1'), { nextOn: '2026-12-26', updatedAt: serverTimestamp() }))
+  await no('only seeing them does not follow up', updateDoc(doc(only, 'checkoutLeads/C1'), { nextOn: '2026-12-26', updatedAt: serverTimestamp() }))
+  await no('deletes without Delete leads', deleteDoc(doc(all, 'checkoutLeads/C1')))
+  await ok('Delete leads deletes one', deleteDoc(doc(del, 'checkoutLeads/C1')))
+  await ok('owner deletes one', deleteDoc(doc(boss, 'checkoutLeads/C2')))
+}
 // store follow-up: Builder quotes saved for follow-up; four separate permissions
 {
   await env.withSecurityRulesDisabled(async (c) => {
