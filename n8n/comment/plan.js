@@ -54,6 +54,8 @@ for (const j of $input.all().map(i => i.json)) {
     fbPublished: clean(f.fbStatus) === 'Published',
     igId: m ? m[2] : '',
     removed: clean(f.takeDown) === 'done',
+    // The offer's own page is made to go public by itself at the post's time ("Also add to the website").
+    webScheduled: clean(f.webAdd) === 'scheduled',
     slot,
     tries: Number(f.commentTries || 0),
     photos, mediaOrder, photoIds: asMap(f.photoCommentIds), photoSent: asMap(f.photoCommentSent),

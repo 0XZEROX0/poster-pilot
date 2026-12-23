@@ -65,7 +65,7 @@ const esc = s => clean(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/
 const out = [];
 plan.posts.forEach((p, i) => {
   if (status[i] && status[i].code) return;
-  const job = { id: p.id, name: p.name, kind: p.kind, state: p.state || '', note: p.note || '', at: p.at || '', productId: p.productId, posterUrl: p.posterUrl, title: '' };
+  const job = { id: p.id, name: p.name, kind: p.kind, state: p.state || '', note: p.note || '', at: p.at || '', productId: p.productId, posterUrl: p.posterUrl, noComment: p.noComment === true, title: '' };
   const full = p.items.map(it => [it.name, it.label].filter(Boolean).join(' ')).filter(Boolean).join(' + ');
   const set = isSet(p) && !!full;
   const name = (set ? setName(p) : (p.variants && p.title) ? p.title : full).slice(0, 200);

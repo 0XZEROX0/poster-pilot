@@ -27,6 +27,7 @@ const rid = () => { let s = ''; for (let i = 0; i < 20; i++) s += abc[Math.floor
 const at = new Date().toISOString();
 const writes = [];
 const report = [];
+let publish = false;
 for (const { plan: p, answers } of byPost.values()) {
   const v = { commentId: p.commentId, commentIgId: p.commentIgId, commentSent: p.sent, commentIgSent: p.igSent, pIds: { ...(p.photoIds || {}) }, pSent: { ...(p.photoSent || {}) } };
   const photoNo = media => (p.mediaOrder || []).indexOf(media) + 1;
@@ -67,7 +68,7 @@ for (const { plan: p, answers } of byPost.values()) {
     }
   }
   if (photosPosted) { notes.push('Facebook: ' + photosPosted + (photosPosted === 1 ? ' photo comment' : ' photo comments') + ' posted'); logs.push(['comment.posted', 'Facebook: ' + photosPosted + ' photo comment(s)']); }
-  if (p.out && (p.missing || []).length) { failed = true; notes.push('Facebook: photo ' + p.missing.join(', ') + ' not found on the post'); }
+  if (p.out && !p.hold && (p.missing || []).length) { failed = true; notes.push('Facebook: photo ' + p.missing.join(', ') + ' not found on the post'); }
   const base = Math.max(p.slot || 0, 0);
   if (p.removed || !['asked', 'waiting', 'failed', 'remove'].includes(p.state)) {
     // Nothing to do: only the look-again time is removed.
@@ -85,6 +86,12 @@ for (const { plan: p, answers } of byPost.values()) {
     else if (base && now - base < 2 * HOUR) due = now + 5 * MIN;
     else if (!base || now - base < 72 * HOUR) due = now + HOUR;
     else { state = 'failed'; notes.push('The post did not go out on Facebook'); }
+  } else if (p.hold) {
+    // The post is out but a visitor cannot open the page yet: the offer's page is made public now, and this looks again
+    // in a few minutes, for up to 3 hours.
+    if (p.webScheduled) publish = true;
+    if (now - (base || 0) < 3 * HOUR) { state = 'waiting'; due = now + 2 * MIN; notes.push('Waits until everyone can open the page on the website'); }
+    else { state = 'failed'; notes.push('Not posted: visitors cannot open this page on the website (it is hidden or deleted there). Make it public or choose another link, then press Try again'); }
   } else if (failed) {
     state = 'failed';
     // Permission missing: tried again every hour for 3 days (a new token works by itself). Other errors: Try again in the app.
@@ -120,4 +127,4 @@ for (const { plan: p, answers } of byPost.values()) {
   }
   report.push({ id: p.id, state, due, note: notes.join('. ') });
 }
-return writes.length ? [{ json: { writes, report } }] : [];
+return writes.length ? [{ json: { writes, report, publish } }] : [];

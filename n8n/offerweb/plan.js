@@ -2,7 +2,7 @@
 // Posts with "Also add to the website" that need work:
 // - webAdd 'asked': make or update the website product (or wait: no approved poster, no date and time yet)
 // - webAdd 'remove': hide the website product again (draft)
-// - webAdd 'scheduled' whose time passed (5 min grace): make sure the product is published (WordPress publishes a
+// - webAdd 'scheduled' whose time passed (1 min grace): make sure the product is published (WordPress publishes a
 //   scheduled product by itself at its time; this is the safety net if its timer was late)
 // - webAdd 'working' left by a run that stopped (over 30 minutes): tried again
 // Each post is claimed first (webAdd 'working', with the document's updateTime as a precondition), so two runs at the
@@ -42,7 +42,7 @@ for (const j of $input.all().map(i => i.json)) {
   if (state === 'working' && now - Number(f.webTry || 0) < 30 * 60 * 1000) continue;
   if (state === 'scheduled') {
     const at = f.webAt ? DateTime.fromFormat(clean(f.webAt), 'yyyy-MM-dd HH:mm', { zone: ZONE }) : null;
-    if (!productId || !at || !at.isValid || at.toMillis() > now - 5 * 60 * 1000) continue;
+    if (!productId || !at || !at.isValid || at.toMillis() > now - 60 * 1000) continue;
     job = { kind: 'publish' };
   } else if (state === 'remove' || (state === 'working' && clean(f.webJob) === 'hide')) {
     job = productId ? { kind: 'hide' } : { kind: 'clear', state: 'removed', note: 'Off.' };
@@ -69,6 +69,8 @@ for (const j of $input.all().map(i => i.json)) {
     items: items.map(it => ({ name: clean(it && it.name), label: clean(it && it.label), category: clean(it && it.category) })),
     parts: (f.build && Array.isArray(f.build.parts) ? f.build.parts : []).filter(x => x && clean(x.name)).map(x => ({ name: clean(x.name), qty: Number(x.qty) || 1 })),
     webName: clean(f.webName),
+    // Nobody set the first comment or turned it off, and the post is not out: it gets this page (see result.js).
+    noComment: f.firstComment === undefined && !clean(f.commentState) && !/^published/i.test(clean(f.fbStatus)),
     build: !!f.build || clean(f.offerType) === 'build',
     variants: f.variants === true, title: clean(f.title), company: clean(f.company),
     priceBefore: clean(f.priceBefore), priceAfter: clean(f.priceAfter),
