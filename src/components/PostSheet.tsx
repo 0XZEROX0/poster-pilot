@@ -443,7 +443,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
               )}
               {/* Versions of one product share one name, typed above. */}
               {!post.variants && (
-                <div className="poster-name">
+                <div className="name-box">
                   <label>
                     <span>{t('Name on the poster')}</span>
                     <input dir="auto" maxLength={100} disabled={!mayNames} value={posterNameOf(draft, i)} onChange={(e) => set({ posterNames: setPosterName(draft, i, e.target.value) })} />
