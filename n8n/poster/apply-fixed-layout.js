@@ -7,6 +7,27 @@
 const item = JSON.parse(JSON.stringify($('Place Text Smartly').first().json));
 const info = $('Merge Photo Paths').first().json;
 const rows = ($input.first().json && $input.first().json.values) || [];
+// Names on the poster, on every background: a name a person typed in the app (post.posterNames, column 'Poster names') is used exactly
+// as typed. With 2+ products, the other names (cut to 7 words) never end on a dash or a half phrase ('Monitor Arm – Up to' becomes
+// 'Monitor Arm'). PC builds (a spec list) and versions of one product (one shared name) have no typed names. The app shows the
+// automatic names with the same rules (src/data/posterNames.ts).
+const safe = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const key = s => String(s === undefined || s === null ? '' : s).replace(/\s+/g, ' ').trim().toLowerCase();
+const tidy = l => l.replace(/(?:[\s,\-\u2013\u2014\/|]+(?:up|to|with|for|and|of)?)+$/i, '') || l;
+const count = Number(info.item_count) || 1;
+let typedList = [], shared = false;
+try {
+  const prow = $('Read Posts Rows').all().map(i => i.json).find(r => r.row_number === info.row_number) || {};
+  shared = !!String(prow['Title'] || '').trim();
+  typedList = JSON.parse(String(prow['Poster names'] || '[]'));
+} catch (e) {}
+const typedFor = raw => { const hit = Array.isArray(typedList) && !shared ? typedList.find(x => x && key(x.for) === key(raw)) : null; return hit ? safe(String(hit.name || '').replace(/\s+/g, ' ').trim()) : ''; };
+const typedOne = count <= 1 ? typedFor(info.item_name) : '';
+if (item.screenshot_request && item.screenshot_request.html && (typedOne || count > 1)) {
+  const prods = Array.isArray(info.products) ? info.products : [];
+  item.screenshot_request.html = item.screenshot_request.html.replace(/<div class="name">([\s\S]*?)<\/div>/, (all, t) => '<div class="name">'
+    + (typedOne || t.split('<br>').map((l, i) => (prods[i] && typedFor(prods[i].name)) || tidy(l)).join('<br>')) + '</div>');
+}
 if (!item.screenshot_request || !item.screenshot_request.html || !rows.length) return [{ json: item }];
 const norm = s => String(s || '').toLowerCase().replace(/\.(png|jpe?g|webp|gif)$/, '').replace(/\s*\[[^\]]*\]\s*/g, ' ').replace(/\s+/g, ' ').trim();
 const want = norm(info.style_used);
@@ -24,12 +45,8 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 // One item and no spec area: put the full name back (the monitor spec step cut the specs out of it).
 // Names of PC builds and bundles from Prices start with 'PC build:' / 'Bundle:'; the poster starts with the items' names (user, 2026-12-07).
 const noKind = s => { const all = String(s || ''); const rest = all.replace(/^\s*(?:pc\s*builds?|bundles?|تجميعة|باندل)(?=[\s:\-\u2013\u2014|]|$)\s*[:\-\u2013\u2014|]*\s*/i, ''); return rest.trim() ? rest : all; };
-if (!hasSpec && (Number(info.item_count) || 1) <= 1 && info.item_name) {
+if (!typedOne && !hasSpec && (Number(info.item_count) || 1) <= 1 && info.item_name) {
   h = h.replace(/<div class="name">[\s\S]*?<\/div>/, () => '<div class="name">' + esc(noKind(info.item_name).trim()) + '</div>');
-}
-// Posters with 2+ items cut each name to 7 words: a cut name never ends on a dash or a half phrase ('Monitor Arm – Up to' becomes 'Monitor Arm').
-if ((Number(info.item_count) || 1) > 1) {
-  h = h.replace(/<div class="name">([\s\S]*?)<\/div>/, (all, t) => '<div class="name">' + t.split('<br>').map(l => l.replace(/(?:[\s,\-\u2013\u2014\/|]+(?:up|to|with|for|and|of)?)+$/i, '') || l).join('<br>') + '</div>');
 }
 const thinCss = '.mspecs.thin .mchip{flex-direction:row;justify-content:center;gap:8px}.mspecs.thin .mchip>*{flex:none}.mspecs.thin [class^="mi"]{width:32px;height:32px;background:#fff !important;filter:drop-shadow(0 1px 4px rgba(0,0,0,.6))}';
 const css = (hasSpec ? thinCss : '.mspecs{display:none !important}') + '.name:after{display:none !important}';

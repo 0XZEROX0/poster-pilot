@@ -8,6 +8,9 @@ export type PostBuildPart = { slot: string; name: string; qty: number }
 export type BuildHero = '' | 'case' | 'mb' | 'gpu'
 export type PostBuild = { parts: PostBuildPart[]; hero: BuildHero }
 
+/** `for`: the item's name in the price list (with its version). `name`: what the poster shows instead. */
+export type PosterName = { for: string; name: string }
+
 export type PostItem = {
   category: string
   name: string
@@ -96,6 +99,11 @@ export type Post = {
    * rebuild of the poster (see src/data/hand.ts).
    */
   hand?: HandEdit | null
+  /**
+   * Names typed by hand for the poster (perm 'posters.names'), by the item's own name, so they follow the product when the
+   * order changes and are forgotten when it is swapped. A product not listed gets its automatic name (data/posterNames.ts).
+   */
+  posterNames?: PosterName[]
   company: string
   priceBefore: string
   priceAfter: string

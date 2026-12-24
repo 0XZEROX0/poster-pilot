@@ -16,6 +16,9 @@ const redo = {};
 // Read-only column 'Hand edit' (JSON { parts, n, fix, at, by, byName }: products moved by hand in the app's editor,
 // post.hand). See n8n/poster/hand-edit-apply.js.
 const hands = {};
+// Read-only column 'Poster names' (JSON [{ for, name }]: the name a person typed for a product on its poster, post.posterNames).
+// See n8n/poster/apply-fixed-layout.js.
+const named = {};
 const decv = v => {
   if (!v || typeof v !== 'object') return null;
   if ('stringValue' in v) return v.stringValue; if ('booleanValue' in v) return v.booleanValue;
@@ -46,6 +49,8 @@ for (const g of $('Ask database').all()) {
   {
     const hd = decv((d.fields || {}).hand);
     if (hd && typeof hd === 'object') hands[d.name.split('/').pop()] = JSON.stringify(hd);
+    const pn = decv((d.fields || {}).posterNames);
+    if (Array.isArray(pn) && pn.length) named[d.name.split('/').pop()] = JSON.stringify(pn);
   }
   const list = ((((d.fields || {}).items || {}).arrayValue || {}).values || []).map(v => (v && v.mapValue && v.mapValue.fields) || null).filter(Boolean);
   const val = (f, k) => { const x = f[k] || {}; return 'stringValue' in x ? x.stringValue : ('integerValue' in x ? Number(x.integerValue) : ('doubleValue' in x ? Number(x.doubleValue) : null)); };
@@ -56,7 +61,7 @@ for (const g of $('Ask database').all()) {
 }
 return a.map(i => {
   const id = i.json && i.json.row_number;
-  const ly = layers[id], bd = builds[id], rd = redo[id], hd = hands[id];
-  if (!ly && !bd && !rd && !hd) return { json: i.json };
-  return { json: { ...i.json, ...(ly ? { 'Layer 1': ly[0], 'Layer 2': ly[1], 'Layer 3': ly[2], 'Layer 4': ly[3] } : {}), ...(bd ? { 'Build parts': bd.parts, 'Build hero': bd.hero, 'Part photos': bd.photos } : {}), ...(rd ? { 'Redo ask': rd.ask, 'Poster tweaks': rd.tw } : {}), ...(hd ? { 'Hand edit': hd } : {}) } };
+  const ly = layers[id], bd = builds[id], rd = redo[id], hd = hands[id], pn = named[id];
+  if (!ly && !bd && !rd && !hd && !pn) return { json: i.json };
+  return { json: { ...i.json, ...(ly ? { 'Layer 1': ly[0], 'Layer 2': ly[1], 'Layer 3': ly[2], 'Layer 4': ly[3] } : {}), ...(bd ? { 'Build parts': bd.parts, 'Build hero': bd.hero, 'Part photos': bd.photos } : {}), ...(rd ? { 'Redo ask': rd.ask, 'Poster tweaks': rd.tw } : {}), ...(hd ? { 'Hand edit': hd } : {}), ...(pn ? { 'Poster names': pn } : {}) } };
 });

@@ -1,5 +1,5 @@
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing'
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, serverTimestamp, writeBatch, query, where, deleteField, runTransaction } from 'firebase/firestore'
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, serverTimestamp, writeBatch, query, where, deleteField, runTransaction, limit } from 'firebase/firestore'
 import fs from 'fs'
 const env = await initializeTestEnvironment({ projectId: 'demo-pp', firestore: { rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: 8085 } })
 const as = (uid, email, verified = true) => env.authenticatedContext(uid, { email, email_verified: verified }).firestore()
@@ -285,6 +285,31 @@ await no('hander sends a tenth product', updateDoc(doc(hnd, 'posts/hd1'), HD('u-
 await no('hander moves a post Facebook holds', updateDoc(doc(hnd, 'posts/hd2'), HD('u-hand')))
 await ok('hander moves products on a design', updateDoc(doc(hnd, 'posts/hd1'), HD('u-hand')))
 await ok('hander moves products on a sent-back design, which goes back to waiting', updateDoc(doc(hnd, 'posts/hd3'), HD('u-hand', { offer: '', 'appEdits.offer': '' })))
+// "Edit names on posters": the names typed for the products of a poster.
+await env.withSecurityRulesDisabled(async (c) => {
+  const db = c.firestore()
+  await setDoc(doc(db, 'posts/pn1'), { feedback: '', offer: 'Approved', createdBy: 'u-maker', zone: 'design' })
+  await setDoc(doc(db, 'posts/pn2'), { feedback: 'Done', offer: 'Approved', fbPostId: '1_2', createdBy: 'u-maker', zone: 'approved' })
+  await setDoc(doc(db, 'posts/pn4'), { feedback: '', offer: 'Approved', createdBy: 'u-maker', zone: 'design' })
+  await setDoc(doc(db, 'posts/pn3'), { kind: 'text', feedback: '', createdBy: 'u-maker', zone: 'design' })
+  for (const [id, perms, v] of [['namer', ['offers.view', 'posters.names'], 35], ['nmold', ['fix'], 34], ['nmno', ['fix'], 35]]) {
+    await setDoc(doc(db, 'roles', id), { name: id, perms, pages: ['offers', 'review'], v })
+    await setDoc(doc(db, 'members', `u-${id}`), m(`u-${id}@x.com`, id))
+  }
+})
+const PN = (extra = {}) => ({ posterNames: [{ for: 'Arm – Up to 32', name: 'Arm' }], feedback: 'Redo', 'appEdits.feedback': 'Redo', appDirty: true, retriedAt: 1, ...extra })
+const nmr = P('u-namer')
+await ok('namer changes a name on a poster', updateDoc(doc(nmr, 'posts/pn1'), PN()))
+await ok('namer changes a name with no redo', updateDoc(doc(nmr, 'posts/pn1'), { posterNames: [] }))
+await no('namer changes the price too', updateDoc(doc(nmr, 'posts/pn1'), PN({ priceAfter: '9' })))
+await no('namer approves with it', updateDoc(doc(nmr, 'posts/pn1'), PN({ feedback: 'Done', 'appEdits.feedback': 'Done' })))
+await no('namer redoes without a name', updateDoc(doc(nmr, 'posts/pn4'), { feedback: 'Redo', 'appEdits.feedback': 'Redo' }))
+await no('namer redoes a post Facebook holds', updateDoc(doc(nmr, 'posts/pn2'), PN()))
+await no('namer names a text post', updateDoc(doc(nmr, 'posts/pn3'), PN()))
+await no('namer sends five names', updateDoc(doc(nmr, 'posts/pn1'), PN({ posterNames: [1, 2, 3, 4, 5] })))
+await no('namer sends names that are not a list', updateDoc(doc(nmr, 'posts/pn1'), PN({ posterNames: 'Arm' })))
+await ok('a fix role saved before it changes a name', updateDoc(doc(P('u-nmold'), 'posts/pn1'), PN({ posterNames: [{ for: 'a', name: 'b' }] })))
+await no('a fix role saved without it changes a name', updateDoc(doc(P('u-nmno'), 'posts/pn1'), PN()))
 await ok('reviewer approves a design', updateDoc(doc(rev, 'posts/p2'), { feedback: 'Done', 'appEdits.feedback': 'Done', appDirty: true }))
 await no('reviewer schedules', updateDoc(doc(rev, 'posts/p2'), { postDate: '2026-12-02', postTime: '18:00' }))
 await no('reviewer cancels a schedule', updateDoc(doc(rev, 'posts/p3'), { feedback: 'Cancel', 'appEdits.feedback': 'Cancel' }))
@@ -495,6 +520,8 @@ await ok('owner takes Send products to Designer away', setDoc(doc(boss, 'roles/p
 await no('approver without Send products creates an offer', setDoc(doc(pricer, 'posts/sd3'), { items: [], createdBy: 'u-hr2' }))
 await ok('owner gives pricer Edit prices back (no bulk)', setDoc(doc(boss, 'roles/pricer'), { name: 'Pricer', perms: ['prices.edit'] }))
 await ok('member reads price history', getDocs(collection(sch, 'priceLog')))
+await ok('member reads one product\'s history', getDocs(query(collection(sch, 'priceLog'), where('cat', '==', 'cpu'), where('pid', '==', 'a1'), limit(300))))
+await ok('member finds where a moved product came from', getDocs(query(collection(sch, 'priceLog'), where('name', '==', 'x'), where('act', 'in', ['remove', 'bulk.remove']), limit(50))))
 await no('pricer edits posts', updateDoc(doc(pricer, 'posts/p2'), { priceAfter: '3' }))
 await no('status write by owner', setDoc(doc(boss, 'status/engine'), { lastSync: 1 }))
 // pages for Prices and Builder

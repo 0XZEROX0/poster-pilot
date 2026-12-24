@@ -12,7 +12,7 @@ import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, onSnapsh
 //   roles/{id}       { name, perms, pages }                    the roles the owner made, and what each may do
 
 /** What a role may do. The same list is in firestore.rules, which is what really enforces it. */
-export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote', 'fix.items', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'schedule.webname', 'web.cats', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'prices.history'] as const
+export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote', 'fix.items', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'schedule.webname', 'web.cats', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'posters.names', 'prices.history'] as const
 export type Perm = (typeof PERMS)[number]
 export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.page': ['Open Offers', 'Open Offers in Shop: put an offer together (what kind of offer, its products and its price), see the products added up and how the price compares with the competitors, and follow it until it is approved and goes to Designer.'],
@@ -25,6 +25,7 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.manage': ['Manage all offers', 'For management: edit any offer (products, prices, caption), also after it was approved, and delete it, as long as it is not on the Facebook schedule or posted. Approved offers wait in the Planner.'],
   'designs.approve': ['Approve designs', 'Approve, redo or skip finished posters (Designs).'],
   fix: ['Fix problems', 'Retry, change photos and ignore errors in Fix.'],
+  'posters.names': ['Edit names on posters', 'Under each product of a design, a box with the name its poster shows. It can be changed or shortened, and the poster is made again with it. The price list name stays the same.'],
   'fix.items': ['Change products in Fix', 'On a post in Fix, change, remove or add its products (and the parts of a PC build), then the poster is made again with them. It comes back to Review.'],
   schedule: ['Schedule', 'Set, move and cancel times in the Planner.'],
   'comment.templates': ['Manage first comment templates', 'Save, change and delete the ready texts (before and after the website link) that anyone with "Website link in the first comment" can pick.'],
@@ -162,7 +163,7 @@ export const PERM_GROUPS: PermGroup[] = [
   ] }),
   group({ id: 'designer', title: OFFERS_APP, hint: 'The posters of approved offers, fixing problems, and the database.', icon: 'designer', pages: ['review', 'fix', 'database'], sections: [
     { title: 'Designs', perms: ['designs.approve', 'designs.building', 'designs.sendto', 'designs.redonote', 'designs.hand'] },
-    { title: 'Photos, fixes and captions', perms: ['builds.photos', 'fix', 'fix.items', 'templates.edit'] },
+    { title: 'Photos, fixes and captions', perms: ['builds.photos', 'fix', 'fix.items', 'posters.names', 'templates.edit'] },
     { title: 'Deleting', perms: ['delete'] },
   ] }),
   group({ id: 'planner', title: 'Planner and posting', hint: 'When posts go out on Facebook and Instagram.', icon: 'calendar', pages: ['calendar', 'posted'], sections: [
@@ -281,6 +282,8 @@ const ADDED_IF: [number, Perm, Perm[]][] = [[5, 'prices.bundles.send', ['designs
   [27, 'offers.style', ['offers.approve']],
   // Finishing current offers goes to roles saved before it that approve or manage offers. The database rules hold the same.
   [31, 'offers.finish', ['offers.approve', 'offers.manage']],
+  // Editing names on posters goes to roles saved before it that could already change a post. The database rules hold the same.
+  [35, 'posters.names', ['offers.create', 'designs.approve', 'fix', 'offers.manage']],
   // Naming builds and bundles on the website goes to roles saved before it that schedule posts. The database rules hold the same.
   [32, 'schedule.webname', ['schedule']],
   // Choosing website categories goes to roles saved before it that schedule posts. The database rules hold the same.

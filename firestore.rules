@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'schedule.webname', 'web.cats', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'prices.history'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'schedule.webname', 'web.cats', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'posters.names', 'prices.history'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -31,7 +31,7 @@ service cloud.firestore {
       return role == 'owner' ? allPerms()
         : exists(rolePath(role)) ? get(rolePath(role)).data.perms
         : role == 'admin' ? allPerms()
-        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.comment', 'comment.templates', 'comment.photos', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'fix.items', 'followups.save', 'prices.filters', 'prices.weblink', 'prices.soon', 'offers.style', 'offers.finish', 'schedule.webname', 'web.cats', 'filters.multi', 'prices.history']
+        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.comment', 'comment.templates', 'comment.photos', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'fix.items', 'followups.save', 'prices.filters', 'prices.weblink', 'prices.soon', 'offers.style', 'offers.finish', 'schedule.webname', 'web.cats', 'filters.multi', 'posters.names', 'prices.history']
         : [];
     }
     // Pages a role is shown. A role only reads the posts that belong to its pages: every post carries
@@ -58,7 +58,7 @@ service cloud.firestore {
     }
     // Someone who may only look (for example 'See offers') cannot change a post in any way.
     function canAct() {
-      return isMember() && permsOf(myRole()).hasAny(['offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'social.delete', 'offers.manage', 'builds.photos', 'designs.redonote', 'fix.items', 'designs.hand', 'offers.finish']);
+      return isMember() && permsOf(myRole()).hasAny(['offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'social.delete', 'offers.manage', 'builds.photos', 'designs.redonote', 'fix.items', 'designs.hand', 'offers.finish', 'posters.names']);
     }
     function can(perm) {
       return isMember() && perm in permsOf(myRole());
@@ -187,6 +187,10 @@ service cloud.firestore {
       // is not on Facebook yet, asking for a new poster (Redo). A sent-back one goes back to waiting.
       let handed = keys.hasAny(['hand']) && ('designs.hand' in p) && was.get('kind', '') == '' && handOk(now.get('hand', null))
         && was.get('fbPostId', '') == '' && now.get('feedback', '') == 'Redo' && edits.get('feedback', 'Redo') == 'Redo';
+      // "Edit names on posters" (its own permission; roles saved before it that could change a post have it): the names typed
+      // for the products of a poster, at most one per product.
+      let named = keys.hasAny(['posterNames']) && was.get('kind', '') == '' && now.get('posterNames', []) is list && now.get('posterNames', []).size() <= 4
+        && canNew('posters.names', 35, ['offers.create', 'designs.approve', 'fix', 'offers.manage']);
       // "Choose the design when approving offers" (its own permission; roles saved before it that approve offers have it):
       // approving a waiting offer may set its design style, caption layout and details line in the same write, and ask
       // for its design again (Redo) when the style is new. Nothing else may change with it.
@@ -203,7 +207,8 @@ service cloud.firestore {
         && (!keys.hasAny(['story', 'storyDelay', 'storyDesign']) || ('schedule' in p))
         && (!keys.hasAny(['redoAsk']) || redo)
         && (!keys.hasAny(['hand']) || handed)
-        && (!keys.hasAny(['feedback']) || redo || handed || styled || (feedbackOk(now.get('feedback', ''), was.get('feedback', ''), was.get('kind', '') != '', p) && feedbackOk(edits.get('feedback', now.get('feedback', '')), was.get('feedback', ''), was.get('kind', '') != '', p)))
+        && (!keys.hasAny(['posterNames']) || named)
+        && (!keys.hasAny(['feedback']) || redo || handed || styled || (named && was.get('fbPostId', '') == '' && now.get('feedback', '') == 'Redo' && edits.get('feedback', 'Redo') == 'Redo') || (feedbackOk(now.get('feedback', ''), was.get('feedback', ''), was.get('kind', '') != '', p) && feedbackOk(edits.get('feedback', now.get('feedback', '')), was.get('feedback', ''), was.get('kind', '') != '', p)))
         // 'Manage all offers' (management) may also delete any post that is not on the schedule.
         && (!keys.hasAny(['appDeleted']) || p.hasAny(['delete', 'offers.manage']))
         // "Delete from Facebook and Instagram" takes a published post off the Page and Instagram for good: only with
@@ -271,7 +276,7 @@ service cloud.firestore {
         // the workflows' own notes (`ex`: Facebook photo ids, story ids...), so nobody can point a workflow at another post.
         && keys.hasOnly(['album', 'postDate', 'postTime', 'postNow', 'story', 'storyDelay', 'storyDesign', 'feedback', 'appDeleted', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd', 'webName', 'webCats', 'firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'commentState', 'commentDue', 'photoComments',
           'ignoredProblem', 'priceIgnored', 'photoAsk', 'partPhotos', 'marketAsk', 'retriedAt', 'items', 'build', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details',
-          'caption', 'captionStyle', 'media', 'places', 'offer', 'offerNote', 'offerBy', 'offerEnded', 'offerEndedBy', 'redoAsk', 'hand', 'appEdits', 'appDirty', 'appEditedAt']);
+          'caption', 'captionStyle', 'media', 'places', 'offer', 'offerNote', 'offerBy', 'offerEnded', 'offerEndedBy', 'redoAsk', 'hand', 'posterNames', 'appEdits', 'appDirty', 'appEditedAt']);
     }
     // The first list from before codes existed. Its first email is the owner; the others may
     // walk in once without a request. Admins can only shorten it.

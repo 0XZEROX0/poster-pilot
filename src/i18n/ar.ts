@@ -432,6 +432,10 @@ export const ar: Record<string, string> = {
   'Approve, redo or skip posters in Review.': 'الموافقة على البوسترات أو إعادتها أو تخطيها في المراجعة.',
   'Fix problems': 'إصلاح المشاكل',
   'Retry, change photos and ignore errors in Fix.': 'إعادة المحاولة وتغيير الصور وتجاهل الأخطاء في الإصلاح.',
+  'Edit names on posters': 'تعديل الأسماء على البوسترات',
+  'Under each product of a design, a box with the name its poster shows. It can be changed or shortened, and the poster is made again with it. The price list name stays the same.': 'تحت كل منتج في التصميم خانة بالاسم الذي يظهر على البوستر. يمكن تغييره أو اختصاره، ويُعاد عمل البوستر به. اسم المنتج في قائمة الأسعار لا يتغير.',
+  'Use the automatic name': 'استخدام الاسم التلقائي',
+  'On some backgrounds the size, resolution and Hz show as icons and are left out of this name. A name you type is used exactly as typed.': 'في بعض الخلفيات يظهر المقاس والدقة والهرتز كأيقونات ولا تُكتب في الاسم. الاسم الذي تكتبه يُستخدم كما هو.',
   'Change products in Fix': 'تغيير المنتجات في الإصلاح',
   'On a post in Fix, change, remove or add its products (and the parts of a PC build), then the poster is made again with them. It comes back to Review.': 'في بوست داخل الإصلاح: تغيير منتجاته أو حذفها أو إضافة منتج (وقطع تجميعة الكمبيوتر)، ثم يُعاد عمل البوستر بها ويرجع للمراجعة.',
   'Schedule': 'الجدولة',
@@ -2955,4 +2959,5 @@ export const ar: Record<string, string> = {
   'All changes': 'كل التغييرات',
   'This product was in the price list before changes were recorded, so older changes are not listed.': 'كان هذا المنتج في قائمة الأسعار قبل بدء تسجيل التغييرات، لذلك لا تظهر التغييرات الأقدم.',
   'A clock on every product in Prices opens its history: when it was added, every edit and price change, who made it and when. It opens from the Changes list too, also for deleted products. Website prices and cost show only to roles that may see them.': 'ساعة بجانب كل منتج في الأسعار تفتح سجله: متى أُضيف، وكل تعديل وتغيير في السعر، ومن قام به ومتى. يفتح أيضًا من قائمة التغييرات، حتى للمنتجات المحذوفة. أسعار الموقع والتكلفة تظهر فقط لمن يحق له رؤيتها.',
+  'Changed all by %': 'تغيير الكل بنسبة %',
 }

@@ -49,7 +49,7 @@ function ChangeLine({ c, added }: { c: FieldChange; added: boolean }) {
       <span className="muted">{t(fieldLabel(c.f))}:</span>{' '}
       {!added && <><s dir="auto">{text(c.from)}</s> → </>}
       <b dir="auto">{text(c.to)}</b>
-      {step !== null && step !== 0 && !added && <small className="muted" dir="ltr"> {signed(step)}</small>}
+      {step !== null && step !== 0 && !added && <small className="muted" dir="ltr">{signed(step)}</small>}
     </p>
   )
 }
@@ -89,10 +89,10 @@ export function ItemHistorySheet({ cats, of, onClose }: { cats: PriceCategory[];
         </div>
         {failed ? <p className="small alert">{t('Could not load the history. Check the connection.')}</p> : lines === null ? <p className="muted">{t('Loading…')}</p> : <>
           <dl className="quick-prices hist-facts">
-            <div><dt>{t('Added')}</dt><dd>{addedAt ? when(addedAt) : t('Before the history started')}</dd>{sum.added && <small className="muted" dir="auto">{who(sum.added)}</small>}</div>
-            <div><dt>{t('Last edited')}</dt><dd>{sum.edited ? when(sum.edited.at) : t('Not edited yet')}</dd>{sum.edited && <small className="muted" dir="auto">{who(sum.edited)}</small>}</div>
+            <div><dt>{t('Added')}</dt><dd>{addedAt ? when(addedAt) : t('Before the history started')}</dd>{sum.added && <small className="muted">{who(sum.added)}</small>}</div>
+            <div><dt>{t('Last edited')}</dt><dd>{sum.edited ? when(sum.edited.at) : t('Not edited yet')}</dd>{sum.edited && <small className="muted">{who(sum.edited)}</small>}</div>
             <div><dt>{t('Last price change')}</dt><dd>{sum.priced ? when(sum.priced.at) : t('No price change')}</dd>{sum.priced && <small className="muted">{sum.priceEdits === 1 ? t('Changed once') : tn('Changed %n times', { n: sum.priceEdits })}</small>}</div>
-            {gone && <div><dt>{t('Deleted')}</dt><dd>{when(gone.at)}</dd><small className="muted" dir="auto">{who(gone)}</small></div>}
+            {gone && <div><dt>{t('Deleted')}</dt><dd>{when(gone.at)}</dd><small className="muted">{who(gone)}</small></div>}
           </dl>
           {trails.length > 0 && (
             <table className="hist-prices">

@@ -831,7 +831,9 @@ function localPrices(): PriceBackend {
           const next = { ...(movedItem(x.item, x.patch) as Omit<PriceItem, 'id'>), id: to.id }
           edit(to.cat, (items) => [...items, next])
           edit(x.cat, (items) => items.filter((i) => i.id !== x.item.id))
-          note(to.cat, next, 'bulk.edit', [{ f: 'category', from: to.fromName, to: to.catName }, ...diff(x.item, x.patch ?? {})])
+          const moved = { f: 'category', from: to.fromName, to: to.catName }
+          note(to.cat, next, 'bulk.edit', [moved, ...diff(x.item, x.patch ?? {})])
+          note(x.cat, { ...x.item, name: next.name }, 'bulk.remove', [moved])
         } else if (x.patch) {
           const changes = diff(x.item, x.patch)
           if (!changes.length) continue
