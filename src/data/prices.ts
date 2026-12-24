@@ -1,7 +1,7 @@
 import type { Product } from './types'
 import { getAuth } from 'firebase/auth'
 import { myNameFor } from './profiles'
-import { collection, deleteField, doc, getDoc, getDocs, increment, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where, writeBatch, type DocumentData, type Firestore } from 'firebase/firestore'
+import { collection, deleteField, doc, getDoc, getDocs, increment, limit, onSnapshot, orderBy, query, serverTimestamp, startAfter, updateDoc, where, writeBatch, type DocumentData, type Firestore, type QueryDocumentSnapshot } from 'firebase/firestore'
 import { useEffect, useSyncExternalStore } from 'react'
 import { firestore } from './firebase'
 import { nudgeEngine } from './nudge'
@@ -540,7 +540,11 @@ export interface PriceBackend {
   publishWebPage(cat: string, id: string): Promise<void>
   /** The latest changes, newest first: all of them, or one product's. */
   history(max: number, product?: { cat: string; pid: string }): Promise<PriceChange[]>
+  /** The lines that took a product with this name out of a category (deleted, or moved to another one). */
+  removedAs(name: string): Promise<PriceChange[]>
 }
+
+const LINES_PER_READ = 300
 
 function firestorePrices(db: Firestore): PriceBackend {
   const me = () => getAuth(db.app).currentUser
@@ -669,11 +673,21 @@ function firestorePrices(db: Firestore): PriceBackend {
       await batch.commit()
     },
     async history(max, product) {
-      const q = product
-        ? query(collection(db, 'priceLog'), where('cat', '==', product.cat), where('pid', '==', product.pid), orderBy('at', 'desc'), limit(max))
-        : query(collection(db, 'priceLog'), orderBy('at', 'desc'), limit(max))
-      const snap = await getDocs(q)
-      return snap.docs.map((d) => ({ ...(d.data() as Omit<PriceChange, 'id' | 'at'>), id: d.id, at: millis(d.data().at) || Date.now() }))
+      const lineOf = (d: QueryDocumentSnapshot): PriceChange => ({ ...(d.data() as Omit<PriceChange, 'id' | 'at'>), id: d.id, at: millis(d.data({ serverTimestamps: 'estimate' }).at) || Date.now() })
+      if (!product) return (await getDocs(query(collection(db, 'priceLog'), orderBy('at', 'desc'), limit(max)))).docs.map(lineOf)
+      // One product's lines are few: they are all read without an order (asking for one needs an extra index) and sorted here.
+      const out: PriceChange[] = []
+      for (let last: QueryDocumentSnapshot | undefined; ;) {
+        const snap = await getDocs(query(collection(db, 'priceLog'), where('cat', '==', product.cat), where('pid', '==', product.pid), ...(last ? [startAfter(last)] : []), limit(LINES_PER_READ)))
+        out.push(...snap.docs.map(lineOf))
+        if (snap.docs.length < LINES_PER_READ) break
+        last = snap.docs[snap.docs.length - 1]
+      }
+      return out.sort((a, b) => b.at - a.at).slice(0, max)
+    },
+    async removedAs(name) {
+      const snap = await getDocs(query(collection(db, 'priceLog'), where('name', '==', name), where('act', 'in', ['remove', 'bulk.remove']), limit(50)))
+      return snap.docs.map((d) => ({ ...(d.data() as Omit<PriceChange, 'id' | 'at'>), id: d.id, at: millis(d.data().at) }))
     },
   }
 }
@@ -857,6 +871,9 @@ function localPrices(): PriceBackend {
     },
     async history(max, product) {
       return log.filter((l) => !product || (l.cat === product.cat && l.pid === product.pid)).slice(0, max)
+    },
+    async removedAs(name) {
+      return log.filter((l) => l.name === name && (l.act === 'remove' || l.act === 'bulk.remove'))
     },
   }
 }
