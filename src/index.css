@@ -738,6 +738,29 @@ button.stock:hover { filter: brightness(1.15); }
 .changes li + li { border-top: 1px solid var(--border); }
 .price-history { margin-top: 20px; }
 .price-history h3 { font-size: 0.9375rem; margin-bottom: 4px; }
+.change-item { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 0; text-align: start; }
+.change-item svg { flex: none; }
+/* Item history: the clock on a product, and its window. */
+.quick-btn.hist-btn { padding: 0 7px; border-color: var(--border); color: var(--muted); }
+.quick-btn.hist-btn:hover { color: var(--accent); border-color: var(--accent); }
+.quick-prices.hist-facts dd { font-size: 0.95rem; font-weight: 700; }
+.hist-facts small { display: block; margin-top: 2px; overflow-wrap: anywhere; }
+.hist-prices { width: 100%; border-collapse: collapse; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.hist-prices th, .hist-prices td { padding: 8px 6px; text-align: start; border-bottom: 1px solid var(--border); }
+.hist-prices th { font-size: 0.75rem; color: var(--muted); font-weight: 600; }
+.hist-filter { display: flex; }
+.hist-lines { list-style: none; margin: 0; padding: 0; }
+.hist-lines li { position: relative; padding: 0 0 18px; padding-inline-start: 20px; font-size: 0.875rem; border-inline-start: 2px solid var(--border); margin-inline-start: 5px; }
+.hist-lines li:last-child { border-color: transparent; padding-bottom: 0; }
+.hist-lines li::before { content: ''; position: absolute; top: 5px; inset-inline-start: -7px; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--surface); background: var(--muted); }
+.hist-lines .hist-price::before { background: var(--accent); }
+.hist-lines .hist-add::before { background: var(--good); }
+.hist-lines .hist-gone::before { background: var(--bad); }
+.hist-line-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+.hist-line-head time { font-size: 0.8rem; }
+.hist-change { margin: 3px 0 0; overflow-wrap: anywhere; }
+.hist-change small { margin-inline: 6px; }
+.hist-change s { color: var(--muted); }
 
 /* ---------- Builder ---------- */
 .builder-who { display: flex; flex-wrap: wrap; gap: 10px; flex: 1 1 320px; }

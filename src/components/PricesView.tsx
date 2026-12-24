@@ -23,6 +23,8 @@ import { NewPostSheet } from './NewPostSheet'
 import { useDesktop } from './useDesktop'
 import { CostEye } from './CostEye'
 import { WebPageFix } from './WebPageFix'
+import { HistoryButton, ItemHistorySheet } from './PriceHistory'
+import type { ItemRef } from '../data/priceHistory'
 
 /** How many rows are drawn before "Show all": a long list of number fields is slow on a phone. */
 const PAGE = 120
@@ -130,6 +132,10 @@ export function PricesView({ data }: { data: Data }) {
   const all = allFor === `${cat}|${search}`
   const [open, setOpen] = useState<{ cat: string; item: PriceItem | null } | null>(null)
   const [changes, setChanges] = useState(false)
+  // The history of one product, also for roles that can change nothing here ('See item history').
+  const canHistory = allowed('prices.history')
+  const [histOf, setHistOf] = useState<ItemRef | null>(null)
+  const historyFor = (c: PriceCategory, item: PriceItem) => (canHistory ? () => setHistOf({ cat: c.id, pid: item.id, name: item.name }) : undefined)
   const [bulk, setBulk] = useState(false)
   const [shopsOpen, setShopsOpen] = useState(false)
   const [catsOpen, setCatsOpen] = useState(false)
@@ -327,20 +333,20 @@ export function PricesView({ data }: { data: Data }) {
                 {showCost && <span role="columnheader" className="ptable-num ptable-cost">{t('Cost')}</span>}
               </div>
               {shown.map(({ cat: c, item }, i) => (
-                <ListRow key={`${c.id}/${item.id}`} cat={c} item={item} tick={tickOf(c, item)} onQuick={quickFor(c, item)} onSendBundle={sendFor(c, item)} partsOut={outOf(item)} before={item.kind ? bundleBefore(item, cats) : 0} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
+                <ListRow key={`${c.id}/${item.id}`} cat={c} item={item} tick={tickOf(c, item)} onQuick={quickFor(c, item)} onHistory={historyFor(c, item)} onSendBundle={sendFor(c, item)} partsOut={outOf(item)} before={item.kind ? bundleBefore(item, cats) : 0} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
               ))}
             </div>
           ) : (
             <div className="pgrid">
               {shown.map(({ cat: c, item }, i) => (
-                <PriceCard key={`${c.id}/${item.id}`} cat={c} item={item} tick={tickOf(c, item)} onQuick={quickFor(c, item)} onSendBundle={sendFor(c, item)} partsOut={outOf(item)} before={item.kind ? bundleBefore(item, cats) : 0} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
+                <PriceCard key={`${c.id}/${item.id}`} cat={c} item={item} tick={tickOf(c, item)} onQuick={quickFor(c, item)} onHistory={historyFor(c, item)} onSendBundle={sendFor(c, item)} partsOut={outOf(item)} before={item.kind ? bundleBefore(item, cats) : 0} canEdit={canEdit} cost={showCost ? costMap : null} {...heads[i]} onOpen={canOpen ? () => openItem(c, item) : undefined} onMkt={canMkt ? () => setMkt({ cat: c.id, id: item.id }) : undefined} />
               ))}
             </div>
           )}
           {!all && rows.length > PAGE && <button className="btn" onClick={() => setAllFor(`${cat}|${search}`)}>{t('Show all')} ({rows.length})</button>}
         </div>
       </div>
-      {open && <ProductSheet cats={cats} cat={open.cat} item={open.item} canEdit={canEdit} canCost={canCost} canMkt={canMkt} costMap={canCost ? costMap : null} onClose={() => setOpen(null)} />}
+      {open && <ProductSheet cats={cats} cat={open.cat} item={open.item} canEdit={canEdit} canCost={canCost} canMkt={canMkt} costMap={canCost ? costMap : null} onHistory={canHistory ? setHistOf : undefined} onClose={() => setOpen(null)} />}
       {mkt && (() => {
         // Opened from the red line. It follows the live list, so a new price or a new check shows at once.
         const c = cats.find((x) => x.id === mkt.cat)
@@ -351,7 +357,8 @@ export function PricesView({ data }: { data: Data }) {
       {sendOne && <NewPostSheet data={data} start={sendBundle.length ? sendBundle : [productOf(sendOne.cat, sendOne.item, data.products)]} startBundle={sendBundle.length > 0} startPrices={{ before: String(bundleBefore(sendOne.item, cats) || ''), after: String(priceOf(sendOne.item) ?? '') }} startBuild={sendOne.item.kind === 'build' ? postBuildOf(sendOne.item) : undefined} onClose={() => setSendOne(null)} />}
       {bundle && <BundleSheet cats={cats} cat={bundle.cat} item={bundle.item} onClose={() => setBundle(null)} onSaved={(c) => { if (cat && cat !== c) setCat(c) }} />}
       {catsOpen && <CategoriesSheet cats={cats} onClose={() => setCatsOpen(false)} onAdded={setCat} />}
-      {changes && <ChangesSheet cats={cats} withCost={canCost} onClose={() => setChanges(false)} />}
+      {changes && <ChangesSheet cats={cats} withCost={canCost} onItem={canHistory ? setHistOf : undefined} onClose={() => setChanges(false)} />}
+      {histOf && <ItemHistorySheet cats={cats} of={histOf} onClose={() => setHistOf(null)} />}
       {bulk && current && <BulkSheet cat={current} onClose={() => setBulk(false)} />}
       {shopsOpen && <CompetitorShopsSheet onClose={() => setShopsOpen(false)} />}
       {canTick && !manyOpen && !sendOpen && !sendToOpen && (
@@ -374,7 +381,7 @@ export function PricesView({ data }: { data: Data }) {
 }
 
 /** cost: the costs when they are on screen, else null. onMkt: opens the competitor prices (only for those who may see them). */
-type RowProps = { cat: PriceCategory; item: PriceItem; tick?: { on: boolean; onToggle: () => void }; canEdit: boolean; cost: CostMap | null; catHead: string; groupHead: string; onOpen?: () => void; onMkt?: () => void; onQuick?: () => void; onSendBundle?: () => void; partsOut?: number; before?: number }
+type RowProps = { cat: PriceCategory; item: PriceItem; tick?: { on: boolean; onToggle: () => void }; canEdit: boolean; cost: CostMap | null; catHead: string; groupHead: string; onOpen?: () => void; onMkt?: () => void; onQuick?: () => void; onHistory?: () => void; onSendBundle?: () => void; partsOut?: number; before?: number }
 
 /**
  * The name part of a row or card. Not a <button>, so the product name can be selected and copied.
@@ -489,7 +496,7 @@ const savePrice = (cat: PriceCategory, item: PriceItem) => (value: number | null
 const priceOf = (item: PriceItem) => item.alone ?? item.in
 
 /** One line of the table: name and company, specs, then the two prices you can type into. */
-function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt, onQuick, onSendBundle, partsOut: out = 0, before = 0 }: RowProps) {
+function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt, onQuick, onHistory, onSendBundle, partsOut: out = 0, before = 0 }: RowProps) {
   const save = saver(cat, item)
   const red = Boolean(onMkt) && isCheaperElsewhere(item)
   return (
@@ -511,6 +518,7 @@ function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, o
             {onQuick && <QuickViewButton onOpen={onQuick} />}
             {onSendBundle && <SendBundleButton onSend={onSendBundle} />}
             <WebChip item={item} />
+            {onHistory && <HistoryButton onOpen={onHistory} />}
           </span>
         </Opener>
         <span className="ptable-specs" role="cell">{specsOf(item).map((s) => <Chip key={s} tone="info">{s}</Chip>)}</span>
@@ -538,7 +546,7 @@ function ListRow({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, o
 }
 
 /** The same product as a card: tap the top to open it, type into either price at the bottom. */
-function PriceCard({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt, onQuick, onSendBundle, partsOut: out = 0, before = 0 }: RowProps) {
+function PriceCard({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen, onMkt, onQuick, onHistory, onSendBundle, partsOut: out = 0, before = 0 }: RowProps) {
   const save = saver(cat, item)
   const red = Boolean(onMkt) && isCheaperElsewhere(item)
   return (
@@ -565,6 +573,7 @@ function PriceCard({ cat, item, tick, canEdit, cost, catHead, groupHead, onOpen,
             {onQuick && <QuickViewButton onOpen={onQuick} />}
             {onSendBundle && <SendBundleButton onSend={onSendBundle} />}
             <WebChip item={item} />
+            {onHistory && <HistoryButton onOpen={onHistory} />}
           </span>
         </Opener>
         {onMkt && <MarketLine item={item} onOpen={onMkt} />}
@@ -653,7 +662,7 @@ function PriceCell({ value, label, canEdit, onSave }: { value: number | null; la
 }
 
 /** One product: every field, its history, hide or delete. Also used to add a product. */
-function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, costMap, onClose }: { cats: PriceCategory[]; cat: string; item: PriceItem | null; canEdit: boolean; canCost: boolean; canMkt: boolean; costMap: CostMap | null; onClose: () => void }) {
+function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, costMap, onHistory, onClose }: { cats: PriceCategory[]; cat: string; item: PriceItem | null; canEdit: boolean; canCost: boolean; canMkt: boolean; costMap: CostMap | null; onHistory?: (of: ItemRef) => void; onClose: () => void }) {
   const [cat, setCat] = useState(startCat)
   const [name, setName] = useState(item?.name ?? '')
   const [company, setCompany] = useState(item?.company ?? '')
@@ -676,14 +685,6 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, cos
   const [stockOn, setStockOn] = useState<StockState>(item ? stockOf(item) : 'in')
   const [busy, setBusy] = useState(false)
   const [sure, setSure] = useState(false)
-  const [log, setLog] = useState<PriceChange[] | null>(null)
-  useEffect(() => {
-    if (!item) return
-    const one = { cat: startCat, pid: item.id }
-    // Cost changes are in their own log that only roles with 'See and edit cost' can read.
-    Promise.all([prices.history(20, one), canCost ? costs.history(20, one).catch(() => []) : Promise.resolve([])])
-      .then(([a, b]) => setLog([...a, ...b].sort((x, y) => y.at - x.at).slice(0, 20)), () => setLog([]))
-  }, [item, startCat, canCost])
   const specFields = SPEC_FIELDS[cat] ?? []
   const guessedPsu = cat === 'case' ? casePsu({ id: '', name, in: null, alone: null, warranty: null, company: '' }) : ''
   // Suggestions for specs and companies come from what the list already uses.
@@ -831,11 +832,11 @@ function ProductSheet({ cats, cat: startCat, item, canEdit, canCost, canMkt, cos
       </div>
       {item && <WebSection cat={startCat} item={live(cats, startCat, item)} canEdit={canEdit} onName={setName} />}
       {item && canMkt && cats.find((c) => c.id === startCat) && <MarketPanel cat={cats.find((c) => c.id === startCat)!} item={live(cats, startCat, item)} />}
-      {item && (
+      {item && (onHistory || item.at) && (
         <section className="price-history">
           <h3>{t('History')}</h3>
-          {log === null ? <p className="muted">{t('Loading…')}</p> : log.length === 0 ? <p className="muted">{t('No changes since it came into the app.')}</p> : <ChangeList log={log} />}
           {item.at ? <p className="hint">{t('Last change')}: {new Date(item.at).toLocaleString(locale())}{item.byName ? ` · ${item.byName}` : ''}</p> : null}
+          {onHistory && <button type="button" className="btn" onClick={() => onHistory({ cat: startCat, pid: item.id, name: item.name })}><Icon name="clock" size={18} />{t('See item history')}</button>}
         </section>
       )}
     </Sheet>
@@ -1222,7 +1223,7 @@ function ChoiceField({ label, value, options, more = [], moreLabel, readOnly, on
   )
 }
 
-function ChangeList({ log, cats }: { log: PriceChange[]; cats?: PriceCategory[] }) {
+function ChangeList({ log, cats, onItem }: { log: PriceChange[]; cats?: PriceCategory[]; onItem?: (of: ItemRef) => void }) {
   // Cost lines only show the numbers while the cost eye is open.
   const costOn = useCostShown()
   const ACT: Record<string, string> = { add: 'Added', remove: 'Deleted', bulk: 'Changed all by %', 'bulk.edit': 'Changed together', 'bulk.remove': 'Deleted together', cost: 'Cost', 'cat.add': 'Category added', 'cat.rename': 'Category renamed', 'cat.remove': 'Category deleted', 'cat.order': 'Category moved' }
@@ -1242,7 +1243,9 @@ function ChangeList({ log, cats }: { log: PriceChange[]; cats?: PriceCategory[] 
             {ACT[l.act] && <Chip>{t(ACT[l.act])}</Chip>}
             {cats && !l.act.startsWith('cat.') && <Chip>{cats.find((c) => c.id === l.cat)?.name ?? l.cat}</Chip>}
           </div>
-          {cats && <div dir="auto">{l.name}</div>}
+          {cats && (onItem && l.pid
+            ? <button type="button" className="link change-item" title={t('See item history')} onClick={() => onItem({ cat: l.cat, pid: l.pid, name: l.name })}><span dir="auto">{l.name}</span><Icon name="clock" size={14} /></button>
+            : <div dir="auto">{l.name}</div>)}
           {l.act !== 'remove' && l.act !== 'add' && !(l.act === 'bulk.remove' && l.changes[0]?.f === 'name') && (
             <div className="muted">{l.changes.map((c) => { const v = (x: string) => (c.f === 'cost' && !costOn ? (x ? '•••••' : '—') : (c.f === 'out' ? t(x) : x) || '—'); return `${t(fieldLabel(c.f))}: ${v(c.from)} → ${v(c.to)}` }).join(' · ')}</div>
           )}
@@ -1253,7 +1256,7 @@ function ChangeList({ log, cats }: { log: PriceChange[]; cats?: PriceCategory[] 
 }
 
 /** The latest changes to the whole list, newest first. */
-function ChangesSheet({ cats, withCost, onClose }: { cats: PriceCategory[]; withCost: boolean; onClose: () => void }) {
+function ChangesSheet({ cats, withCost, onItem, onClose }: { cats: PriceCategory[]; withCost: boolean; onItem?: (of: ItemRef) => void; onClose: () => void }) {
   const [log, setLog] = useState<PriceChange[] | null>(null)
   const [max, setMax] = useState(40)
   useEffect(() => {
@@ -1263,7 +1266,7 @@ function ChangesSheet({ cats, withCost, onClose }: { cats: PriceCategory[]; with
   }, [max, withCost])
   return (
     <Sheet title={t('Price changes')} onClose={onClose}>
-      {log === null ? <p className="muted">{t('Loading…')}</p> : log.length === 0 ? <Empty icon="clock" text={t('No changes yet.')} /> : <ChangeList log={log} cats={cats} />}
+      {log === null ? <p className="muted">{t('Loading…')}</p> : log.length === 0 ? <Empty icon="clock" text={t('No changes yet.')} /> : <ChangeList log={log} cats={cats} onItem={onItem} />}
       {log && log.length === max && <button className="btn" onClick={() => setMax(max + 40)}>{t('Show more')}</button>}
     </Sheet>
   )

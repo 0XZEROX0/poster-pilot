@@ -1,5 +1,5 @@
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing'
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, serverTimestamp, writeBatch, query, where, deleteField, runTransaction } from 'firebase/firestore'
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, serverTimestamp, writeBatch, query, where, deleteField, runTransaction, limit } from 'firebase/firestore'
 import fs from 'fs'
 const env = await initializeTestEnvironment({ projectId: 'demo-pp', firestore: { rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: 8085 } })
 const as = (uid, email, verified = true) => env.authenticatedContext(uid, { email, email_verified: verified }).firestore()
@@ -520,6 +520,8 @@ await ok('owner takes Send products to Designer away', setDoc(doc(boss, 'roles/p
 await no('approver without Send products creates an offer', setDoc(doc(pricer, 'posts/sd3'), { items: [], createdBy: 'u-hr2' }))
 await ok('owner gives pricer Edit prices back (no bulk)', setDoc(doc(boss, 'roles/pricer'), { name: 'Pricer', perms: ['prices.edit'] }))
 await ok('member reads price history', getDocs(collection(sch, 'priceLog')))
+await ok('member reads one product\'s history', getDocs(query(collection(sch, 'priceLog'), where('cat', '==', 'cpu'), where('pid', '==', 'a1'), limit(300))))
+await ok('member finds where a moved product came from', getDocs(query(collection(sch, 'priceLog'), where('name', '==', 'x'), where('act', 'in', ['remove', 'bulk.remove']), limit(50))))
 await no('pricer edits posts', updateDoc(doc(pricer, 'posts/p2'), { priceAfter: '3' }))
 await no('status write by owner', setDoc(doc(boss, 'status/engine'), { lastSync: 1 }))
 // pages for Prices and Builder

@@ -12,7 +12,7 @@ import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, onSnapsh
 //   roles/{id}       { name, perms, pages }                    the roles the owner made, and what each may do
 
 /** What a role may do. The same list is in firestore.rules, which is what really enforces it. */
-export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote', 'fix.items', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'schedule.webname', 'web.cats', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'posters.names'] as const
+export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote', 'fix.items', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'schedule.webname', 'web.cats', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'posters.names', 'prices.history'] as const
 export type Perm = (typeof PERMS)[number]
 export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.page': ['Open Offers', 'Open Offers in Shop: put an offer together (what kind of offer, its products and its price), see the products added up and how the price compares with the competitors, and follow it until it is approved and goes to Designer.'],
@@ -49,6 +49,7 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   'prices.webpage.seo': ['Change website title and SEO', 'In a product\'s window (Website, Fix website page), this person can change the page\'s title, link (slug), focus keyword, SEO title and meta description on static-eg.com. Needs Edit prices too.'],
   'prices.webpage.text': ['Rewrite website text', 'In a product\'s window (Website, Fix website page), this person can have the page\'s description written again by AI, with a note of what to change. Photos and specs stay. Needs Edit prices too.'],
   'prices.webpage': ['Make website pages', 'When this person adds a product to Prices that is not on static-eg.com, its page is made by itself: title, description, specs and photos (AI), saved as a draft to check and publish. Also shows the Make a website page button in the product window. Needs Edit prices too.'],
+  'prices.history': ['See item history', 'A clock on every product in Prices opens its history: when it was added, every edit and price change, who made it and when. It opens from the Changes list too, also for deleted products. Website prices and cost show only to roles that may see them.'],
   'prices.order': ['Change category order', 'Move categories up and down in Prices, Categories. The price list shows the categories in that order.'],
   'prices.builds': ['Add builds and bundles', 'Make a PC build or a bundle from price-list products and save it in the price list with its own fixed price (Prices, Build / bundle). Needs Edit prices too.'],
   'prices.bulk': ['Change many products at once', 'Tick several products in Prices (or all of them) and delete them, or change their category, stock, company, warranty, group or prices together. Needs Edit prices too.'],
@@ -152,7 +153,7 @@ const group = (g: Omit<PermGroup, 'perms'>): PermGroup => ({ ...g, perms: g.sect
  */
 export const PERM_GROUPS: PermGroup[] = [
   group({ id: 'prices', title: 'Shop', hint: 'The price list, PC builds and bundles, quotes, and offers.', icon: 'prices', pages: ['prices', 'builder', 'offers'], sections: [
-    { title: 'Price list', perms: ['prices.edit', 'prices.soon', 'prices.categories', 'prices.order', 'prices.bulk', 'prices.builds', 'prices.quick', 'prices.tags', 'prices.filters'] },
+    { title: 'Price list', perms: ['prices.edit', 'prices.soon', 'prices.categories', 'prices.order', 'prices.bulk', 'prices.builds', 'prices.quick', 'prices.tags', 'prices.filters', 'prices.history'] },
     { title: 'Hidden prices', perms: ['prices.web', 'cost'] },
     { title: 'Website', perms: ['prices.weblink', 'prices.webpage', 'prices.webpage.link', 'prices.webpage.publish', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'prices.onlybuild'] },
     { title: 'Send to Designer', perms: ['prices.designer', 'prices.bundles.send', 'prices.builds.send'] },
@@ -237,7 +238,7 @@ export function newCode(): string {
 
 const out = (access: Access): Standing => ({ access, role: '', roleName: '', perms: [], pages: [] })
 /** Permissions that came after roles were first saved. A role saved before one existed (no `v`, or a lower one) keeps seeing it, so nothing disappears. */
-const ROLE_VERSION = 35
+const ROLE_VERSION = 36
 // HR is off unless the owner ticks it for a role (they test it with some people first), so 'hr.clock' is not given to older roles.
 // Quick view of builds and bundles only shows what the role already sees, so roles saved before it get it too.
 // Everyone already in gets the bell (notifications), the Hub (their own tasks), messages, the New arrival / Back in stock tags
@@ -287,6 +288,8 @@ const ADDED_IF: [number, Perm, Perm[]][] = [[5, 'prices.bundles.send', ['designs
   [32, 'schedule.webname', ['schedule']],
   // Choosing website categories goes to roles saved before it that schedule posts. The database rules hold the same.
   [34, 'web.cats', ['schedule']],
+  // The history of one product goes to roles saved before it that could already see it in the product window.
+  [36, 'prices.history', ['prices.edit', 'cost']],
   // Unfinished website checkouts go to roles saved before them that could already open Leads. The database rules hold the same.
   [33, 'leads.checkout', ['leads', 'leads.edit', 'leads.delete']],
   // Getting better price requests from the Builder goes to roles saved before it that could already give an extra discount.
