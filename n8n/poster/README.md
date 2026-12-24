@@ -5,6 +5,14 @@ Posts with versions of one product (`post.variants`, up to 4 items) show the sha
 the versions, and for 4 items a grid / staggered stack. The Posts store gives each row read-only columns
 `Title`, `Options` and `Variants` (see `n8n/direct/lib.js`, `variantsOf`).
 
+## Names typed in the app (user, 2026-12-24)
+
+In the post editor each product has a **Name on the poster** box (perm `posters.names`) that starts with the automatic name.
+A changed name is saved in `posts/{id}.posterNames = [{ for: <the item's name>, name }]` and the poster is made again. The
+Posts store gives it as the read-only column `Poster names` (`n8n/direct/store-out.js`). `Apply Fixed Layout` puts
+it on the poster (one product or several, on every background); a typed name is never cut. The app works out the
+automatic name with a copy of `shorten` (`src/data/posterNames.ts`); `tests/poster-names.test.ts` checks they match.
+
 ## Long graphics card names (user, 2026-12-22)
 
 Names are kept to 7 words. A graphics card name that is longer keeps its memory size: GDDR6 / GDDR7 is dropped first, then

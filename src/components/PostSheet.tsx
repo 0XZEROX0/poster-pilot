@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { commentUndecided } from '../data/commentLink'
 import { buildCaption, cairoNow, commentLinkOk, commentPatch, formatPrice, itemName, listPriceOf, maxItems, nextFreeSlot, isBusy, isCurrentOffer, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
+import { autoPosterName, cleanPosterNames, posterNameOf, setPosterName } from '../data/posterNames'
 import { changesPoster, followPost, same } from '../data/postEdits'
 import { allowed, backend, isOwner, myId, myName, ownOffer } from '../data/store'
 import type { Data, ItemLayer, Post, PostBuildPart, PostItem, PostPlaces, Product } from '../data/types'
@@ -97,6 +98,8 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
     // PC build: its parts, changed in Fix (or by someone who approves).
     if (post.build && draft.build && !same(draft.build, post.build)) out.build = draft.build
     if (post.build && JSON.stringify(cleanPartPhotos(draft.partPhotos)) !== JSON.stringify(cleanPartPhotos(post.partPhotos))) out.partPhotos = cleanPartPhotos(draft.partPhotos)
+    // Names typed for the poster: only those that differ from the automatic name, for products still in the post.
+    if (!same(cleanPosterNames(draft), cleanPosterNames(post))) out.posterNames = cleanPosterNames(draft)
     if (custom && !same(draft.media ?? [], post.media ?? [])) out.media = draft.media ?? []
     if (custom && (draft.places ?? 'fb+ig') !== (post.places ?? 'fb+ig')) out.places = draft.places ?? 'fb+ig'
     // The story choice: where it goes and how long after the post.
@@ -215,6 +218,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   // Part kinds the poster can show that this build does not have yet.
   const freeSlots = POSTER_SLOTS.filter((k) => !parts.some((x) => x.slot === k))
   const mayPartPhotos = allowed('builds.photos')
+  const mayNames = allowed('posters.names')
   // Photos are chosen part by part first; the poster is made again only once, with all of them, when Save is pressed.
   const partsChanged = JSON.stringify(cleanPartPhotos(draft.partPhotos)) !== JSON.stringify(cleanPartPhotos(post.partPhotos))
   const useNextSlot = () => {
@@ -436,6 +440,21 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
               {swapping === i && <ProductSearch products={data.products} skip={draft.items.filter((_, k) => k !== i).map((x) => x.name)} onPick={(p) => swapItem(i, p)} autoFocus placeholder={t('Search the product to put in its place…')} />}
               {post.variants && it.label !== undefined && (
                 <label><span>{t('Version name')}</span><input dir="auto" value={it.label} placeholder={t('Colour or name, e.g. Jungle Panda')} onChange={(e) => setItem(i, { label: e.target.value })} /></label>
+              )}
+              {/* Versions of one product share one name, typed above. */}
+              {!post.variants && (
+                <div className="poster-name">
+                  <label>
+                    <span>{t('Name on the poster')}</span>
+                    <input dir="auto" maxLength={100} disabled={!mayNames} value={posterNameOf(draft, i)} onChange={(e) => set({ posterNames: setPosterName(draft, i, e.target.value) })} />
+                  </label>
+                  {mayNames && posterNameOf(draft, i) !== autoPosterName(draft.items, i) && (
+                    <button type="button" className="link" onClick={() => set({ posterNames: setPosterName(draft, i, null) })}><Icon name="redo" size={16} />{t('Use the automatic name')}</button>
+                  )}
+                  {draft.items.length === 1 && /monitor/i.test(it.category) && posterNameOf(draft, i) === autoPosterName(draft.items, i) && (
+                    <p className="hint">{t('On some backgrounds the size, resolution and Hz show as icons and are left out of this name. A name you type is used exactly as typed.')}</p>
+                  )}
+                </div>
               )}
               {draft.items.length > 1 && (
                 <div className="item-layer">
