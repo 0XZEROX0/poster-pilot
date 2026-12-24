@@ -24,5 +24,5 @@ export function followPost(draft: Post, base: Post, post: Post): Post {
 }
 
 /** The fields the poster is made from. Anything else (the caption, its style, the time, the comment...) keeps the design. */
-const POSTER_FIELDS = ['priceBefore', 'priceAfter', 'style', 'items', 'build', 'title', 'partPhotos'] as const satisfies readonly (keyof Post)[]
+const POSTER_FIELDS = ['priceBefore', 'priceAfter', 'style', 'items', 'build', 'title', 'partPhotos', 'posterNames'] as const satisfies readonly (keyof Post)[]
 export const changesPoster = (patch: Partial<Post>) => POSTER_FIELDS.some((k) => k in patch)
