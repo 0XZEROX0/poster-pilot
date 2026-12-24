@@ -2,6 +2,7 @@
 // are given in percent of the poster. The product(s) stand inside the box (on its bottom edge), the name is centred in its area (font shrinks to fit),
 // the price is centred in its area (scaled to fit) and, for a single monitor, the spec icons are spread along a curve inside their area (the middle one lowest,
 // the outer ones higher and tilted), to follow the curve of a round podium. 'Specs curve %' sets how far the middle icon drops (0 = straight).
+// A Specs area lower than 5.5% (a thin podium edge) gets the icon beside its text, in white, so both fit on the edge (user, 2026-12-24).
 // If the row has no Specs numbers, the icons are not shown and the name keeps its specs. Backgrounds without a row are left exactly as they are.
 const item = JSON.parse(JSON.stringify($('Place Text Smartly').first().json));
 const info = $('Merge Photo Paths').first().json;
@@ -26,7 +27,12 @@ const noKind = s => { const all = String(s || ''); const rest = all.replace(/^\s
 if (!hasSpec && (Number(info.item_count) || 1) <= 1 && info.item_name) {
   h = h.replace(/<div class="name">[\s\S]*?<\/div>/, () => '<div class="name">' + esc(noKind(info.item_name).trim()) + '</div>');
 }
-const css = (hasSpec ? '' : '.mspecs{display:none !important}') + '.name:after{display:none !important}';
+// Posters with 2+ items cut each name to 7 words: a cut name never ends on a dash or a half phrase ('Monitor Arm – Up to' becomes 'Monitor Arm').
+if ((Number(info.item_count) || 1) > 1) {
+  h = h.replace(/<div class="name">([\s\S]*?)<\/div>/, (all, t) => '<div class="name">' + t.split('<br>').map(l => l.replace(/(?:[\s,\-\u2013\u2014\/|]+(?:up|to|with|for|and|of)?)+$/i, '') || l).join('<br>') + '</div>');
+}
+const thinCss = '.mspecs.thin .mchip{flex-direction:row;justify-content:center;gap:8px}.mspecs.thin .mchip>*{flex:none}.mspecs.thin [class^="mi"]{width:32px;height:32px;background:#fff !important;filter:drop-shadow(0 1px 4px rgba(0,0,0,.6))}';
+const css = (hasSpec ? thinCss : '.mspecs{display:none !important}') + '.name:after{display:none !important}';
 // Column S (optional): accent colour for this background (price, frame line), e.g. #FF9A1F. Empty = the brightest neon colour of the background.
 const accentCol = has(18) && /^#[0-9a-fA-F]{6}$/.test(String(row[18]).trim()) ? String(row[18]).trim() : '';
 const css2 = css + (accentCol ? ':root{--acc:' + accentCol + ' !important}.after{color:' + accentCol + ' !important}.prices{border-color:' + accentCol + ' !important}' : '');
@@ -54,10 +60,11 @@ put(pr,'position','absolute');put(pr,'bottom','auto');put(pr,'transform','none')
 var w=pr.offsetWidth,hh=pr.offsetHeight,k=Math.min(1,pw/w,ph/hh);
 put(pr,'left',(px0+pw/2)+'px');put(pr,'top',(py0+ph/2)+'px');put(pr,'transform','translate(-50%,-50%) scale('+k+')');}
 if(sp&&SPC&&!sp.getAttribute('data-curved')){var sx=SPC[0]*10,sy=SPC[1]*10,sw=(SPC[2]-SPC[0])*10,sht=(SPC[3]-SPC[1])*10;
-var chips=[].slice.call(sp.children),nc=chips.length;
-if(nc){var cw=chips[0].offsetWidth,chh=chips[0].offsetHeight;
+var chips=[].slice.call(sp.children),nc=chips.length,thin=sht<55;
+if(nc){if(thin)sp.classList.add('thin');var cw=chips[0].offsetWidth,chh=chips[0].offsetHeight;
 put(sp,'display','block');put(sp,'position','absolute');put(sp,'left',sx+'px');put(sp,'top',sy+'px');put(sp,'right','auto');put(sp,'width',sw+'px');put(sp,'height',sht+'px');put(sp,'transform','none');
-var slot=sw/nc,k=Math.min(1,slot*0.98/Math.max(cw,1)),sag=(LAY.curve||0)*10,i2,t,u,yy,ang;
+if(thin){cw=0;chips.forEach(function(c){c.style.cssText='position:absolute;width:max-content;min-width:0';cw=Math.max(cw,c.offsetWidth);});chh=chips[0].offsetHeight;}
+var slot=sw/nc,k=Math.min(1,slot*(thin?0.94:0.98)/Math.max(cw,1)),sag=(LAY.curve||0)*10,i2,t,u,yy,ang;
 for(i2=0;i2<nc;i2++){t=(i2+0.5)/nc;u=2*t-1;yy=sht/2-sag/2+sag*(1-u*u);ang=Math.atan(-4*sag*u/sw)*180/Math.PI;
 chips[i2].style.cssText='position:absolute;margin:0;width:'+cw+'px;left:'+(slot*(i2+0.5)-cw/2)+'px;top:'+(yy-chh/2)+'px;transform:rotate('+ang+'deg) scale('+k+');transform-origin:center center';}
 sp.setAttribute('data-curved','1');}}
@@ -67,7 +74,11 @@ function ready(){if(document.fonts&&document.fonts.ready){document.fonts.ready.t
 var b0=document.querySelector('img.bg');
 if(b0&&b0.complete&&b0.naturalWidth)ready();else if(b0)b0.addEventListener('load',ready);
 })();</script>`.replace('__LAYOUT__', JSON.stringify({ box, name, price, specs: hasSpec ? specRect : null, curve }));
-h = h.replace('</style>', css2 + '</style>');
+// Column T (optional): 'Middle' = backgrounds with no podium; the product is centred in the box instead of standing on its bottom edge,
+// and the podium shadow/reflection are hidden (added 2026-12-13 for Static x Jungle Leopard).
+const alignMid = has(19) && /^(middle|mid|centre|center)/i.test(String(row[19]).trim());
+const css3 = css2 + (alignMid ? '.stage .product,.stage img{object-position:center center !important}.shadow,.reflclip,.reflbox{display:none !important}' : '');
+h = h.replace('</style>', css3 + '</style>');
 h = h.replace('</body>', script + '</body>');
 item.screenshot_request.html = h;
 return { json: item };
