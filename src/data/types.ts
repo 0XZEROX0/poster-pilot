@@ -200,8 +200,8 @@ export type Post = {
   webNote?: string
   webAt?: string
   /**
-   * "WhatsApp button" ('schedule.whatsapp'): 'yes' = on Facebook the post goes out as cards to swipe (its picture at least
-   * twice), each with a WhatsApp button. Facebook drops the button from a normal photo post. Instagram has no such button.
+   * "WhatsApp button" ('schedule.whatsapp'): 'yes' = on Facebook a bar with a WhatsApp button shows under the picture. Such a post
+   * cannot be on Facebook's schedule: it waits in the app and is posted at its time. Instagram has no such button.
    * App only; what Facebook did with it is in ex.waSent ('yes', or 'refused': it went out as a normal post).
    */
   waButton?: 'yes' | ''

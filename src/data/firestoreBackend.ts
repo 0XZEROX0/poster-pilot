@@ -183,7 +183,7 @@ export function createFirestoreBackend(db: Firestore, zones: () => string[] | nu
       // "Check prices again", the website photo reader for the photo picker.
       const jobs: EngineJob[] = []
       if (edits.appDirty) jobs.push('app')
-      // The WhatsApp button changed on a post Facebook already holds: it is taken off the schedule and scheduled again.
+      // The WhatsApp button changed on a post Facebook already holds: it is taken off Facebook's schedule and waits in the app.
       if (patch.waButton !== undefined && !known.get(id)?.kind) jobs.push('changes')
       // A changed offer (items or price) or one sent for approval again needs a new competitor check.
       if (!known.get(id)?.kind && (patch.marketAsk || patch.items || patch.priceBefore !== undefined || patch.priceAfter !== undefined || patch.offer === '')) jobs.push('market')

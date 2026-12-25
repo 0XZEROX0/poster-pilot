@@ -276,6 +276,9 @@ export function whenOf(p: Post): { date: string; time: string } | null {
 export const LOCAL_POST_MIN = 30
 export const waitsInApp = (p: Pick<Post, 'fbStatus' | 'igStatus'>) => /^waiting to post at/i.test((p.fbStatus ?? '').trim()) || /^waiting to post at/i.test((p.igStatus ?? '').trim())
 
+/** Posters and posts with one photo can have the button; text, video and several photos (also designs posted together) cannot. */
+export const mayHaveButton = (p: Pick<Post, 'kind' | 'albumOf' | 'media'>) => !p.kind || (p.kind === 'image' && !p.albumOf?.length && (p.media?.length ?? 0) <= 1)
+
 /** Minutes from now (Cairo time) until a date and time; negative when it has passed. Null when either is missing. */
 export function minutesUntil(date: string, time: string, now = cairoNow()): number | null {
   const d = date.match(/^(\d{4})-(\d{2})-(\d{2})$/), t = time.match(/^(\d{1,2}):(\d{2})/), n = now.time.match(/^(\d{1,2}):(\d{2})/)

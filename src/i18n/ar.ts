@@ -2976,8 +2976,8 @@ export const ar: Record<string, string> = {
   'Changed all by %': 'تغيير الكل بنسبة %',
   'WhatsApp button': 'زر واتساب',
   'Add a WhatsApp button on Facebook': 'إضافة زر واتساب على فيسبوك',
-  'On Facebook this post shows as cards to swipe, each with the picture and a WhatsApp button. Instagram stays a normal post.': 'يظهر هذا البوست على فيسبوك كبطاقات تُسحب، كل بطاقة بها الصورة وزر واتساب. ويبقى على إنستجرام بوست عادي.',
+  "A bar with a WhatsApp button shows under the picture and opens a chat with the shop. Facebook can't hold such a post on its schedule, so the app posts it at its time, about a minute later. Instagram stays a normal post.": 'يظهر شريط به زر واتساب تحت الصورة ويفتح محادثة مع المحل. لا يستطيع فيسبوك جدولة بوست به هذا الزر، لذلك ينشره التطبيق في موعده، بعد حوالي دقيقة. ويبقى على إنستجرام بوست عادي.',
   'Facebook did not accept the button, so this post is a normal photo post.': 'لم يقبل فيسبوك الزر، لذلك هذا البوست بوست صورة عادي.',
   'WhatsApp button on Facebook posts': 'زر واتساب على بوستات فيسبوك',
-  'Turn on a WhatsApp button for a post. On Facebook it then goes out as cards to swipe, each with the picture and the button, instead of a normal photo post. Needs Schedule too.': 'تشغيل زر واتساب للبوست. يظهر البوست على فيسبوك كبطاقات تُسحب، كل بطاقة بها الصورة والزر، بدلًا من بوست صورة عادي. يحتاج أيضًا إلى صلاحية الجدولة.',
+  'Tick a box on a post to put a bar with a WhatsApp button under its picture on Facebook. Needs Schedule too.': 'وضع علامة على البوست لإظهار شريط به زر واتساب تحت صورته على فيسبوك. يحتاج أيضًا إلى صلاحية الجدولة.',
 }

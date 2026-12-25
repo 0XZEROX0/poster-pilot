@@ -146,9 +146,9 @@ for (const r of rows) {
     if (mm && mm.toFormat(FMT) !== slotText) timeChanged = true;
     const schedPrice = clean(r['Scheduled price']);
     const schedImage = clean(r['Scheduled image']);
-    // "WhatsApp button" turned on or off since it was scheduled ('WhatsApp sent': yes, refused by Facebook, or empty).
-    const waSent = clean(r['WhatsApp sent']);
-    waChanged = clean(r['WhatsApp button']) === 'yes' ? waSent === '' : waSent === 'yes';
+    // "WhatsApp button" (2026-12-25): Facebook cannot hold such a post on its schedule, so one that was scheduled before the
+    // button was ticked is taken off; it then waits in the app (see plan-queue.js).
+    waChanged = clean(r['WhatsApp button']) === 'yes';
     cancel = timeChanged || waChanged || (schedPrice !== '' && schedPrice !== priceKey) || (schedImage !== '' && schedImage !== imageId) || capChanged;
   }
 
@@ -208,7 +208,7 @@ for (const r of rows) {
       'Auto reschedule': setRedo ? (fb === 'done' ? 'yes' : '') : clean(r['Auto reschedule']),
       ...(postNowOff ? { 'Post now': '' } : {})
     },
-    why: [timeChanged ? 'post date/time changed' : '', waChanged ? 'WhatsApp button changed' : '', cancel && !timeChanged && !waChanged ? 'scheduled post out of date' : '', timeMsgNew ? 'time cannot be used' : '', clearCaption ? 'caption price changed' : '', capChanged ? 'caption name/price/style changed' : '', setRedo ? 'poster price changed' : ''].filter(Boolean).join(', ')
+    why: [timeChanged ? 'post date/time changed' : '', waChanged ? 'WhatsApp button turned on' : '', cancel && !timeChanged && !waChanged ? 'scheduled post out of date' : '', timeMsgNew ? 'time cannot be used' : '', clearCaption ? 'caption price changed' : '', capChanged ? 'caption name/price/style changed' : '', setRedo ? 'poster price changed' : ''].filter(Boolean).join(', ')
   } });
 }
 return out.slice(0, 20);

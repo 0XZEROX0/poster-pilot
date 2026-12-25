@@ -69,7 +69,7 @@ const make = (r, slot) => {
     fileId: link.split('/d/')[1].split('/')[0],
     caption: buildCaption(r),
     priceKey: (after ? before : '') + '|' + (after || before),
-    // "WhatsApp button" (2026-12-25): on Facebook the post goes out as cards with the button (see n8n/whatsapp).
+    // "WhatsApp button" (2026-12-25): the post goes out with the button (see n8n/whatsapp).
     waButton: clean(r['WhatsApp button']) === 'yes',
     slotLocal: slot.toFormat(FMT),
     slotUnix: Math.floor(slot.toMillis() / 1000)
@@ -91,10 +91,13 @@ const make = (r, slot) => {
 // (workflow "Static OS - Post at time") runs this queue part again at that minute, and the post is then published at once
 // through the Post now path (Instagram follows right after). A waiting post whose minute was missed (server off) is still
 // sent up to 2 hours late, never later; the change check then says so.
+// WHATSAPP BUTTON (2026-12-25, from the user): Facebook cannot hold a post with the button on its schedule, so it always waits
+// in the app. More than LOCAL_MIN minutes ahead it only gets a status with its date and no timer (`waitUntil` empty): this
+// part runs every 15 minutes, so it is seen again inside the last LOCAL_MIN minutes, and then gets its timer.
 const POST_NOW_HOURS = 2;
 const LOCAL_MIN = 30;
 const LOCAL_LATE_HOURS = 2;
-const localText = m => 'Waiting to post at ' + m.toFormat('HH:mm') + ' from the app';
+const localText = (m, far) => 'Waiting to post at ' + m.toFormat(far ? FMT : 'HH:mm') + ' from the app';
 const isLocal = r => /^waiting to post at/i.test(clean(r['FB status']));
 const out = [];
 const nowRows = [];
@@ -108,14 +111,17 @@ for (const r of pending) {
     continue;
   }
   if (!m) continue;
-  if (m >= now.plus({ minutes: LOCAL_MIN })) manualRows.push({ r, m });
+  if (m >= now.plus({ minutes: LOCAL_MIN })) {
+    if (clean(r['WhatsApp button']) !== 'yes') manualRows.push({ r, m });
+    else if (!clean(r['FB post id']) && clean(r['FB status']) !== localText(m, true)) localRows.push({ r, m, far: true });
+  }
   else if (m > now.plus({ seconds: 30 })) { if (clean(r['FB status']) !== localText(m)) localRows.push({ r, m }); }
   else if (clean(r['FB post id'])) continue;
   else if (isLocal(r) ? m >= now.minus({ hours: LOCAL_LATE_HOURS }) : m >= now.minus({ minutes: 2 })) nowRows.push(r);
 }
 manualRows.sort((a, b) => a.m.toMillis() - b.m.toMillis());
 for (const x of localRows.slice(0, 25)) {
-  out.push({ json: { row_number: x.r.row_number, local: true, waitUntil: x.m.toISO(), status: localText(x.m) } });
+  out.push({ json: { row_number: x.r.row_number, local: true, waitUntil: x.far ? '' : x.m.toISO(), status: localText(x.m, x.far) } });
 }
 for (const r of nowRows.slice(0, 5)) {
   const x = make(r, now);
