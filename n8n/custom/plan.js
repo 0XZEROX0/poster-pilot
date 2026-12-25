@@ -21,7 +21,7 @@ const MAX = 6;
 // is published at once like Post now. A missed time (server off) is still sent up to 2 hours late, never later.
 const LOCAL_MIN = 30;
 const LOCAL_LATE_HOURS = 2;
-const localText = at => 'Waiting to post at ' + at.toFormat('HH:mm') + ' from the app';
+const localText = (at, far) => 'Waiting to post at ' + at.toFormat(far ? 'yyyy-MM-dd HH:mm' : 'HH:mm') + ' from the app';
 const isLocal = s => /^waiting to post at/i.test(clean(s));
 const now = DateTime.now().setZone(ZONE);
 const fileId = v => (/^[\w-]{20,80}$/.test(clean(v)) ? clean(v) : '');
@@ -57,9 +57,12 @@ for (const j of $input.all().map(i => i.json)) {
   const when = whenOf(f);
   const pressed = low(f.postNow) === 'yes';
   const nowFresh = pressed && when && when >= now.minus({ hours: POST_NOW_HOURS }) && when <= now.plus({ minutes: 5 });
+  // "WhatsApp button" (2026-12-25): a post with one photo goes out with the button (see n8n/whatsapp). Facebook cannot hold such
+  // a post on its schedule, so it waits here until its time.
+  const waButton = clean(f.waButton) === 'yes' && kind === 'image' && photos.length === 1 && !(Array.isArray(f.albumOf) && f.albumOf.length);
   // What Facebook was given: a change to any of these takes the post off the schedule, and it is scheduled again.
-  const key = hash(JSON.stringify([kind, caption, media.map(m => m.id), places, clean(f.postDate), clean(f.postTime)]));
-  const base = { id: d.id, name: d.name, f, kind, places, caption, title: titleFor(f), key, photos, video, fbId, nowFresh: !!nowFresh };
+  const key = hash(JSON.stringify([kind, caption, media.map(m => m.id), places, clean(f.postDate), clean(f.postTime), ...(waButton ? ['whatsapp'] : [])]));
+  const base = { id: d.id, name: d.name, f, kind, places, caption, title: titleFor(f), key, photos, video, waButton, fbId, nowFresh: !!nowFresh };
   const add = (action, extra) => actions.push({ json: Object.assign({}, base, { action }, extra || {}) });
 
   if (low(f.feedback) === 'cancel') { add('cancel', { del: fbId && !fbPub ? fbId : '' }); continue; }
@@ -83,6 +86,10 @@ for (const j of $input.all().map(i => i.json)) {
         continue;
       }
       if (clean(f.fbStatus) !== localText(when)) add('note', { patch: { fbStatus: localText(when) }, wait: when.toISO() });
+      continue;
+    }
+    if (waButton && !nowFresh) {
+      if (clean(f.fbStatus) !== localText(when, true)) add('note', { patch: { fbStatus: localText(when, true) } });
       continue;
     }
     if (!nowFresh && when > now.plus({ days: 74 })) { add('note', { patch: { fbStatus: 'Facebook error: Facebook schedules at most 75 days ahead. Pick an earlier date.' } }); continue; }

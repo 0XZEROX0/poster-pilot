@@ -137,6 +137,7 @@ for (const r of rows) {
     && !(postId && norm(r['Caption']) === norm(wantCaption(r, true)));
   let cancel = false;
   let timeChanged = false;
+  let waChanged = false;
   if (postId) {
     const slot = DateTime.fromFormat(slotText, FMT, { zone });
     if (!slot.isValid || slot < now.plus({ minutes: 5 })) continue;
@@ -145,7 +146,10 @@ for (const r of rows) {
     if (mm && mm.toFormat(FMT) !== slotText) timeChanged = true;
     const schedPrice = clean(r['Scheduled price']);
     const schedImage = clean(r['Scheduled image']);
-    cancel = timeChanged || (schedPrice !== '' && schedPrice !== priceKey) || (schedImage !== '' && schedImage !== imageId) || capChanged;
+    // "WhatsApp button" (2026-12-25): Facebook cannot hold such a post on its schedule, so one that was scheduled before the
+    // button was ticked is taken off; it then waits in the app (see plan-queue.js).
+    waChanged = clean(r['WhatsApp button']) === 'yes';
+    cancel = timeChanged || waChanged || (schedPrice !== '' && schedPrice !== priceKey) || (schedImage !== '' && schedImage !== imageId) || capChanged;
   }
 
   // A Done row that has a Post date/time which cannot be used is told so in FB status (instead of silently waiting).
@@ -204,7 +208,7 @@ for (const r of rows) {
       'Auto reschedule': setRedo ? (fb === 'done' ? 'yes' : '') : clean(r['Auto reschedule']),
       ...(postNowOff ? { 'Post now': '' } : {})
     },
-    why: [timeChanged ? 'post date/time changed' : '', cancel && !timeChanged ? 'scheduled post out of date' : '', timeMsgNew ? 'time cannot be used' : '', clearCaption ? 'caption price changed' : '', capChanged ? 'caption name/price/style changed' : '', setRedo ? 'poster price changed' : ''].filter(Boolean).join(', ')
+    why: [timeChanged ? 'post date/time changed' : '', waChanged ? 'WhatsApp button turned on' : '', cancel && !timeChanged && !waChanged ? 'scheduled post out of date' : '', timeMsgNew ? 'time cannot be used' : '', clearCaption ? 'caption price changed' : '', capChanged ? 'caption name/price/style changed' : '', setRedo ? 'poster price changed' : ''].filter(Boolean).join(', ')
   } });
 }
 return out.slice(0, 20);

@@ -12,7 +12,7 @@ import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, onSnapsh
 //   roles/{id}       { name, perms, pages }                    the roles the owner made, and what each may do
 
 /** What a role may do. The same list is in firestore.rules, which is what really enforces it. */
-export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote', 'fix.items', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'schedule.webname', 'web.cats', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'posters.names', 'prices.history', 'designs.gift', 'designs.editor'] as const
+export const PERMS = ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hr.mypen', 'designs.redonote', 'fix.items', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'schedule.webname', 'web.cats', 'schedule.whatsapp', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'posters.names', 'prices.history', 'designs.gift', 'designs.editor'] as const
 export type Perm = (typeof PERMS)[number]
 export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.page': ['Open Offers', 'Open Offers in Shop: put an offer together (what kind of offer, its products and its price), see the products added up and how the price compares with the competitors, and follow it until it is approved and goes to Designer.'],
@@ -31,6 +31,7 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   'comment.templates': ['Manage first comment templates', 'Save, change and delete the ready texts (before and after the website link) that anyone with "Website link in the first comment" can pick.'],
   'schedule.webname': ['Name builds and bundles on the website', 'With Also add to the website turned on, type the name a PC build or bundle gets on static-eg.com. Needs Schedule too.'],
   'web.cats': ['Choose website categories', 'With Also add to the website turned on, choose one or more static-eg.com categories for the offer. Without it, Static OS chooses the category. Needs Schedule too.'],
+  'schedule.whatsapp': ['WhatsApp button on Facebook posts', 'Tick a box on a post to put a bar with a WhatsApp button under its picture on Facebook. Needs Schedule too.'],
   'schedule.comment': ['Website link in the first comment', 'Add a link (for example the product on static-eg.com) that is posted as the first comment on the Facebook post (and Instagram if chosen) once it goes out. Needs Schedule too.'],
   'comment.photos': ['First comment on each photo of an album', 'On a post of designs posted together, give each photo of the Facebook album its own first comment (for example each colour\'s page on static-eg.com). Facebook only: Instagram takes comments on the whole carousel. Needs "Website link in the first comment" too.'],
   'schedule.together': ['Post designs together', 'Tick several approved designs in the Planner (for example one product in 4 colours) and post them as one post: an album on Facebook and a carousel on Instagram, at one date and time. Needs Schedule too.'],
@@ -169,7 +170,7 @@ export const PERM_GROUPS: PermGroup[] = [
     { title: 'Deleting', perms: ['delete'] },
   ] }),
   group({ id: 'planner', title: 'Planner and posting', hint: 'When posts go out on Facebook and Instagram.', icon: 'calendar', pages: ['calendar', 'posted'], sections: [
-    { title: 'Schedule', perms: ['schedule', 'schedule.webname', 'web.cats', 'schedule.together', 'brainstorm'] },
+    { title: 'Schedule', perms: ['schedule', 'schedule.webname', 'web.cats', 'schedule.whatsapp', 'schedule.together', 'brainstorm'] },
     { title: 'First comment', perms: ['schedule.comment', 'comment.templates', 'comment.photos'] },
     { title: 'Facebook and Instagram', perms: ['social.delete'] },
   ] }),
@@ -240,7 +241,7 @@ export function newCode(): string {
 
 const out = (access: Access): Standing => ({ access, role: '', roleName: '', perms: [], pages: [] })
 /** Permissions that came after roles were first saved. A role saved before one existed (no `v`, or a lower one) keeps seeing it, so nothing disappears. */
-const ROLE_VERSION = 38
+const ROLE_VERSION = 39
 // HR is off unless the owner ticks it for a role (they test it with some people first), so 'hr.clock' is not given to older roles.
 // Quick view of builds and bundles only shows what the role already sees, so roles saved before it get it too.
 // Everyone already in gets the bell (notifications), the Hub (their own tasks), messages, the New arrival / Back in stock tags
@@ -290,6 +291,8 @@ const ADDED_IF: [number, Perm, Perm[]][] = [[5, 'prices.bundles.send', ['designs
   [32, 'schedule.webname', ['schedule']],
   // Choosing website categories goes to roles saved before it that schedule posts. The database rules hold the same.
   [34, 'web.cats', ['schedule']],
+  // The WhatsApp button goes to roles saved before it that schedule posts. The database rules hold the same.
+  [39, 'schedule.whatsapp', ['schedule']],
   // The history of one product goes to roles saved before it that could already see it in the product window.
   [36, 'prices.history', ['prices.edit', 'cost']],
   // Ribbons and gift boxes in Edit by hand go to roles saved before them that edit designs by hand. The database rules hold the same.

@@ -76,7 +76,7 @@ export const ACT_TEXT: Record<string, string> = {
 
 export const FIELD_TEXT: Record<string, string> = {
   items: 'Items', priceBefore: 'Price before', priceAfter: 'Price after', style: 'Style', details: 'Details', caption: 'Caption',
-  captionStyle: 'Caption style', webName: 'Name on the website', webCats: 'Website categories', postDate: 'Date', postTime: 'Time', photos: 'Photos', layers: 'Place on the poster', posterNames: 'Name on the poster', story: 'Story', storyDelay: 'Story time',
+  captionStyle: 'Caption style', webName: 'Name on the website', webCats: 'Website categories', waButton: 'WhatsApp button', postDate: 'Date', postTime: 'Time', photos: 'Photos', layers: 'Place on the poster', posterNames: 'Name on the poster', story: 'Story', storyDelay: 'Story time',
 }
 
 /** The story choice as short text for the history: "Facebook + Instagram", "-" for none, or minutes after the post. */
@@ -100,6 +100,7 @@ export function changesOf(before: Post | undefined, patch: Partial<Post>): LogCh
     const from = webCatsText(before?.webCats) || '-', to = webCatsText(patch.webCats) || '-'
     if (from !== to) out.push({ f: 'webCats', from: short(from), to: short(to) })
   }
+  if (patch.waButton !== undefined && (patch.waButton || '') !== (before?.waButton ?? '')) out.push({ f: 'waButton', from: before?.waButton === 'yes' ? 'on' : 'off', to: patch.waButton === 'yes' ? 'on' : 'off' })
   if (patch.posterNames) {
     const text = (l: Post['posterNames']) => (l ?? []).map((x) => x.name).join(' | ') || 'automatic'
     const from = text(before?.posterNames), to = text(patch.posterNames)

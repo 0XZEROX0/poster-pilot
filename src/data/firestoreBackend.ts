@@ -22,7 +22,7 @@ import { emptyData, type CaptionTemplate, type CommentTemplate, type Data, type 
 // tell what the person changed and carry it out. `appDirty` is true while something is waiting, so
 // the engine can ask for just those posts. The engine removes each entry when it is done.
 
-const APP_ONLY = new Set(['album', 'ignoredProblem', 'priceIgnored', 'offerNote', 'offerBy', 'marketAsk', 'photoAsk', 'storyDesign', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd', 'webName', 'webCats', 'partPhotos', 'posterNames', 'firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'commentState', 'commentDue', 'photoComments', 'redoAsk', 'hand', 'offerType', 'giftMin', 'offerEnded', 'offerEndedBy'])
+const APP_ONLY = new Set(['album', 'ignoredProblem', 'priceIgnored', 'offerNote', 'offerBy', 'marketAsk', 'photoAsk', 'storyDesign', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd', 'webName', 'webCats', 'waButton', 'partPhotos', 'posterNames', 'firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'commentState', 'commentDue', 'photoComments', 'redoAsk', 'hand', 'offerType', 'giftMin', 'offerEnded', 'offerEndedBy'])
 
 const blankPost: Omit<Post, 'id'> = {
   order: 0, items: [], company: '', priceBefore: '', priceAfter: '', style: '', details: '', posterUrl: '', photoStatus: '', feedback: '',
@@ -183,6 +183,8 @@ export function createFirestoreBackend(db: Firestore, zones: () => string[] | nu
       // "Check prices again", the website photo reader for the photo picker.
       const jobs: EngineJob[] = []
       if (edits.appDirty) jobs.push('app')
+      // The WhatsApp button changed on a post Facebook already holds: it is taken off Facebook's schedule and waits in the app.
+      if (patch.waButton !== undefined && !known.get(id)?.kind) jobs.push('changes')
       // A changed offer (items or price) or one sent for approval again needs a new competitor check.
       if (!known.get(id)?.kind && (patch.marketAsk || patch.items || patch.priceBefore !== undefined || patch.priceAfter !== undefined || patch.offer === '')) jobs.push('market')
       if (patch.photoAsk) jobs.push('photos')

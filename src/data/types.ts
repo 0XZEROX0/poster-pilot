@@ -200,6 +200,12 @@ export type Post = {
   webNote?: string
   webAt?: string
   /**
+   * "WhatsApp button" ('schedule.whatsapp'): 'yes' = on Facebook a bar with a WhatsApp button shows under the picture. Such a post
+   * cannot be on Facebook's schedule: it waits in the app and is posted at its time. Instagram has no such button.
+   * App only; what Facebook did with it is in ex.waSent ('yes', or 'refused': it went out as a normal post).
+   */
+  waButton?: 'yes' | ''
+  /**
    * "Website link in the first comment": a link (normally the product's page on static-eg.com) that is posted as the
    * first comment on the Facebook post once it is published, and on Instagram too when commentIg is on (the link
    * is plain text there, Instagram does not make links in comments clickable). App only.
