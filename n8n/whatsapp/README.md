@@ -15,8 +15,10 @@ Asked for on 2026-12-25: a post with one picture and, under it, a bar with a Wha
 
 - App: check box "WhatsApp button" in the post editor (`waButton: 'yes'`), permission `schedule.whatsapp`. Posters and posts with
   one photo only.
-- The post never goes on Facebook's schedule. It gets the status `Waiting to post at 2026-12-27 17:00 from the app`; in its last
-  30 minutes it gets the same timer as other late posts (../attime), and goes out at its minute through the Post now path.
+- The post never goes on Facebook's schedule. It gets the status `Waiting to post at 2026-12-27 17:00 from the app`. A
+  timer runs the queue again 25 minutes before its time (`timers.js`; the queue alone runs only once an hour), where it gets the
+  same timer as other late posts (../attime), and it goes out at its minute through the Post now path. The photo posts workflow
+  runs every 5 minutes and needs no early timer.
   Ticking the box on a post Facebook already holds takes it off the schedule first.
 - At its time the scheduler (`Oa5WOuoSdrNquHHe`) or the photo posts workflow (`loraXApCLeMZ2aP8`) calls
   **Static OS - WhatsApp button post** (`et1cAebZGxVIAUFY`): `found.js`, `result.js`.

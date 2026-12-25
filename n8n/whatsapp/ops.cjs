@@ -61,7 +61,7 @@ if (what === 'sched') {
   ops = [
     { type: 'updateNodeParameters', nodeName: 'Plan Queue', parameters: { jsCode: rd('../attime/plan-queue.js') } },
     { type: 'updateNodeParameters', nodeName: 'Find Changed Posts', parameters: { jsCode: rd('../attime/find-changed-posts.js') } },
-    { type: 'updateNodeParameters', nodeName: 'Timers to start', parameters: { jsCode: "// One timer per post that waits in the app and is under 30 minutes away: it runs the queue at that minute. A post with a\n// WhatsApp button that is further away has no `waitUntil` yet; the 15-minute run gives it one later.\nreturn $input.all().filter(i => i.json.waitUntil).map(i => ({ json: { at: i.json.waitUntil, target: 'posters', id: i.json.row_number } }));\n" } },
+    { type: 'updateNodeParameters', nodeName: 'Timers to start', parameters: { jsCode: rd('timers.js') } },
     iff('WhatsApp button?', [1296, 128], PLAN + '.waButton === true && ' + PLAN + '.postNow === true'),
     ...call(id, [1408, 0], UP, PLAN + '.caption'),
     iff('Send as a normal post?', [1520, 0], '$json.fallback === true'),

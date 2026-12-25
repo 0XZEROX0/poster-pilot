@@ -92,8 +92,8 @@ const make = (r, slot) => {
 // through the Post now path (Instagram follows right after). A waiting post whose minute was missed (server off) is still
 // sent up to 2 hours late, never later; the change check then says so.
 // WHATSAPP BUTTON (2026-12-25, from the user): Facebook cannot hold a post with the button on its schedule, so it always waits
-// in the app. More than LOCAL_MIN minutes ahead it only gets a status with its date and no timer (`waitUntil` empty): this
-// part runs every 15 minutes, so it is seen again inside the last LOCAL_MIN minutes, and then gets its timer.
+// in the app. More than LOCAL_MIN minutes ahead it gets a status with its date (`waitUntil` empty) and a timer that runs this
+// part again 25 minutes before its time (n8n/whatsapp/timers.js); it then gets the timer for its minute.
 const POST_NOW_HOURS = 2;
 const LOCAL_MIN = 30;
 const LOCAL_LATE_HOURS = 2;

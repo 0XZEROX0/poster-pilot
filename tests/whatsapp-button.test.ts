@@ -35,7 +35,7 @@ const row = (over: J = {}): J => ({
 const queue = (over: J = {}) => run(read('attime/plan-queue.js'), [row(over)])
 
 describe('poster with a WhatsApp button (Plan Queue)', () => {
-  it('waits in the app however far away it is, without a timer yet', () => {
+  it('waits in the app however far away it is', () => {
     expect(queue()).toEqual([{ row_number: 'p1', local: true, waitUntil: '', status: 'Waiting to post at 2026-12-27 17:00 from the app' }])
     expect(waitsInApp({ fbStatus: queue()[0].status, igStatus: '' })).toBe(true)
     expect(queue({ 'FB status': 'Waiting to post at 2026-12-27 17:00 from the app' })).toEqual([])
@@ -47,6 +47,12 @@ describe('poster with a WhatsApp button (Plan Queue)', () => {
     expect(queue({ ...far, 'Post time': '12:00' })[0]).toMatchObject({ postNow: true, waButton: true })
     expect(queue({ ...far, 'Post time': '10:30' })[0]).toMatchObject({ postNow: true })
     expect(queue({ ...far, 'Post time': '09:30' })).toEqual([])
+  })
+  it('is looked at again 25 minutes before its time, as the queue alone runs only once an hour', () => {
+    const timers = (rows: J[]) => run(read('whatsapp/timers.js'), rows)
+    expect(timers(queue())).toEqual([{ at: '2026-12-27T16:35:00.000Z', target: 'posters', id: 'p1' }])
+    expect(timers(queue({ 'Post date': '2026-12-25', 'Post time': '12:20' }))).toEqual([{ at: '2026-12-25T12:20:00.000Z', target: 'posters', id: 'p1' }])
+    expect(timers([{ row_number: 'p2', local: true, status: 'something else' }])).toEqual([])
   })
   it('is on Facebook\'s schedule as before without the button', () => {
     const out = queue({ 'WhatsApp button': '' })[0]
