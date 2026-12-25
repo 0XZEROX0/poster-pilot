@@ -56,9 +56,12 @@ service cloud.firestore {
         // An approved offer made on the Offers page stays listed there, wherever its poster is.
         || (('offers' in pg) && resource.data.offer == 'Approved' && resource.data.offerType in offerTypes());
     }
+    function actsIn(p) {
+      return p.hasAny(['offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'social.delete', 'offers.manage', 'builds.photos', 'designs.redonote', 'fix.items', 'designs.hand', 'offers.finish', 'posters.names']);
+    }
     // Someone who may only look (for example 'See offers') cannot change a post in any way.
     function canAct() {
-      return isMember() && permsOf(myRole()).hasAny(['offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'social.delete', 'offers.manage', 'builds.photos', 'designs.redonote', 'fix.items', 'designs.hand', 'offers.finish', 'posters.names']);
+      return isMember() && actsIn(permsOf(myRole()));
     }
     function can(perm) {
       return isMember() && perm in permsOf(myRole());
@@ -70,9 +73,11 @@ service cloud.firestore {
     // A permission that came after roles were first saved (see ROLE_VERSION in src/data/team.ts): a role saved before
     // version v has it when it has any of `from`, the same as the app shows.
     function canNew(perm, v, from) {
-      let role = myRole();
-      let p = permsOf(role);
-      return isMember() && (perm in p || (exists(rolePath(role)) && get(rolePath(role)).data.get('v', 1) < v && p.hasAny(from)));
+      return isMember() && newIn(perm, v, from, permsOf(myRole()));
+    }
+    // The same with the permissions already looked up: the owner's list alone is about 100 of the 1000 steps, each time.
+    function newIn(perm, v, from, p) {
+      return perm in p || (exists(rolePath(myRole())) && get(rolePath(myRole())).data.get('v', 1) < v && p.hasAny(from));
     }
     function isAdmin() {
       return can('people');
@@ -134,9 +139,9 @@ service cloud.firestore {
         && m.get('at', '') is int && m.get('by', '') == request.auth.uid && m.get('byName', '') is string && m.get('byName', '').size() <= 200;
     }
     // "Show products as gifts" (its own permission; roles saved before it that edit by hand have it): a ribbon or a gift box
-    // on a product. Without it the gifts stay as they were, or all go. Only looked at when the hand edit changes (1000 steps).
-    function giftsOk(gifts, was) {
-      return gifts == {} || gifts == was.get('hand', {}).get('gifts', {}) || canNew('designs.gift', 37, ['designs.hand']);
+    // on a product. Without it the gifts stay as they were, or all go. The old hand edit may be missing or empty.
+    function giftsOk(gifts, was, p) {
+      return gifts == {} || (was.get('hand', null) is map && gifts == was.hand.get('gifts', {})) || newIn('designs.gift', 37, ['designs.hand'], p);
     }
     function partPhotosOk(m) {
       return m is map && m.keys().hasOnly(['case', 'mb', 'gpu', 'cpu', 'cooler', 'ram', 'ssd', 'psu']);
@@ -172,10 +177,27 @@ service cloud.firestore {
             && (!d.keys().hasAny(['photoComments']) || ('comment.photos' in p && d.get('photoComments', []) is list && d.get('photoComments', []).size() <= 10))))
         && d.get('commentDue', 0) == 0;
     }
+    // "Edit designs by hand" (its own permission): new product places on a design (not a text, photo or video post) that is
+    // not on Facebook yet, asking for a new poster (Redo). A sent-back one goes back to waiting. Nothing else changes with it.
+    function handChangeOk() {
+      let now = request.resource.data;
+      let was = resource.data;
+      let edits = now.get('appEdits', {});
+      let sent = edits.diff(was.get('appEdits', {}));
+      let p = permsOf(myRole());
+      return isMember() && ('designs.hand' in p) && was.get('kind', '') == '' && was.get('fbPostId', '') == '' && handOk(now.get('hand', null))
+        && now.get('feedback', '') == 'Redo' && edits.get('feedback', 'Redo') == 'Redo'
+        && now.diff(was).affectedKeys().hasOnly(['hand', 'feedback', 'offer', 'retriedAt', 'appEdits', 'appDirty', 'appEditedAt'])
+        && sent.addedKeys().union(sent.changedKeys()).hasOnly(['feedback', 'offer'])
+        && ((now.get('offer', '') == was.get('offer', '') && !sent.addedKeys().union(sent.changedKeys()).hasAny(['offer']))
+          || (was.get('offer', '') == 'Rejected' && now.get('offer', '') == '' && edits.get('offer', '') == ''))
+        && giftsOk(now.hand.get('gifts', {}), was, p);
+    }
     // A change to a post, field by field. `appEdits` is the copy of the change that the engine
     // carries to the sheet, so it is held to the same rules.
     function postChangeOk() {
-      return postChangeWith(permsOf(myRole()));
+      let p = permsOf(myRole());
+      return isMember() && actsIn(p) && postChangeWith(p);
     }
     // One look at the role for every check below: the checks are many, and rules stop after 1000 steps (an album
     // approved with its time and its photo comments at once went past that on 2026-12-04).
@@ -189,14 +211,10 @@ service cloud.firestore {
       // not on Facebook yet, asking for a new poster (Redo). A sent-back one goes back to waiting.
       let redo = keys.hasAny(['redoAsk']) && ('designs.redonote' in p) && was.get('kind', '') == '' && redoAskOk(now.get('redoAsk', null))
         && was.get('fbPostId', '') == '' && now.get('feedback', '') == 'Redo' && edits.get('feedback', 'Redo') == 'Redo';
-      // "Edit designs by hand" (its own permission): new product places on a design (not a text, photo or video post) that
-      // is not on Facebook yet, asking for a new poster (Redo). A sent-back one goes back to waiting.
-      let handed = keys.hasAny(['hand']) && ('designs.hand' in p) && was.get('kind', '') == '' && handOk(now.get('hand', null))
-        && was.get('fbPostId', '') == '' && now.get('feedback', '') == 'Redo' && edits.get('feedback', 'Redo') == 'Redo';
       // "Edit names on posters" (its own permission; roles saved before it that could change a post have it): the names typed
       // for the products of a poster, at most one per product.
       let named = keys.hasAny(['posterNames']) && was.get('kind', '') == '' && now.get('posterNames', []) is list && now.get('posterNames', []).size() <= 4
-        && canNew('posters.names', 35, ['offers.create', 'designs.approve', 'fix', 'offers.manage']);
+        && newIn('posters.names', 35, ['offers.create', 'designs.approve', 'fix', 'offers.manage'], p);
       // "Choose the design when approving offers" (its own permission; roles saved before it that approve offers have it):
       // approving a waiting offer may set its design style, caption layout and details line in the same write, and ask
       // for its design again (Redo) when the style is new. Nothing else may change with it.
@@ -205,16 +223,15 @@ service cloud.firestore {
         && (!keys.hasAny(['feedback']) || (now.get('feedback', '') == 'Redo' && edits.get('feedback', 'Redo') == 'Redo'))
         && now.get('style', '') is string && now.get('style', '').size() <= 200 && now.get('captionStyle', '') is string && now.get('captionStyle', '').size() <= 200
         && now.get('details', '') is string && now.get('details', '').size() <= 2000
-        && canNew('offers.style', 27, ['offers.approve']);
+        && newIn('offers.style', 27, ['offers.approve'], p);
       return (!keys.hasAny(['postDate', 'postTime']) || ('schedule' in p))
         // "Post now" publishes on Facebook and Instagram at once: only someone who may schedule can ask for it.
         && (!keys.hasAny(['postNow']) || ('schedule' in p))
         // Also posting it as a story (where, and how long after the post) belongs to scheduling too.
         && (!keys.hasAny(['story', 'storyDelay', 'storyDesign']) || ('schedule' in p))
         && (!keys.hasAny(['redoAsk']) || redo)
-        && (!keys.hasAny(['hand']) || (handed && giftsOk(now.get('hand', {}).get('gifts', {}), was)))
         && (!keys.hasAny(['posterNames']) || named)
-        && (!keys.hasAny(['feedback']) || redo || handed || styled || (named && was.get('fbPostId', '') == '' && now.get('feedback', '') == 'Redo' && edits.get('feedback', 'Redo') == 'Redo') || (feedbackOk(now.get('feedback', ''), was.get('feedback', ''), was.get('kind', '') != '', p) && feedbackOk(edits.get('feedback', now.get('feedback', '')), was.get('feedback', ''), was.get('kind', '') != '', p)))
+        && (!keys.hasAny(['feedback']) || redo || styled || (named && was.get('fbPostId', '') == '' && now.get('feedback', '') == 'Redo' && edits.get('feedback', 'Redo') == 'Redo') || (feedbackOk(now.get('feedback', ''), was.get('feedback', ''), was.get('kind', '') != '', p) && feedbackOk(edits.get('feedback', now.get('feedback', '')), was.get('feedback', ''), was.get('kind', '') != '', p)))
         // 'Manage all offers' (management) may also delete any post that is not on the schedule.
         && (!keys.hasAny(['appDeleted']) || p.hasAny(['delete', 'offers.manage']))
         // "Delete from Facebook and Instagram" takes a published post off the Page and Instagram for good: only with
@@ -232,10 +249,10 @@ service cloud.firestore {
             && (('schedule' in p) || (now.get('webAdd', '') == 'asked' && was.get('webAdd', '') in ['working', 'waiting', 'scheduled', 'live', 'failed']))))
         // The name of a PC build or bundle on the website: its own permission (roles saved before it that schedule have it).
         && (!keys.hasAny(['webName'])
-          || (('schedule' in p) && canNew('schedule.webname', 32, ['schedule']) && now.get('webName', '') is string && now.get('webName', '').size() <= 150))
+          || (('schedule' in p) && newIn('schedule.webname', 32, ['schedule'], p) && now.get('webName', '') is string && now.get('webName', '').size() <= 150))
         // The website categories chosen for it, by number: their own permission too.
         && (!keys.hasAny(['webCats'])
-          || (('schedule' in p) && canNew('web.cats', 34, ['schedule', 'prices.webpage']) && now.get('webCats', []) is list && now.get('webCats', []).size() <= 10))
+          || (('schedule' in p) && newIn('web.cats', 34, ['schedule', 'prices.webpage'], p) && now.get('webCats', []) is list && now.get('webCats', []).size() <= 10))
         // "Website link in the first comment": the link (and whether Instagram gets it too) needs its own permission; so does
         // asking the engine to post, change, try again ('asked') or take the comment away ('remove'). commentDue 0 asks the
         // engine to look now, also when someone who may schedule gives the post a new time. The comment ids and note are engine only.
@@ -263,26 +280,26 @@ service cloud.firestore {
         && !keys.hasAny(['albumOf'])
         // An offer is approved by someone other than the person who made it. The owner always may.
         && (!keys.hasAny(['offer', 'offerNote', 'offerBy'])
-          || (('offers.approve' in p) && (isOwner() || isAdmin() || was.get('createdBy', '') != request.auth.uid))
+          || (('offers.approve' in p) && (myRole() == 'owner' || ('people' in p) || was.get('createdBy', '') != request.auth.uid))
           // Someone who approves designs and sends products to Designer from Prices approves their own new offer at
           // once, so it goes straight to its design (and then to the Planner). Only from waiting to Approved.
           || (('designs.approve' in p) && p.hasAny(['prices.designer', 'prices.bundles.send', 'prices.builds.send']) && was.get('createdBy', '') == request.auth.uid && was.get('offer', '') == ''
             && now.get('offer', '') == 'Approved' && edits.get('offer', 'Approved') == 'Approved' && now.get('offerNote', '') == '')
           // A redo note on a sent-back design sends it in again (to waiting), and nothing else about the offer.
-          || ((redo || handed) && was.get('offer', '') == 'Rejected' && now.get('offer', '') == '' && edits.get('offer', '') == '' && !keys.hasAny(['offerNote', 'offerBy']))
+          || (redo && was.get('offer', '') == 'Rejected' && now.get('offer', '') == '' && edits.get('offer', '') == '' && !keys.hasAny(['offerNote', 'offerBy']))
           // The maker may send an offer that was sent back in again, and nothing else.
           || (('offers.create' in p) && was.get('createdBy', '') == request.auth.uid && was.get('offer', '') == 'Rejected'
             && now.get('offer', '') == '' && edits.get('offer', '') == '' && !keys.hasAny(['offerNote', 'offerBy'])))
         // An approved offer is a current offer until someone who may finish offers ends it (or puts it back with 0).
         && (!keys.hasAny(['offerEnded', 'offerEndedBy'])
-          || (canNew('offers.finish', 31, ['offers.approve', 'offers.manage']) && was.get('offer', '') == 'Approved' && was.get('offerType', '') != ''
+          || (newIn('offers.finish', 31, ['offers.approve', 'offers.manage'], p) && was.get('offer', '') == 'Approved' && was.get('offerType', '') != ''
             && now.get('offerEnded', 0) is int && now.get('offerEnded', 0) >= 0 && now.get('offerEndedBy', '') is string && now.get('offerEndedBy', '').size() <= 200))
         // Only the fields the app is meant to change. Everything else is written by the engine only: competitor prices,
         // where a post stands (zone, order, the workflow queues `q`), what Facebook and the poster maker report, and
         // the workflows' own notes (`ex`: Facebook photo ids, story ids...), so nobody can point a workflow at another post.
         && keys.hasOnly(['album', 'postDate', 'postTime', 'postNow', 'story', 'storyDelay', 'storyDesign', 'feedback', 'appDeleted', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd', 'webName', 'webCats', 'firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'commentState', 'commentDue', 'photoComments',
           'ignoredProblem', 'priceIgnored', 'photoAsk', 'partPhotos', 'marketAsk', 'retriedAt', 'items', 'build', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details',
-          'caption', 'captionStyle', 'media', 'places', 'offer', 'offerNote', 'offerBy', 'offerEnded', 'offerEndedBy', 'redoAsk', 'hand', 'posterNames', 'appEdits', 'appDirty', 'appEditedAt']);
+          'caption', 'captionStyle', 'media', 'places', 'offer', 'offerNote', 'offerBy', 'offerEnded', 'offerEndedBy', 'redoAsk', 'posterNames', 'appEdits', 'appDirty', 'appEditedAt']);
     }
     // The first list from before codes existed. Its first email is the owner; the others may
     // walk in once without a request. Admins can only shorten it.
@@ -445,7 +462,9 @@ service cloud.firestore {
         && request.resource.data.get('fbStatus', '') == '' && request.resource.data.get('igStatus', '') == '' && request.resource.data.get('fbPostId', '') == ''
         && request.resource.data.get('scheduledFor', '') == '' && request.resource.data.get('posterUrl', '') == ''
         && customOk(request.resource.data);
-      allow update: if canAct() && postChangeOk();
+      // A hand edit is checked on its own: together with all the checks of postChangeWith it went past the 1000 steps, and
+      // every save was refused (2026-12-25).
+      allow update: if request.resource.data.get('hand', null) != resource.data.get('hand', null) ? handChangeOk() : postChangeOk();
     }
     // The history of every post. The app adds a line with each change, in the same step, under the
     // person's own id and the server's time; nobody can change or remove a line afterwards. The
@@ -459,7 +478,7 @@ service cloud.firestore {
         && request.resource.data.postId is string && request.resource.data.postId.size() > 0 && request.resource.data.postId.size() <= 40
         && request.resource.data.byName is string && request.resource.data.byName.size() <= 200
         && request.resource.data.act in ['created', 'edited', 'offer.approved', 'offer.rejected', 'offer.resubmitted', 'design.approved', 'design.redo', 'design.redo_next',
-          'design.skipped', 'design.back', 'schedule.set', 'schedule.cleared', 'schedule.cancel', 'schedule.postnow', 'problem.ignored', 'prices.recheck', 'deleted', 'social.delete', 'comment.set', 'comment.remove', 'design.redo_note', 'offer.finished', 'offer.running']
+          'design.skipped', 'design.back', 'schedule.set', 'schedule.cleared', 'schedule.cancel', 'schedule.postnow', 'problem.ignored', 'prices.recheck', 'deleted', 'social.delete', 'comment.set', 'comment.remove', 'design.redo_note', 'design.hand', 'offer.finished', 'offer.running']
         && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 1000))
         && (!('title' in request.resource.data) || (request.resource.data.title is string && request.resource.data.title.size() <= 300))
         && (!('changes' in request.resource.data) || (request.resource.data.changes is list && request.resource.data.changes.size() <= 12));
