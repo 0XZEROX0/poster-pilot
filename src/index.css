@@ -2711,6 +2711,10 @@ a.nav-link { text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .hand-turn { left: 50%; top: -34px; margin-left: -9px; border-radius: 50%; cursor: grab; }
 .hand-turn::after { content: ''; position: absolute; left: 6px; top: 16px; width: 2px; height: 16px; background: var(--accent, #4c8dff); }
 .hand-wait { position: absolute; inset: auto 16px 16px 16px; margin: 0; color: #ddd; }
+.hand-box.text { border-style: dotted; }
+.hand-names { display: grid; gap: 6px; }
+.hand-name { display: flex; gap: 6px; align-items: center; }
+.hand-name input { flex: 1; min-width: 0; }
 .hand-tools .hand-pad { display: grid; grid-template-columns: repeat(4, auto); gap: 6px; justify-content: start; }
 @media (max-width: 860px) {
   .hand-edit { grid-template-columns: 1fr; }

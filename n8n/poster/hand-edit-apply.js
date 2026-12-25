@@ -5,7 +5,9 @@
 // app's editor can find and replace it in the saved page copy. When the PC build's AI check fixes were shown in the
 // editor (hand.fix), they are put back too, and the AI check is skipped for a hand-edited poster ('Is PC Build?' looks at
 // hand_on). Gifts (hand.gifts, a ribbon or a gift box on a product) are drawn in the page by GIFT_CODE, a word for word copy of
-// n8n/poster/gift-draw.js, which the editor uses too. A hand edit made for another number of products (the products changed since) is left out.
+// n8n/poster/gift-draw.js, which the editor uses too. hand.order is the depth of the products (back to front), hand.texts moves and sizes
+// the name and the price, hand.lines are typed lines of a PC build or of versions of one product: TEXT_CODE, a word for word copy of
+// n8n/poster/hand-text.js. (Names typed for other products are post.posterNames, see 'Apply Fixed Layout'.) A hand edit made for another number of products (the products changed since) is left out.
 const item = JSON.parse(JSON.stringify($input.first().json));
 const info = $('Merge Photo Paths').first().json;
 let H = null;
@@ -30,24 +32,42 @@ function cleanPart(p) {
   if (!x && !y && s === 1 && !r) return null;
   return { x, y, s, r };
 }
-function handCss(parts, n) {
+function cleanOrder(order, n) {
+  if (n < 2 || n > 8 || !Array.isArray(order) || order.length !== n) return [];
+  const o = order.map(Number);
+  return o.every((v) => Number.isInteger(v) && v >= 1 && v <= n) && new Set(o).size === n ? o : [];
+}
+function cleanTexts(texts) {
+  const out = {};
+  for (const k of ['name', 'price']) {
+    const q = cleanPart(texts && texts[k] ? { ...texts[k], r: 0 } : null);
+    if (q) out[k] = q;
+  }
+  return out;
+}
+function handCss(parts, n, order, texts) {
   const P = parts || {};
   const decl = (q) => 'translate:' + q.x + 'px ' + q.y + 'px !important;scale:' + q.s + ' !important;rotate:' + q.r + 'deg !important;';
   let css = '';
   if (n <= 1) {
     const q = cleanPart(P['1']);
-    if (!q) return '';
-    css += '.stage:not(.mstage)>*{' + decl(q) + 'transform-origin:50% 100% !important}';
-    css += q.y < -2 || q.r
-      ? '.reflclip{display:none !important}'
-      : '.reflbox{translate:' + q.x + 'px ' + q.y + 'px !important;scale:' + q.s + ' !important;transform-origin:50% 0 !important}';
-    css += '.shadow{translate:' + q.x + 'px 0px !important;scale:' + q.s + ' !important}';
+    if (q) {
+      css += '.stage:not(.mstage)>*{' + decl(q) + 'transform-origin:50% 100% !important}';
+      css += q.y < -2 || q.r
+        ? '.reflclip{display:none !important}'
+        : '.reflbox{translate:' + q.x + 'px ' + q.y + 'px !important;scale:' + q.s + ' !important;transform-origin:50% 0 !important}';
+      css += '.shadow{translate:' + q.x + 'px 0px !important;scale:' + q.s + ' !important}';
+    }
   } else {
     for (let i = 1; i <= Math.min(8, n); i++) {
       const q = cleanPart(P[String(i)]);
       if (q) css += '.mstage .pitem:nth-child(' + i + ' of .pitem){' + decl(q) + '}';
     }
+    cleanOrder(order, n).forEach((v, i) => { css += '.mstage .pitem:nth-child(' + v + ' of .pitem){z-index:' + (i + 1) + ' !important}'; });
   }
+  const T = cleanTexts(texts);
+  if (T.name) css += 'body.hand-text .name{' + decl(T.name) + '}';
+  if (T.price) css += 'body.hand-text .prices{' + decl(T.price) + '}';
   return css;
 }
 
@@ -214,13 +234,83 @@ const GIFT_CODE = String.raw`// "Gift" for a product (Edit by hand, perm designs
 })();
 `;
 
+const TEXT_CODE = String.raw`// The texts of a poster page in "Edit by hand" (perms designs.editor and posters.names). Runs in the poster page: the app's editor
+// loads this file as it is (src/data/hand.ts); 'Hand edit: Apply' has a word for word copy (tests/hand-edit.test.ts checks).
+// No backticks, no dollar-brace and no closing script tag in here.
+// __handLines() gives the lines of the name block as the poster made them; __handText([{ for: line, name: text }]) shows typed lines
+// instead of them, and fits the name into its area again. A moved or resized name or price (CSS under body.hand-text) is shown
+// only after the page has placed its texts and products, because those steps measure the texts; __plain(el) measures without it.
+(function () {
+  var base = null, done = false, changed = false;
+  function clean(s) { return String(s === undefined || s === null ? '' : s).replace(/\s+/g, ' ').trim(); }
+  function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
+  function holder() { var n = document.querySelector('.name'); return n && (n.querySelector('.blines') || n); }
+  function lines() {
+    if (base) return base;
+    var h = holder(), out = [''], i, c;
+    if (!h) return [];
+    for (i = 0; i < h.childNodes.length; i++) {
+      c = h.childNodes[i];
+      if (c.nodeName === 'BR') out.push('');
+      else if (c.className === 'opts') break;
+      else out[out.length - 1] += c.textContent;
+    }
+    base = out.map(clean);
+    if (!base.join('')) base = [];
+    return base;
+  }
+  // The same fitting as the page's own layout step (Apply Fixed Layout): the biggest size that fits the name's area.
+  function fit() {
+    var nm = document.querySelector('.name'), ss = document.scripts, m = null, i, L;
+    for (i = 0; i < ss.length && !m; i++) m = /var LAY=(\{"box".*?\});/.exec(ss[i].textContent);
+    if (!nm || !m) return;
+    try { L = JSON.parse(m[1]).name; } catch (e) { return; }
+    var ry = L[1] * 10, rh = (L[3] - L[1]) * 10, fs = Math.min(58, rh * 0.95), put = function (k, v) { nm.style.setProperty(k, v, 'important'); };
+    put('font-size', fs + 'px'); put('top', ry + 'px');
+    while (fs > 18 && nm.scrollHeight > rh + 2) { fs -= 2; put('font-size', fs + 'px'); }
+    put('top', (ry + (rh - nm.offsetHeight) / 2) + 'px');
+  }
+  window.__handLines = lines;
+  window.__handText = function (list) {
+    var b = lines(), h = holder(), own = {}, any = false;
+    if (!b.length) return;
+    (Array.isArray(list) ? list : []).forEach(function (x) { if (x && clean(x.name)) own[clean(x['for']).toLowerCase()] = clean(x.name); });
+    var hl = !!document.querySelector('.name.bspec'), html = b.map(function (l) {
+      var t = own[l.toLowerCase()] || l;
+      if (t !== l) any = true;
+      return hl ? esc(t).split(' ').map(function (w) { return /\d/.test(w) ? '<span class="hl">' + w + '</span>' : w; }).join(' ') : esc(t);
+    }).join('<br>');
+    if (!any && !changed) return;
+    changed = any;
+    var o = h.querySelector('.opts');
+    h.innerHTML = html;
+    if (o) h.appendChild(o);
+    if (done) fit();
+  };
+  window.__plain = function (el) {
+    var on = document.body.classList.contains('hand-text');
+    document.body.classList.remove('hand-text');
+    var r = el.getBoundingClientRect();
+    if (on) document.body.classList.add('hand-text');
+    return r;
+  };
+  // The page places its texts 450 and 900 ms after its fonts and background are there; the moves come right after that.
+  function start() { setTimeout(function () { done = true; document.body.classList.add('hand-text'); }, 1000); }
+  function ready() { if (document.fonts && document.fonts.ready) document.fonts.ready.then(start); else start(); }
+  var bg = document.querySelector('img.bg');
+  if (!bg || (bg.complete && bg.naturalWidth)) ready(); else bg.addEventListener('load', ready);
+})();
+`;
+
 let h = item.screenshot_request.html;
-const css = handCss(H.parts, n);
+const css = handCss(H.parts, n, H.order, H.texts);
+const lines = (Array.isArray(H.lines) ? H.lines : []).filter(x => x && x.for && x.name).slice(0, 10).map(x => ({ for: String(x.for), name: String(x.name) }));
+const hasText = lines.length > 0 || Object.keys(cleanTexts(H.texts)).length > 0;
 const gifts = {};
 for (let i = 1; i <= Math.min(8, n); i++) { const g = H.gifts && H.gifts[i]; if (g === 'ribbon' || g === 'box') gifts[i] = g; }
 const hasGifts = Object.keys(gifts).length > 0;
 // Everything put back and no AI fixes to keep: the poster is made as usual (the AI check too).
-if (!css && !H.fix && !hasGifts) return [{ json: item }];
+if (!css && !H.fix && !hasGifts && !hasText) return [{ json: item }];
 const tag = '<style id="hand-edit">' + css.replace(/</g, '') + '</style>';
 h = /<\/head>/i.test(h) ? h.replace(/<\/head>/i, tag + '</head>') : tag + h;
 let fixed = false;
@@ -236,6 +326,12 @@ if (H.fix && !h.includes('window.__BUILD_FIX')) {
 if (hasGifts) {
   const gt = '<script id="gift-code">' + GIFT_CODE + 'window.__gift(' + JSON.stringify(gifts) + ');</script>';
   h = h.includes('</body>') ? h.replace('</body>', () => gt + '</body>') : h + gt;
+}
+if (hasText) {
+  // The PC build layout measures the spec list where the poster put it, not where it was moved to.
+  h = h.replace('r2=sp.getBoundingClientRect()', 'r2=(window.__plain?window.__plain(sp):sp.getBoundingClientRect())');
+  const tt = '<script id="hand-text-code">' + TEXT_CODE + 'window.__handText(' + JSON.stringify(lines).replace(/</g, '\\u003c') + ');</script>';
+  h = h.includes('</body>') ? h.replace('</body>', () => tt + '</body>') : h + tt;
 }
 item.screenshot_request.html = h;
 return [{ json: { ...item, hand_on: true, hand_css: css, hand_fix: fixed } }];

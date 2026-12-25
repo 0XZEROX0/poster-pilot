@@ -339,11 +339,13 @@ export type LogEntry = { id: string; postId: string; at: number; by: string; byN
 export interface HandPart { x: number; y: number; s: number; r: number }
 /**
  * A hand edit: the changed products by their place on the poster ('1'..'8'), the ones shown as a gift (perm designs.gift), how many products the poster had (the
- * edit is left out when that changes), the AI check's fixes of a PC build the editor showed (kept so the poster stays
+ * edit is left out when that changes), their depth (`order`: places from the back to the front), the name and price moved or sized
+ * (`texts`), typed lines of a name block without product names (`lines`: PC builds and versions), the AI check's fixes of a PC build the editor showed (kept so the poster stays
  * the same), and who saved it when.
  */
 export type HandGift = 'ribbon' | 'box'
-export interface HandEdit { parts: Record<string, HandPart>; gifts?: Record<string, HandGift>; n: number; fix: string; at: number; by: string; byName: string }
+export type HandText = 'name' | 'price'
+export interface HandEdit { parts: Record<string, HandPart>; gifts?: Record<string, HandGift>; order?: number[]; texts?: Partial<Record<HandText, HandPart>>; lines?: PosterName[]; n: number; fix: string; at: number; by: string; byName: string }
 export interface RedoAsk { note: string; at: number; by: string; byName: string }
 /** What the poster workflow understood from a redo note (`summary`), what it could not do (`cannot`), and when. */
 export interface PosterTweaks { askAt?: number | string; note?: string; by?: string; at?: number | string; summary?: string; cannot?: string; parts?: Record<string, unknown> }

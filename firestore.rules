@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'schedule.webname', 'web.cats', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'posters.names', 'prices.history', 'designs.gift'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'schedule.webname', 'web.cats', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'posters.names', 'prices.history', 'designs.gift', 'designs.editor'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -130,13 +130,23 @@ service cloud.firestore {
         && m.get('at', '') is int && m.get('by', '') == request.auth.uid && m.get('byName', '') is string && m.get('byName', '').size() <= 200;
     }
     // "Edit designs by hand": the products moved, resized and turned in the editor (up to 8, by their place on the
-    // poster), how many products it had, the AI check's fixes it showed (text), and who saved it, by the person who saves it.
+    // poster), their depth, the name and price moved, typed lines of a PC build or versions, how many products it had, the AI check's fixes it showed (text), and who saved it, by the person who saves it.
     function handOk(m) {
-      return m is map && m.keys().hasOnly(['parts', 'gifts', 'n', 'fix', 'at', 'by', 'byName']) && m.get('parts', null) is map && m.get('parts', {}).size() <= 8
+      return m is map && m.keys().hasOnly(['parts', 'gifts', 'order', 'texts', 'lines', 'n', 'fix', 'at', 'by', 'byName']) && m.get('parts', null) is map && m.get('parts', {}).size() <= 8
         && m.get('parts', {}).keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8'])
         && m.get('gifts', {}) is map && m.get('gifts', {}).keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8']) && m.get('gifts', {}).values().hasOnly(['ribbon', 'box'])
         && m.get('n', 0) is int && m.get('n', 0) >= 1 && m.get('n', 0) <= 8 && m.get('fix', '') is string && m.get('fix', '').size() <= 2000
         && m.get('at', '') is int && m.get('by', '') == request.auth.uid && m.get('byName', '') is string && m.get('byName', '').size() <= 200;
+    }
+    // The other tools of Edit by hand. Depth and moved texts: their own permission (roles saved before it that edit by hand have
+    // it). Names, as typed lines or per product: 'Edit names on posters'. Without it they stay as they were, or go.
+    function handMoreOk(h, o, now, was, p) {
+      return ((h.get('order', []) in [[], o.get('order', [])] && h.get('texts', {}) in [{}, o.get('texts', {})])
+          || (h.get('order', []) is list && h.get('order', []).size() <= 8 && h.get('texts', {}) is map && h.get('texts', {}).keys().hasOnly(['name', 'price'])
+            && newIn('designs.editor', 38, ['designs.hand'], p)))
+        && ((h.get('lines', []) in [[], o.get('lines', [])] && now.get('posterNames', []) == was.get('posterNames', []))
+          || (h.get('lines', []) is list && h.get('lines', []).size() <= 10 && now.get('posterNames', []) is list && now.get('posterNames', []).size() <= 4
+            && newIn('posters.names', 35, ['offers.create', 'designs.approve', 'fix', 'offers.manage'], p)));
     }
     // "Show products as gifts" (its own permission; roles saved before it that edit by hand have it): a ribbon or a gift box
     // on a product. Without it the gifts stay as they were, or all go. The old hand edit may be missing or empty.
@@ -187,11 +197,12 @@ service cloud.firestore {
       let p = permsOf(myRole());
       return isMember() && ('designs.hand' in p) && was.get('kind', '') == '' && was.get('fbPostId', '') == '' && handOk(now.get('hand', null))
         && now.get('feedback', '') == 'Redo' && edits.get('feedback', 'Redo') == 'Redo'
-        && now.diff(was).affectedKeys().hasOnly(['hand', 'feedback', 'offer', 'retriedAt', 'appEdits', 'appDirty', 'appEditedAt'])
+        && now.diff(was).affectedKeys().hasOnly(['hand', 'posterNames', 'feedback', 'offer', 'retriedAt', 'appEdits', 'appDirty', 'appEditedAt'])
         && sent.addedKeys().union(sent.changedKeys()).hasOnly(['feedback', 'offer'])
         && ((now.get('offer', '') == was.get('offer', '') && !sent.addedKeys().union(sent.changedKeys()).hasAny(['offer']))
           || (was.get('offer', '') == 'Rejected' && now.get('offer', '') == '' && edits.get('offer', '') == ''))
-        && giftsOk(now.hand.get('gifts', {}), was, p);
+        && giftsOk(now.hand.get('gifts', {}), was, p)
+        && handMoreOk(now.hand, was.get('hand', null) is map ? was.hand : {}, now, was, p);
     }
     // A change to a post, field by field. `appEdits` is the copy of the change that the engine
     // carries to the sheet, so it is held to the same rules.
