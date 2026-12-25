@@ -69,6 +69,8 @@ const make = (r, slot) => {
     fileId: link.split('/d/')[1].split('/')[0],
     caption: buildCaption(r),
     priceKey: (after ? before : '') + '|' + (after || before),
+    // "WhatsApp button" (2026-12-25): on Facebook the post goes out as cards with the button (see n8n/whatsapp).
+    waButton: clean(r['WhatsApp button']) === 'yes',
     slotLocal: slot.toFormat(FMT),
     slotUnix: Math.floor(slot.toMillis() / 1000)
   } };

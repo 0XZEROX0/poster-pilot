@@ -22,6 +22,7 @@ import { Sheet } from './Sheet'
 import { WebsiteBox } from './WebsiteBox'
 import { photosOf } from '../data/together'
 import { FirstCommentBox, PhotoCommentsBox } from './FirstCommentBox'
+import { mayHaveButton, WhatsAppBox } from './WhatsAppBox'
 import { Icon, showToast } from './ui'
 import { mayNote, RedoNoteResult, useRedo } from './RedoNote'
 import { HandButton } from './HandEditor'
@@ -111,6 +112,8 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
     if (webOn(draft) && (draft.webName ?? '').trim() !== (post.webName ?? '')) out.webName = (draft.webName ?? '').trim()
     // The website categories chosen by hand.
     if (webOn(draft) && !same(draft.webCats ?? [], post.webCats ?? [])) out.webCats = draft.webCats ?? []
+    // The WhatsApp button on Facebook turned on or off.
+    if ((draft.waButton ?? '') !== (post.waButton ?? '')) out.waButton = draft.waButton ?? ''
     // "Website link in the first comment" set, changed or taken away.
     // Turned off before anyone set it: '' keeps the default comment from being added.
     if (draft.firstComment === '' && post.firstComment === undefined) out.firstComment = ''
@@ -534,6 +537,9 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
           )}
           {STORIES_ON && !custom && stage !== 'offer' && (mayPlan || post.story) && <StoryBox post={post} draft={draft} canEdit={mayPlan} onChange={set} onRetry={retryStory} onDesign={() => setDesigning(true)} />}
           {!custom && stage !== 'offer' && !removed && (mayPlan || post.webAdd) && <WebsiteBox post={post} draft={draft} canEdit={mayPlan} canName={mayPlan && allowed('schedule.webname')} canCats={mayPlan && allowed('web.cats')} onChange={set} onRetry={retryWeb} />}
+          {toFacebook && mayHaveButton(post) && stage !== 'offer' && !removed && ((mayPlan && allowed('schedule.whatsapp') && !posted) || post.waButton) && (
+            <WhatsAppBox post={post} draft={draft} canEdit={mayPlan && allowed('schedule.whatsapp') && !posted} onChange={set} />
+          )}
           {toFacebook && stage !== 'offer' && !removed && (mayComment || post.firstComment) && (
             <FirstCommentBox post={post} draft={draft} canEdit={mayComment} onInstagram={!custom || placesOf(post).includes('ig')} byDefault={mayComment && !posted && commentUndecided(post)} fillNow={stage === 'scheduled' && !!when} templates={data.commentTemplates ?? []} onChange={set} onRetry={retryComment} />
           )}

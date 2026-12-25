@@ -57,9 +57,11 @@ for (const j of $input.all().map(i => i.json)) {
   const when = whenOf(f);
   const pressed = low(f.postNow) === 'yes';
   const nowFresh = pressed && when && when >= now.minus({ hours: POST_NOW_HOURS }) && when <= now.plus({ minutes: 5 });
+  // "WhatsApp button" (2026-12-25): the photos go out on Facebook as cards with the button (see n8n/whatsapp).
+  const waButton = clean(f.waButton) === 'yes' && kind === 'image' && !(Array.isArray(f.albumOf) && f.albumOf.length);
   // What Facebook was given: a change to any of these takes the post off the schedule, and it is scheduled again.
-  const key = hash(JSON.stringify([kind, caption, media.map(m => m.id), places, clean(f.postDate), clean(f.postTime)]));
-  const base = { id: d.id, name: d.name, f, kind, places, caption, title: titleFor(f), key, photos, video, fbId, nowFresh: !!nowFresh };
+  const key = hash(JSON.stringify([kind, caption, media.map(m => m.id), places, clean(f.postDate), clean(f.postTime), ...(waButton ? ['whatsapp'] : [])]));
+  const base = { id: d.id, name: d.name, f, kind, places, caption, title: titleFor(f), key, photos, video, waButton, fbId, nowFresh: !!nowFresh };
   const add = (action, extra) => actions.push({ json: Object.assign({}, base, { action }, extra || {}) });
 
   if (low(f.feedback) === 'cancel') { add('cancel', { del: fbId && !fbPub ? fbId : '' }); continue; }

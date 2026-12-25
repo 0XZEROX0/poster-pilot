@@ -2974,4 +2974,10 @@ export const ar: Record<string, string> = {
   'This product was in the price list before changes were recorded, so older changes are not listed.': 'كان هذا المنتج في قائمة الأسعار قبل بدء تسجيل التغييرات، لذلك لا تظهر التغييرات الأقدم.',
   'A clock on every product in Prices opens its history: when it was added, every edit and price change, who made it and when. It opens from the Changes list too, also for deleted products. Website prices and cost show only to roles that may see them.': 'ساعة بجانب كل منتج في الأسعار تفتح سجله: متى أُضيف، وكل تعديل وتغيير في السعر، ومن قام به ومتى. يفتح أيضًا من قائمة التغييرات، حتى للمنتجات المحذوفة. أسعار الموقع والتكلفة تظهر فقط لمن يحق له رؤيتها.',
   'Changed all by %': 'تغيير الكل بنسبة %',
+  'WhatsApp button': 'زر واتساب',
+  'Add a WhatsApp button on Facebook': 'إضافة زر واتساب على فيسبوك',
+  'On Facebook this post shows as cards to swipe, each with the picture and a WhatsApp button. Instagram stays a normal post.': 'يظهر هذا البوست على فيسبوك كبطاقات تُسحب، كل بطاقة بها الصورة وزر واتساب. ويبقى على إنستجرام بوست عادي.',
+  'Facebook did not accept the button, so this post is a normal photo post.': 'لم يقبل فيسبوك الزر، لذلك هذا البوست بوست صورة عادي.',
+  'WhatsApp button on Facebook posts': 'زر واتساب على بوستات فيسبوك',
+  'Turn on a WhatsApp button for a post. On Facebook it then goes out as cards to swipe, each with the picture and the button, instead of a normal photo post. Needs Schedule too.': 'تشغيل زر واتساب للبوست. يظهر البوست على فيسبوك كبطاقات تُسحب، كل بطاقة بها الصورة والزر، بدلًا من بوست صورة عادي. يحتاج أيضًا إلى صلاحية الجدولة.',
 }
