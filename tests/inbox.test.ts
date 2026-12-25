@@ -1,6 +1,6 @@
 import fs from 'fs'
 import { describe, expect, it } from 'vitest'
-import { chatUnread, cleanTags, leadFrom, matchesChat, phoneIn, toInboxChat, toMsgs, waitsForUs } from '../src/data/inbox'
+import { chatPhone, chatUnread, cleanTags, inOrder, leadFrom, matchesChat, phoneIn, toInboxChat, toMsgs, waitsForUs } from '../src/data/inbox'
 
 // The code nodes of n8n "Static OS - Messages", run the way n8n runs them, against a small pretend database.
 const read = (f: string) => fs.readFileSync(new URL(`../n8n/inbox/${f}`, import.meta.url), 'utf8')
@@ -115,7 +115,108 @@ describe('Messages workflow', () => {
   })
 })
 
+// "Static OS - WhatsApp": the same database and the same "Add the new messages", fed by calls instead of reading Meta.
+function whatsapp() {
+  const db = new Map<string, { fields: J; updateTime: string }>()
+  let n = 0
+  const run = async (file: string, input: J[], nodes: Record<string, J[]>): Promise<J[]> => {
+    const wrap = (list: J[]) => ({ first: () => ({ json: list[0] }), all: () => list.map((json) => ({ json })) })
+    return (await new AsyncFunction('$', '$input', read(file))((name: string) => wrap(nodes[name]), wrap(input))).map((x: J) => x.json)
+  }
+  const fetchDocs = (docs: string[]) => docs.map((name) => (db.has(name) ? { found: { name, ...db.get(name) } } : { missing: name }))
+  const commit = (writes: J[]) => {
+    for (const w of writes) {
+      const old = db.get(w.update.name)
+      if (w.currentDocument && !(w.currentDocument.exists === false ? !old : w.currentDocument.exists ? old : old?.updateTime === w.currentDocument.updateTime)) return { error: 'conflict' }
+    }
+    for (const w of writes) db.set(w.update.name, { fields: { ...db.get(w.update.name)?.fields, ...w.update.fields }, updateTime: `t${++n}` })
+    return { writeResults: writes.map(() => ({})) }
+  }
+  const at = (id: string) => [...db].find(([k]) => k.endsWith(`/inbox/${id}`))
+  return {
+    chat: (id: string) => { const d = at(id); return d ? toInboxChat(id, plainOf({ mapValue: { fields: d[1].fields } })) : null },
+    older: (id: string) => inOrder([...db].filter(([k]) => k.includes(`/inbox/${id}/old/`)).flatMap(([, v]) => toMsgs(plainOf({ mapValue: { fields: v.fields } }).msgs))),
+    async call(field: string, value: J, refuse = 0) {
+      const body = { object: 'whatsapp_business_account', entry: [{ id: '1', changes: [{ field, value: { messaging_product: 'whatsapp', metadata: { display_phone_number: '+20 122 331 1744', phone_number_id: '5' }, ...value } }] }] }
+      const names = await run('whatsapp-names.js', [{ body }], {})
+      if (names.length) {
+        names.forEach((x) => commit(x.writes))
+        for (const x of await run('whatsapp-name-chats.js', names.flatMap((y) => fetchDocs(y.docs)), { 'Names from the phone': names })) commit(x.writes)
+      }
+      let list = await run('whatsapp.js', [{ body }], {})
+      for (let turn = 0; list.length; turn++) {
+        const pack = await run('whatsapp-pack.js', list, {})
+        const plan = await run('decide.js', fetchDocs(pack[0].docs), { 'Which chats changed': pack })
+        const saved = plan.map((p) => (turn < refuse ? { error: 'conflict' } : commit(p.writes ?? [])))
+        list = await run('whatsapp-again.js', saved, { 'Which chats changed': pack, 'Add the new messages': plan })
+      }
+    },
+  }
+}
+const C = '201001234567', US = '201223311744'
+const sec = (min: number) => String(Math.floor((T0 + min * 60_000) / 1000))
+const text = (id: string, min: number, from: string, body: string, more: J = {}) => ({ id, from, timestamp: sec(min), type: 'text', text: { body }, ...more })
+
+describe('WhatsApp workflow', () => {
+  it('saves a message with the ad, and our answer from the phone', async () => {
+    const w = whatsapp()
+    await w.call('messages', { contacts: [{ wa_id: C, profile: { name: 'Omar' } }], messages: [text('a', 0, C, 'السلام عليكم', { referral: { source_id: '77', source_type: 'ad', headline: 'RTX build', image_url: 'https://x/y.jpg' } })] })
+    expect(w.chat(`w_${C}`)).toMatchObject({ platform: 'whatsapp', name: 'Omar', link: `https://wa.me/${C}`, lastOut: false, ad: { id: '77', title: 'RTX build' } })
+    await w.call('smb_message_echoes', { message_echoes: [text('b', 1, US, 'أهلا', { to: C })] })
+    const c = w.chat(`w_${C}`)!
+    expect(c.msgs.map((m) => [m.t, m.out])).toEqual([['السلام عليكم', false], ['أهلا', true]])
+    expect(c.name).toBe('Omar')
+    expect(leadFrom(c).phone).toBe('01001234567')
+    expect(matchesChat(c, '0100123')).toBe(true)
+  })
+  it('takes a repeated call once, and skips receipts and reactions', async () => {
+    const w = whatsapp()
+    await w.call('messages', { messages: [text('a', 0, C, 'hi')] })
+    await w.call('messages', { messages: [text('a', 0, C, 'hi')] })
+    await w.call('messages', { statuses: [{ id: 'z', status: 'read' }] })
+    await w.call('messages', { messages: [{ id: 'r', from: C, timestamp: sec(1), type: 'reaction', reaction: { emoji: '👍' } }] })
+    expect(w.chat(`w_${C}`)!.msgs).toHaveLength(1)
+  })
+  it('tries a refused chat again, and fails loudly in the end', async () => {
+    const w = whatsapp()
+    await w.call('messages', { messages: [text('a', 0, C, 'hi')] }, 3)
+    expect(w.chat(`w_${C}`)!.msgs).toHaveLength(1)
+    await expect(w.call('messages', { messages: [text('b', 1, C, 'x')] }, 99)).rejects.toThrow('could not be saved')
+  })
+  it('refuses a number that is not ours', async () => {
+    await expect(whatsapp().call('messages', { metadata: { display_phone_number: '15550001' }, messages: [text('a', 0, C, 'hi')] })).rejects.toThrow('not on our list')
+  })
+  it('imports old chats sent from new to old, losing none, with photos and names', async () => {
+    const w = whatsapp()
+    const all = Array.from({ length: 700 }, (_, i) => text(`m${i}`, i - 700, i % 2 ? US : C, `n${i}`))
+    all[650] = { id: 'm650', from: C, timestamp: sec(-50), type: 'media_placeholder' } as unknown as (typeof all)[0]
+    all[100] = { id: 'm100', from: C, timestamp: sec(-600), type: 'media_placeholder' } as unknown as (typeof all)[0]
+    const chunk = (phase: number, from: number, to: number) => w.call('history', { history: [{ metadata: { phase, chunk_order: 1, progress: 50 }, threads: [{ id: C, messages: all.slice(from, to) }] }] })
+    await chunk(0, 400, 700)
+    await chunk(1, 0, 400)
+    await chunk(1, 0, 400)
+    await w.call('smb_app_state_sync', { state_sync: [{ type: 'contact', action: 'add', contact: { full_name: 'Omar K', phone_number: C } }] })
+    const photo = (id: string, min: number) => w.call('history', { messages: [{ id, from: C, timestamp: sec(min), type: 'image', image: { id: 'media1', mime_type: 'image/jpeg', caption: 'case' } }] })
+    await photo('m650', -50)
+    await photo('m100', -600)
+    const c = w.chat(`w_${C}`)!
+    const got = [...w.older(`w_${C}`), ...c.msgs]
+    expect(got.map((m) => m.id)).toEqual(all.map((m) => m.id))
+    expect([got[650], got[100]].map((m) => [m.t, m.files[0].k])).toEqual([['case', 'image'], ['case', 'image']])
+    expect(c.name).toBe('Omar K')
+  })
+  it('uses a name that arrived before the chat', async () => {
+    const w = whatsapp()
+    await w.call('smb_app_state_sync', { state_sync: [{ type: 'contact', action: 'add', contact: { full_name: 'Mona', phone_number: C } }] })
+    await w.call('history', { history: [{ metadata: { phase: 0, chunk_order: 1 }, threads: [{ id: C, messages: [text('a', 0, C, 'hi')] }] }] })
+    expect(w.chat(`w_${C}`)!.name).toBe('Mona')
+  })
+})
+
 describe('Inbox', () => {
+  it('writes a WhatsApp number our way', () => {
+    expect([chatPhone({ id: 'w_201112345678', platform: 'whatsapp' }), chatPhone({ id: 'w_966501234567', platform: 'whatsapp' }), chatPhone({ id: 'f_201112345678', platform: 'facebook' })]).toEqual(['01112345678', '+966501234567', ''])
+  })
   const chat = (d: J) => toInboxChat('f_1', { platform: 'facebook', name: 'Ahmed', msgs: [], ...d })
   it('finds the number a customer typed', () => {
     expect(phoneIn([{ out: false, t: 'رقمي ٠١٠٠١٢٣٤٥٦٧' }])).toBe('01001234567')

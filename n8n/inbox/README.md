@@ -22,3 +22,16 @@ It only reads from Meta. Tags, notes and leads are kept in Static OS and never s
 - The webhook address and check word are kept in n8n only.
 
 `node n8n/inbox/build.cjs <credential id>` prints the Workflow SDK code. Tests: `tests/inbox.test.ts`.
+
+## WhatsApp (n8n "Static OS - WhatsApp")
+Receives what Meta sends for the shop's number once it is connected through a provider while the phone app stays in use
+("coexistence"): new messages (`messages`), our answers from the phone (`smb_message_echoes`), old chats
+(`history`, up to 180 days, sent once) and the phone's contact names (`smb_app_state_sync`).
+- `whatsapp.js` reads the call, `whatsapp-pack.js` and the shared `decide.js` add it to `inbox/w_{number}`.
+- A WhatsApp message cannot be read again, so a refused save is tried again (`whatsapp-again.js`), then fails loudly.
+- Old chats come from new to old; older messages than those already moved aside get their own page in `old`.
+- Names go in `inboxNames/w_{number}` (engine only, no app access).
+- Only the shop's numbers listed in `whatsapp.js` are taken. Another number stops the run and shows in System health.
+- Not done: reactions, edits, deletes, groups. Photos are kept as a mark only (their Meta id is saved in `i`).
+
+`node n8n/inbox/build-whatsapp.cjs` prints the Workflow SDK code.
