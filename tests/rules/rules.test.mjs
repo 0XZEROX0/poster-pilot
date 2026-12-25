@@ -303,6 +303,31 @@ await ok('gifter puts a ribbon and a box on', updateDoc(doc(gft, 'posts/gf1'), G
 await ok('a hand editor without gifts moves products and keeps the gifts', updateDoc(doc(gfn, 'posts/gf1'), GF('u-gfno', { 1: 'ribbon', 2: 'box' }, 6)))
 await no('a hand editor without gifts changes a gift', updateDoc(doc(gfn, 'posts/gf1'), GF('u-gfno', { 1: 'box', 2: 'box' }, 7)))
 await ok('an older role that edits by hand changes a gift', updateDoc(doc(hnd, 'posts/gf1'), GF('u-hand', { 1: 'box' }, 8)))
+// The owner's own saves, on a post with all its fields and with the history line, as the app sends them: the owner has every
+// permission, so these take the most of the 1000 steps rules may use (2026-12-25: every gift the owner saved was refused).
+{
+  const full = { feedback: '', offer: 'Approved', zone: 'design', order: 3, items: [{ name: 'A', category: 'Monitor' }, { name: 'B', category: 'Acc' }], priceBefore: '1650', priceAfter: '1199', style: 'Red', captionStyle: 'x', details: '', createdBy: 'u-boss', posterUrl: 'https://drive/x', fbStatus: 'Waiting', postDate: '', postTime: '', appDirty: false, retriedAt: 1, offerBy: 'n', tweaks: { a: 1 }, appEdits: { feedback: 'Done', offer: 'Approved' } }
+  const edits = (f, app = {}) => ({ ...Object.fromEntries(Object.entries(f).flatMap(([k, v]) => [[k, v], ['appEdits.' + k, v]])), ...app, appDirty: true, appEditedAt: serverTimestamp() })
+  const hand = (gifts) => ({ parts: { 1: { x: -81.6, y: 0, s: 1, r: 0 }, 2: { x: 69.4, y: -3.5, s: 1, r: 0 } }, gifts, n: 2, fix: '', at: 9, by: 'u-boss', byName: 'O' })
+  const waiting = { offer: '', zone: 'offer', appEdits: {} }
+  const cases = [
+    ['puts a ribbon and a box on', {}, edits({ feedback: 'Redo' }, { hand: hand({ 1: 'ribbon', 2: 'box' }), retriedAt: 2 }), 'design.hand'],
+    ['changes a gift on a sent-back design', { offer: 'Rejected', offerNote: 'x', hand: hand({ 1: 'box' }) }, edits({ feedback: 'Redo', offer: '' }, { hand: hand({ 1: 'ribbon' }), retriedAt: 2 }), 'design.hand'],
+    ['puts a gift on after an emptied hand edit', { hand: null }, edits({ feedback: 'Redo' }, { hand: hand({ 1: 'ribbon' }), retriedAt: 2 }), 'design.hand'],
+    ['approves an offer with a new style', waiting, edits({ offer: 'Approved', style: 'Blue', feedback: 'Redo' }, { offerBy: 'O', offerNote: '', retriedAt: 2 }), 'offer.approved'],
+    ['adds a product to the website with a name and categories', { feedback: 'Done', zone: 'approved' }, { webAdd: 'asked', webName: 'x', webCats: [1] }, 'edited'],
+    ['changes names and products at once', {}, edits({ feedback: 'Redo', items: [{ name: 'Z' }], style: 'Blue' }, { posterNames: [{ for: 'A', name: 'b' }], retriedAt: 2 }), 'edited'],
+    ['schedules with a first comment', { feedback: 'Done', zone: 'approved' }, edits({ postDate: '2026-12-30', postTime: '18:00' }, { firstComment: 'https://x', commentIg: true, commentBefore: 'a', commentAfter: 'b', commentState: 'asked' }), 'schedule.set'],
+  ]
+  for (const [i, [name, before, patch, act]] of cases.entries()) {
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), `posts/own${i}`), { ...full, ...before }))
+    const b = writeBatch(boss)
+    b.update(doc(boss, `posts/own${i}`), patch)
+    b.set(doc(collection(boss, 'log')), { act, postId: `own${i}`, by: 'u-boss', byName: 'O', at: serverTimestamp() })
+    await ok(`owner ${name}, with its history line`, b.commit())
+  }
+  await no('owner changes the price with a hand edit', updateDoc(doc(boss, 'posts/own0'), { ...edits({ feedback: 'Redo', priceAfter: '1' }), hand: hand({ 1: 'box' }) }))
+}
 // "Edit names on posters": the names typed for the products of a poster.
 await env.withSecurityRulesDisabled(async (c) => {
   const db = c.firestore()
