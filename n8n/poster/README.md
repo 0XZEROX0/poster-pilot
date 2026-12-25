@@ -93,6 +93,12 @@ gives it as the read-only column `Hand edit` (`n8n/direct/store-out.js`).
    puts it in an open gift box. `gift-draw.js` draws them in the page (the ribbon is cut to the product's own shape; a product
    in a box is raised, and made smaller when it would not fit). The app loads that file as it is; `Hand edit: Apply` holds
    a word for word copy (`GIFT_CODE`), so change both together.
+   Depth, texts and names (2026-12-25, perms `designs.editor` and `posters.names`): `hand.order` lists the products from the back to
+   the front, `hand.texts = { name, price: { x, y, s } }` moves and sizes the name block and the price, `hand.lines = [{ for, name }]`
+   are typed lines of a PC build's spec list or of the shared name of versions (other posters save `post.posterNames`).
+   `hand-text.js` shows the lines and fits the name again; the moves (CSS under `body.hand-text`) start 1 s after the page is
+   ready, after the text placing steps, and the build layout measures the spec list without them. `Hand edit: Apply` holds a
+   word for word copy (`TEXT_CODE`), so change both together.
 2. `Hand edit: Page copy` (`hand-edit-page.js`, after `Upload To AI Designs Folder`) keeps the rendered page as
    `AI Designs / Editable pages / page-<post id>.html` (folder `1YJ43m1m2vHUbtVxtXFWvsmQoZrnMScT5`), updated in place on
    every new poster; `Hand edit: Back to upload` then hands the upload's answer to the share / style-folder steps.

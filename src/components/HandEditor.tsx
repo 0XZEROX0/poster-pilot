@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as KEvent, type PointerEvent as PEvent } from 'react'
-import { cleanGifts, cleanPart, cleanParts, handCss, handEditing, handFields, loadPage, withFrameScript, type HandBox } from '../data/hand'
+import { HAND_LIMITS, cleanGifts, cleanLines, cleanOrder, cleanPart, cleanParts, cleanTexts, handCss, handEditing, handFields, loadPage, restack, withFrameScript, type HandBox, type HandMore } from '../data/hand'
+import { autoPosterName, cleanPosterNames, setPosterName } from '../data/posterNames'
+import { itemName } from '../data/logic'
 import { allowed, backend, myId, myName } from '../data/store'
-import type { HandGift, HandPart, Post } from '../data/types'
+import type { HandGift, HandPart, HandText, Post } from '../data/types'
 import { t } from '../i18n'
 import { Sheet } from './Sheet'
 import { onFacebook } from './SendTo'
@@ -16,7 +18,10 @@ const STEP = 5
 const SIZE_STEP = 0.04
 const TURN_STEP = 2
 
-type Drag = { kind: 'move' | 'size' | 'turn'; i: number; px: number; py: number; cx: number; cy: number; q: HandPart }
+/** What is picked on the poster: a product (its index), the name or the price. */
+type Pick = number | HandText
+const keyOf = (i: Pick) => (typeof i === 'number' ? String(i + 1) : i)
+type Drag = { kind: 'move' | 'size' | 'turn'; i: Pick; px: number; py: number; cx: number; cy: number; q: HandPart }
 
 /** Where a product shows now: its box as the poster made it, moved, sized and turned around its own turning point. */
 function shown(b: HandBox, q: HandPart) {
@@ -26,6 +31,22 @@ function shown(b: HandBox, q: HandPart) {
   const cx = b.ox + q.s * (cx0 * Math.cos(a) - cy0 * Math.sin(a)) + q.x
   const cy = b.oy + q.s * (cx0 * Math.sin(a) + cy0 * Math.cos(a)) + q.y
   return { cx, cy, w: b.width * q.s, h: b.height * q.s, r: q.r }
+}
+
+/** A text made bigger or smaller stays around its own middle (the page sizes it around the middle of its layout box). */
+function around(b: HandBox, was: HandPart, q: HandPart): HandPart {
+  const a = shown(b, was), c = shown(b, q)
+  return { ...q, x: q.x + a.cx - c.cx, y: q.y + a.cy - c.cy }
+}
+
+/** Whether two products touch as they show now (upright boxes around them, with a little room). */
+function touch(a: ReturnType<typeof shown>, b: ReturnType<typeof shown>) {
+  const half = (s: typeof a) => {
+    const r = (s.r * Math.PI) / 180, c = Math.abs(Math.cos(r)), n = Math.abs(Math.sin(r))
+    return { x: (s.w * c + s.h * n) / 2, y: (s.w * n + s.h * c) / 2 }
+  }
+  const p = half(a), q = half(b)
+  return Math.abs(a.cx - b.cx) < p.x + q.x && Math.abs(a.cy - b.cy) < p.y + q.y
 }
 
 /** The button that opens the editor, and the editor while it is open. */
@@ -54,7 +75,12 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
   const [fix, setFix] = useState('')
   const [parts, setParts] = useState<Record<string, HandPart>>({})
   const [gifts, setGifts] = useState<Record<string, HandGift>>({})
-  const [sel, setSel] = useState(0)
+  const [order, setOrder] = useState<number[]>([])
+  const [texts, setTexts] = useState<Partial<Record<HandText, HandBox | null>>>({})
+  const [lines, setLines] = useState<string[]>([])
+  // Names typed here, by their line on the poster. '' = back to the automatic name.
+  const [typed, setTyped] = useState<Record<number, string>>({})
+  const [sel, setSel] = useState<Pick>(0)
   const [busy, setBusy] = useState(false)
   const [width, setWidth] = useState(560)
   const frame = useRef<HTMLIFrameElement>(null)
@@ -62,6 +88,8 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
   const drag = useRef<Drag | null>(null)
   const started = useRef(false)
   const mayGift = allowed('designs.gift')
+  const mayArrange = allowed('designs.editor')
+  const mayNames = allowed('posters.names')
   const n = boxes?.length ?? 0
   const scale = width / PAGE
 
@@ -90,17 +118,20 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
     let asks = 0
     const onMsg = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow) return
-      const d = (e.data || {}) as { type?: string; boxes?: HandBox[]; fix?: string; n?: number }
+      const d = (e.data || {}) as { type?: string; boxes?: HandBox[]; fix?: string; n?: number; texts?: Partial<Record<HandText, HandBox | null>>; lines?: string[] }
       if (d.type === 'hello') send({ type: 'boxes' })
       if (d.type === 'boxes' && Array.isArray(d.boxes) && d.boxes.length) {
         setBoxes(d.boxes)
         setFix(String(d.fix || ''))
+        setTexts(d.texts ?? {})
+        setLines((was) => (JSON.stringify(was) === JSON.stringify(d.lines ?? []) ? was : d.lines ?? []))
         if (!started.current) {
           started.current = true
           // What was saved before, when the poster still has the same number of products.
           const h = post.hand
           if (h && h.n === d.boxes.length) {
-            setParts(cleanParts(h.parts || {}))
+            setParts({ ...cleanParts(h.parts || {}), ...cleanTexts(h.texts) })
+            setOrder(cleanOrder(h.order, h.n))
             setGifts(cleanGifts(h.gifts))
           }
         }
@@ -112,34 +143,71 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
   }, [html, send, post.hand])
 
   // The person's changes show in the page at once.
-  const css = useMemo(() => handCss(parts, Math.max(1, n)), [parts, n])
+  const css = useMemo(() => handCss(parts, Math.max(1, n), order, parts), [parts, n, order])
   useEffect(() => { if (boxes) send({ type: 'css', css }) }, [css, boxes, send])
   useEffect(() => { if (boxes) send({ type: 'gifts', gifts }) }, [gifts, boxes, send])
 
-  const partOf = (i: number): HandPart => parts[String(i + 1)] ?? ZERO
-  const setPart = (i: number, q: HandPart) => setParts((was) => {
-    const next = { ...was }
-    const c = cleanPart(q)
-    if (c) next[String(i + 1)] = c
-    else delete next[String(i + 1)]
-    return next
-  })
+  // Names: a poster with a line per product has the products' own names (post.posterNames). The spec list of a PC build and the
+  // shared name of versions have none, so their lines are kept with the hand edit.
+  const perItem = !post.build && !(post.variants && post.title) && lines.length === post.items.length
+  const old = post.hand && post.hand.n === n ? post.hand : null
+  const same = (a: string, b: string) => a.replace(/\s+/g, ' ').trim().toLowerCase() === b.replace(/\s+/g, ' ').trim().toLowerCase()
+  const savedName = (i: number) => (perItem
+    ? post.posterNames?.find((x) => same(x.for, itemName(post.items[i])))?.name
+    : old?.lines?.find((x) => same(x.for, lines[i]))?.name) ?? ''
+  const autoName = (i: number) => (perItem && savedName(i) ? autoPosterName(post.items, i) : lines[i])
+  const nameOf = (i: number) => (typed[i] ?? savedName(i)) || autoName(i)
+  const show = lines.map((l, i) => ({ for: l, name: nameOf(i) }))
+  const showKey = JSON.stringify(show)
+  useEffect(() => { if (showKey !== '[]') send({ type: 'lines', lines: JSON.parse(showKey) }) }, [showKey, send])
+
+  const boxOf = (i: Pick) => (typeof i === 'number' ? boxes?.[i] : texts[i]) ?? null
+  const partOf = (i: Pick): HandPart => parts[keyOf(i)] ?? ZERO
+  const setPart = (i: Pick, q: HandPart) => {
+    const c = cleanPart(typeof i === 'number' ? q : { ...q, r: 0 })
+    setParts((was) => {
+      const next = { ...was }
+      if (c) next[keyOf(i)] = c
+      else delete next[keyOf(i)]
+      return next
+    })
+  }
   const setGift = (i: number, g: string) => setGifts((was) => cleanGifts({ ...was, [String(i + 1)]: g }))
+  /** The new size of something that was q: a product grows as the page does it, a text around its own middle. */
+  const sized = (i: Pick, q: HandPart, s: number): HandPart => {
+    const to = { ...q, s: Math.min(HAND_LIMITS.sMax, Math.max(HAND_LIMITS.sMin, s)) }
+    const b = boxOf(i)
+    return typeof i === 'number' || !b ? to : around(b, q, to)
+  }
   const change = (f: (q: HandPart) => HandPart) => boxes && setPart(sel, f(partOf(sel)))
+  const resize = (by: number) => change((q) => sized(sel, q, q.s + by))
+
+  // Depth: the poster's own (by its layers, then the place) until the person changes it.
+  const depth = useMemo(() => {
+    const own = (boxes ?? []).map((_, i) => i + 1).sort((a, b) => boxes![a - 1].z - boxes![b - 1].z || a - b)
+    return order.length === own.length ? order : own
+  }, [boxes, order])
+  const step = (dir: 1 | -1) => {
+    if (!boxes || typeof sel !== 'number') return null
+    const me = shown(boxes[sel], partOf(sel))
+    return restack(depth, sel, dir, (j) => touch(me, shown(boxes[j], partOf(j))))
+  }
+  const ahead = step(1), back = step(-1)
 
   const pagePoint = (e: PEvent) => {
     const r = wrap.current!.getBoundingClientRect()
     return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }
   }
-  const down = (kind: Drag['kind'], i: number) => (e: PEvent) => {
-    if (!boxes) return
+  const down = (kind: Drag['kind'], i: Pick) => (e: PEvent) => {
+    const b = boxOf(i)
+    if (!b) return
     e.preventDefault()
     e.stopPropagation()
     ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
     setSel(i)
     const p = pagePoint(e)
     const q = partOf(i)
-    const s = shown(boxes[i], q)
+    const s = shown(b, q)
     drag.current = { kind, i, px: p.x, py: p.y, cx: s.cx, cy: s.cy, q }
   }
   const move = (e: PEvent) => {
@@ -149,7 +217,7 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
     if (d.kind === 'move') setPart(d.i, { ...d.q, x: d.q.x + p.x - d.px, y: d.q.y + p.y - d.py })
     else if (d.kind === 'size') {
       const from = Math.hypot(d.px - d.cx, d.py - d.cy) || 1
-      setPart(d.i, { ...d.q, s: d.q.s * (Math.hypot(p.x - d.cx, p.y - d.cy) / from) })
+      setPart(d.i, sized(d.i, d.q, d.q.s * (Math.hypot(p.x - d.cx, p.y - d.cy) / from)))
     } else {
       const deg = (Math.atan2(p.y - d.cy, p.x - d.cx) - Math.atan2(d.py - d.cy, d.px - d.cx)) * (180 / Math.PI)
       let r = d.q.r + deg
@@ -172,19 +240,40 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
     e.preventDefault()
   }
 
-  const old = post.hand && post.hand.n === n ? post.hand : null
-  const dirty = !!boxes && JSON.stringify([cleanParts(parts), cleanGifts(gifts)]) !== JSON.stringify([cleanParts(old?.parts || {}), cleanGifts(old?.gifts)])
+  const more = {
+    gifts, order, texts: parts,
+    lines: perItem || !lines.length ? old?.lines ?? [] : lines.map((l, i) => ({ for: l, name: typed[i] ?? savedName(i) })),
+  }
+  const posterNames = !perItem ? post.posterNames ?? [] : cleanPosterNames({
+    items: post.items,
+    posterNames: Object.entries(typed).reduce((l, [i, v]) => setPosterName({ items: post.items, posterNames: l }, Number(i), v.trim() ? v : null), post.posterNames ?? []),
+  })
+  const namesNew = perItem && JSON.stringify(posterNames) !== JSON.stringify(cleanPosterNames(post))
+  const state = (p: Record<string, HandPart>, m: HandMore) => JSON.stringify([cleanParts(p), cleanGifts(m.gifts), cleanOrder(m.order, n), cleanTexts(m.texts), cleanLines(m.lines)])
+  const dirty = !!boxes && (namesNew || state(parts, more) !== state(old?.parts ?? {}, old ?? {}))
   const save = () => {
     if (!boxes) return
     setBusy(true)
-    const hand = handFields(parts, n, fix, myId(), myName(), gifts)
-    backend.updatePost(post.id, { hand, feedback: 'Redo', ...(post.offer === 'Rejected' ? { offer: '' as const } : {}) })
-      .then(() => { showToast(t('Making the design again with your changes')); onClose() }, () => showToast(t('Could not save. Try again.')))
+    const hand = handFields(parts, n, fix, myId(), myName(), more)
+    backend.updatePost(post.id, { hand, ...(namesNew ? { posterNames: posterNames } : {}), feedback: 'Redo', ...(post.offer === 'Rejected' ? { offer: '' as const } : {}) })
+      .then(() => { showToast(t('Making the design again with your changes')); onClose() }, (e: { code?: string }) => showToast(e?.code === 'permission-denied'
+        ? t('The database refused this save. The newest rules file may not be published in Firebase yet.')
+        : t('Could not save. Try again.')))
       .finally(() => setBusy(false))
   }
 
   const names = namesOf(post, n)
   const q = partOf(sel)
+  const product = typeof sel === 'number'
+  const picks: Pick[] = [...(boxes ?? []).map((_, i) => i), ...(mayArrange ? (['name', 'price'] as const).filter((k) => texts[k]) : [])]
+  const touched = (i: Pick) => !!parts[keyOf(i)] || (mayGift && !!gifts[keyOf(i)])
+  // Without a permission its part stays as it was saved.
+  const putAllBack = () => {
+    setParts((was) => (mayArrange ? {} : { ...cleanTexts(was) }))
+    if (mayArrange) setOrder([])
+    if (mayGift) setGifts({})
+    if (mayNames) setTyped(Object.fromEntries(lines.map((_, i) => [i, ''])))
+  }
   const footer = (
     <>
       <button className="btn btn-primary" disabled={!dirty || busy} onClick={save}><Icon name="check" size={18} />{t('Save and make the design')}</button>
@@ -211,15 +300,18 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
           {html && !boxes && <p className="muted hand-wait">{t('Opening the design…')}</p>}
           {boxes && (
             <div className="hand-over" onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-              {boxes.map((b, i) => {
+              {picks.map((i) => {
+                const b = boxOf(i)
+                if (!b) return null
                 const s = shown(b, partOf(i))
                 const on = i === sel
+                const text = typeof i !== 'number'
                 return (
-                  <div key={i} className={`hand-box${on ? ' on' : ''}`} onPointerDown={down('move', i)}
-                    style={{ left: (s.cx - s.w / 2) * scale, top: (s.cy - s.h / 2) * scale, width: s.w * scale, height: s.h * scale, transform: `rotate(${s.r}deg)`, zIndex: on ? 20 : 10 + b.z / 100 }}>
+                  <div key={i} className={`hand-box${on ? ' on' : ''}${text ? ' text' : ''}`} onPointerDown={down('move', i)}
+                    style={{ left: (s.cx - s.w / 2) * scale, top: (s.cy - s.h / 2) * scale, width: s.w * scale, height: s.h * scale, transform: `rotate(${s.r}deg)`, zIndex: on ? 20 : text ? 19 : 1 + depth.indexOf(i + 1) }}>
                     {on && <>
                       <span className="hand-size" onPointerDown={down('size', i)} aria-label={t('Bigger or smaller')} />
-                      <span className="hand-turn" onPointerDown={down('turn', i)} aria-label={t('Turn')} />
+                      {!text && <span className="hand-turn" onPointerDown={down('turn', i)} aria-label={t('Turn')} />}
                     </>}
                   </div>
                 )
@@ -228,17 +320,25 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
           )}
         </div>
         <div className="hand-tools form">
-          <p className="hint">{t('Drag a product to move it, pull its corner to make it bigger or smaller, and the round handle to turn it. Arrow keys move it a little.')}</p>
-          {n > 1 && (
-            <label><span>{t('Product')}</span>
-              <select value={sel} onChange={(e) => setSel(Number(e.target.value))}>
+          <p className="hint">{t('Drag anything on the poster to move it and pull its corner to make it bigger or smaller. The round handle turns a product. Arrow keys move it a little.')}</p>
+          {picks.length > 1 && (
+            <label><span>{t('Selected')}</span>
+              <select value={sel} onChange={(e) => setSel(/^\d+$/.test(e.target.value) ? Number(e.target.value) : e.target.value as HandText)}>
                 {names.map((nm, i) => <option key={i} value={i}>{nm}</option>)}
+                {picks.includes('name') && <option value="name">{t('Name text')}</option>}
+                {picks.includes('price') && <option value="price">{t('Price')}</option>}
               </select>
             </label>
           )}
-          {mayGift && (
+          {mayArrange && n > 1 && product && (
+            <div className="actions">
+              <button className="btn" disabled={!ahead} onClick={() => ahead && setOrder(ahead)}><Icon name="up" size={18} />{t('Bring forward')}</button>
+              <button className="btn" disabled={!back} onClick={() => back && setOrder(back)}><Icon name="down" size={18} />{t('Send backward')}</button>
+            </div>
+          )}
+          {mayGift && product && (
             <label><span>{t('Show as a gift')}</span>
-              <select value={gifts[String(sel + 1)] ?? ''} disabled={!boxes} onChange={(e) => setGift(sel, e.target.value)}>
+              <select value={gifts[keyOf(sel)] ?? ''} disabled={!boxes} onChange={(e) => setGift(sel as number, e.target.value)}>
                 <option value="">{t('None')}</option>
                 <option value="ribbon">{t('Red ribbon (big products)')}</option>
                 <option value="box">{t('In a gift box (small products)')}</option>
@@ -252,19 +352,33 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
             <button className="icon-btn" disabled={!boxes} onClick={() => change((v) => ({ ...v, y: v.y + STEP }))} aria-label={t('Move down')}><Icon name="down" /></button>
           </div>
           <div className="actions">
-            <button className="btn" disabled={!boxes} onClick={() => change((v) => ({ ...v, s: v.s - SIZE_STEP }))}><Icon name="minus" size={18} />{t('Smaller')}</button>
-            <button className="btn" disabled={!boxes} onClick={() => change((v) => ({ ...v, s: v.s + SIZE_STEP }))}><Icon name="plus" size={18} />{t('Bigger')}</button>
+            <button className="btn" disabled={!boxes} onClick={() => resize(-SIZE_STEP)}><Icon name="minus" size={18} />{t('Smaller')}</button>
+            <button className="btn" disabled={!boxes} onClick={() => resize(SIZE_STEP)}><Icon name="plus" size={18} />{t('Bigger')}</button>
           </div>
-          <div className="actions">
+          {product && <div className="actions">
             <button className="btn" disabled={!boxes} onClick={() => change((v) => ({ ...v, r: v.r - TURN_STEP }))}><Icon name="turnl" size={18} />{t('Turn left')}</button>
             <button className="btn" disabled={!boxes} onClick={() => change((v) => ({ ...v, r: v.r + TURN_STEP }))}><Icon name="redo" size={18} />{t('Turn right')}</button>
-          </div>
+          </div>}
           {boxes && <p className="muted small" dir="ltr">{Math.round(q.s * 100)}% · {q.r}° · {Math.round(q.x)}, {Math.round(q.y)}</p>}
+          {mayNames && lines.length > 0 && boxes && (
+            <div className="hand-names">
+              <span className="hand-head">{t(post.build ? 'Lines on the poster' : lines.length > 1 ? 'Names on the poster' : 'Name on the poster')}</span>
+              {lines.map((l, i) => (
+                <div key={i} className="hand-name">
+                  <input dir="auto" maxLength={100} aria-label={`${t('Name on the poster')} ${i + 1}`} value={typed[i] ?? nameOf(i)} placeholder={autoName(i)}
+                    onChange={(e) => setTyped((was) => ({ ...was, [i]: e.target.value }))} />
+                  {nameOf(i) !== autoName(i) && (
+                    <button type="button" className="icon-btn" title={t('Use the automatic name')} aria-label={`${t('Use the automatic name')}: ${l}`} onClick={() => setTyped((was) => ({ ...was, [i]: '' }))}><Icon name="redo" size={16} /></button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
           <div className="actions">
-            <button className="btn btn-ghost" disabled={!boxes || (!parts[String(sel + 1)] && !(mayGift && gifts[String(sel + 1)]))} onClick={() => { setPart(sel, ZERO); if (mayGift) setGift(sel, '') }}>{t('Put this one back')}</button>
-            <button className="btn btn-ghost" disabled={!boxes || (!Object.keys(parts).length && !(mayGift && Object.keys(gifts).length))} onClick={() => { setParts({}); if (mayGift) setGifts({}) }}>{t('Put all back')}</button>
+            <button className="btn btn-ghost" disabled={!boxes || !touched(sel)} onClick={() => { setPart(sel, ZERO); if (mayGift && typeof sel === 'number') setGift(sel, '') }}>{t('Put this one back')}</button>
+            <button className="btn btn-ghost" disabled={!boxes} onClick={putAllBack}>{t('Put all back')}</button>
           </div>
-          <p className="hint">{t('Save makes the poster again with these changes. They stay for later redos too.')}</p>
+          <p className="hint">{t('Make all your changes first, then save once: the poster is made again with all of them. They stay for later redos too.')}</p>
         </div>
       </div>
     </Sheet>

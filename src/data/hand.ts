@@ -1,6 +1,7 @@
 import { auth } from './firebase'
-import type { HandEdit, HandGift, HandPart } from './types'
+import type { HandEdit, HandGift, HandPart, HandText, PosterName } from './types'
 import GIFT_CODE from '../../n8n/poster/gift-draw.js?raw'
+import TEXT_CODE from '../../n8n/poster/hand-text.js?raw'
 
 // "Edit design by hand" (perm designs.hand). The poster workflow saves a copy of every poster page it renders (the
 // same HTML it sends to the screenshot service) to Drive (AI Designs / Editable pages). The editor loads that page
@@ -48,32 +49,82 @@ export function cleanGifts(gifts: Record<string, unknown> | null | undefined): R
   return out
 }
 
+/** The products from the back to the front, by their place: only a list with every product once, else none (the poster's own depth). */
+export function cleanOrder(order: unknown, n: number): number[] {
+  if (n < 2 || n > 8 || !Array.isArray(order) || order.length !== n) return []
+  const o = order.map(Number)
+  return o.every((v) => Number.isInteger(v) && v >= 1 && v <= n) && new Set(o).size === n ? o : []
+}
+
+/** The name block and the price, moved and sized (never turned). */
+export function cleanTexts(texts: Partial<Record<string, Partial<HandPart> | null>> | null | undefined): Partial<Record<HandText, HandPart>> {
+  const out: Partial<Record<HandText, HandPart>> = {}
+  for (const k of ['name', 'price'] as const) {
+    const q = cleanPart(texts?.[k] ? { ...texts[k], r: 0 } : null)
+    if (q) out[k] = q
+  }
+  return out
+}
+
+const oneLine = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').trim()
+/** Typed lines of a name block that has no product names of its own (a PC build's parts, versions of one product), by the poster's own line. */
+export function cleanLines(lines: PosterName[] | null | undefined): PosterName[] {
+  const out: PosterName[] = []
+  for (const l of lines ?? []) {
+    const own = oneLine(l?.for).slice(0, 200), name = oneLine(l?.name).slice(0, 100)
+    if (own && name && own !== name && out.length < 10 && !out.some((x) => x.for === own)) out.push({ for: own, name })
+  }
+  return out
+}
+
+/**
+ * Product i (its index) one step to the front (1) or the back (-1): past the next product it touches, so every press shows.
+ * null when it touches nothing on that side.
+ */
+export function restack(order: number[], i: number, dir: 1 | -1, touches: (j: number) => boolean): number[] | null {
+  const at = order.indexOf(i + 1)
+  if (at < 0) return null
+  for (let k = at + dir; k >= 0 && k < order.length; k += dir) {
+    if (!touches(order[k] - 1)) continue
+    const next = order.filter((v) => v !== i + 1)
+    next.splice(k, 0, i + 1)
+    return next
+  }
+  return null
+}
+
 /**
  * The CSS that moves, sizes and turns the products of a poster page. Individual transform properties (translate,
  * scale, rotate) are used, so the layout's own placement and its own turn of a part (transform) stay as they are.
  * One product: the product (the pieces in its box) turns and grows around its feet; its reflection follows a move to the side
  * or down and a new size; moved up or turned, the reflection is hidden. The shadow stays on top of the podium: it only
  * follows a move to the side and a new size, never up or down (asked 2026-12-21: it went under the podium).
- * Two or more products (and PC builds): each product turns and grows around its middle.
+ * Two or more products (and PC builds): each product turns and grows around its middle, and `order` is their depth.
+ * The name and the price move under body.hand-text, which n8n/poster/hand-text.js sets once the page has placed its texts.
  */
-export function handCss(parts: Record<string, Partial<HandPart> | null | undefined> | null | undefined, n: number): string {
+export function handCss(parts: Record<string, Partial<HandPart> | null | undefined> | null | undefined, n: number, order?: unknown, texts?: Partial<Record<string, Partial<HandPart> | null>> | null): string {
   const P = parts || {}
   const decl = (q: HandPart) => 'translate:' + q.x + 'px ' + q.y + 'px !important;scale:' + q.s + ' !important;rotate:' + q.r + 'deg !important;'
   let css = ''
   if (n <= 1) {
     const q = cleanPart(P['1'])
-    if (!q) return ''
-    css += '.stage:not(.mstage)>*{' + decl(q) + 'transform-origin:50% 100% !important}'
-    css += q.y < -2 || q.r
-      ? '.reflclip{display:none !important}'
-      : '.reflbox{translate:' + q.x + 'px ' + q.y + 'px !important;scale:' + q.s + ' !important;transform-origin:50% 0 !important}'
-    css += '.shadow{translate:' + q.x + 'px 0px !important;scale:' + q.s + ' !important}'
+    if (q) {
+      css += '.stage:not(.mstage)>*{' + decl(q) + 'transform-origin:50% 100% !important}'
+      css += q.y < -2 || q.r
+        ? '.reflclip{display:none !important}'
+        : '.reflbox{translate:' + q.x + 'px ' + q.y + 'px !important;scale:' + q.s + ' !important;transform-origin:50% 0 !important}'
+      css += '.shadow{translate:' + q.x + 'px 0px !important;scale:' + q.s + ' !important}'
+    }
   } else {
     for (let i = 1; i <= Math.min(8, n); i++) {
       const q = cleanPart(P[String(i)])
       if (q) css += '.mstage .pitem:nth-child(' + i + ' of .pitem){' + decl(q) + '}'
     }
+    cleanOrder(order, n).forEach((v, i) => { css += '.mstage .pitem:nth-child(' + v + ' of .pitem){z-index:' + (i + 1) + ' !important}' })
   }
+  const T = cleanTexts(texts)
+  if (T.name) css += 'body.hand-text .name{' + decl(T.name) + '}'
+  if (T.price) css += 'body.hand-text .prices{' + decl(T.price) + '}'
   return css
 }
 
@@ -84,27 +135,36 @@ export interface HandBox { left: number; top: number; width: number; height: num
  * The small script put into the page in the editor's frame. The frame has no access to the app (sandbox without
  * same origin), so the two talk by messages: the page answers 'boxes' with each product's box (measured with the
  * hand CSS taken off, after the layout settled) and the AI check's fixes of a PC build, and takes 'css' to show
- * the person's changes at once, and 'gifts' to draw ribbons and boxes (n8n/poster/gift-draw.js, the same code as the workflow's).
+ * the person's changes at once, 'gifts' to draw ribbons and boxes (n8n/poster/gift-draw.js, the same code as the workflow's)
+ * and 'lines' to show typed names (n8n/poster/hand-text.js). 'boxes' also has the name's and the price's box and the name's own lines.
  */
 export const FRAME_SCRIPT = `<script>(function(){
 var st=document.getElementById('hand-edit');if(!st){st=document.createElement('style');st.id='hand-edit';document.head.appendChild(st);}
 function targets(){var m=document.querySelectorAll('.mstage .pitem');if(m.length)return Array.prototype.slice.call(m);var s=document.querySelector('.stage');return s?[s]:[];}
 function box(el,one){var im=el.querySelector('img.product'),keep=st.textContent,tf=im?im.style.transform:'';st.textContent='';if(im)im.style.transform='';var r=el.getBoundingClientRect(),b={left:r.left,top:r.top,width:r.width,height:r.height};
 if(im&&im.naturalWidth>0&&im.naturalHeight>0&&getComputedStyle(el).transform==='none'||im&&one&&im.naturalWidth>0){var q=im.getBoundingClientRect(),k=Math.min(q.width/im.naturalWidth,q.height/im.naturalHeight),w=im.naturalWidth*k,h=im.naturalHeight*k;b={left:q.left+(q.width-w)/2,top:q.top+q.height-h,width:w,height:h};}
-var ox=r.left+r.width/2,oy=one?r.top+r.height:r.top+r.height/2;st.textContent=keep;if(im)im.style.transform=tf;
-return {left:b.left,top:b.top,width:b.width,height:b.height,ox:ox,oy:oy,z:Number(getComputedStyle(el).zIndex)||0};}
+var z=Number(getComputedStyle(el).zIndex)||0,ox=r.left+r.width/2,oy=one?r.top+r.height:r.top+r.height/2;st.textContent=keep;if(im)im.style.transform=tf;
+return {left:b.left,top:b.top,width:b.width,height:b.height,ox:ox,oy:oy,z:z};}
+function textBox(sel){var el=document.querySelector(sel);if(!el||!el.offsetWidth)return null;var keep=st.textContent,was=el.style.cssText;st.textContent='';
+var g=document.createRange();g.selectNodeContents(el.querySelector('.blines')||el);var r=sel==='.name'?g.getBoundingClientRect():el.getBoundingClientRect();
+el.style.setProperty('transform','none','important');var o=el.getBoundingClientRect();el.style.cssText=was;st.textContent=keep;
+return r.width?{left:r.left,top:r.top,width:r.width,height:r.height,ox:o.left+o.width/2,oy:o.top+o.height/2,z:0}:null;}
 window.addEventListener('message',function(e){var d=e.data||{};
 if(d.type==='css'){st.textContent=String(d.css||'');}
 if(d.type==='gifts'&&window.__gift){window.__gift(d.gifts||{});}
-if(d.type==='boxes'){var t=targets(),one=!document.querySelector('.mstage .pitem');parent.postMessage({type:'boxes',n:t.length,boxes:t.map(function(el){return box(el,one);}),fix:window.__BUILD_FIX?JSON.stringify(window.__BUILD_FIX):'',ready:document.readyState==='complete'},'*');}
+if(d.type==='lines'&&window.__handText){window.__handText(d.lines||[]);}
+if(d.type==='boxes'||d.type==='lines'){var t=targets(),one=!document.querySelector('.mstage .pitem');parent.postMessage({type:'boxes',n:t.length,boxes:t.map(function(el){return box(el,one);}),texts:{name:textBox('.name'),price:textBox('.prices')},lines:window.__handLines?window.__handLines():[],fix:window.__BUILD_FIX?JSON.stringify(window.__BUILD_FIX):'',ready:document.readyState==='complete'},'*');}
 });
 parent.postMessage({type:'hello'},'*');
 })();</script>`
 
-/** Puts the editor's script and the gift drawing into a saved poster page (a whole HTML page), instead of the page's own gifts. */
+/** The PC build layout keeps its parts clear of the spec list; it measures the list where the poster put it, not where a person moved it. */
+export const plainSpec = (html: string) => html.replace('r2=sp.getBoundingClientRect()', 'r2=(window.__plain?window.__plain(sp):sp.getBoundingClientRect())')
+
+/** Puts the editor's script, the gift drawing and the text code into a saved poster page (a whole HTML page), instead of the page's own gifts and typed lines. */
 export const withFrameScript = (page: string) => {
-  const html = page.replace(/<script id="gift-code">[\s\S]*?<\/script>/g, '')
-  const add = `<script id="gift-code">${GIFT_CODE}</script>${FRAME_SCRIPT}`
+  const html = plainSpec(page.replace(/<script id="(?:gift|hand-text)-code">[\s\S]*?<\/script>/g, ''))
+  const add = `<script id="gift-code">${GIFT_CODE}</script><script id="hand-text-code">${TEXT_CODE}</script>${FRAME_SCRIPT}`
   return html.includes('</body>') ? html.replace('</body>', () => add + '</body>') : html + add
 }
 
@@ -135,9 +195,16 @@ export async function loadPage(postId: string): Promise<string> {
   return text
 }
 
+/** What the person set besides the places of the products. */
+export interface HandMore { gifts?: Record<string, unknown>; order?: number[]; texts?: Partial<Record<string, Partial<HandPart>>>; lines?: PosterName[] }
+
 /** The hand edit as it is saved on the post. */
-export function handFields(parts: Record<string, Partial<HandPart>>, n: number, fix: string, by: string, byName: string, gifts: Record<string, unknown> = {}): HandEdit {
-  const g = cleanGifts(gifts)
-  // Without a gift the field is left out, so it also saves where the database rules are older than gifts.
-  return { parts: cleanParts(parts), ...(Object.keys(g).length ? { gifts: g } : {}), n: Math.max(1, Math.min(8, Math.round(n))), fix: fix.slice(0, 2000), at: Date.now(), by, byName: byName.slice(0, 200) }
+export function handFields(parts: Record<string, Partial<HandPart>>, n: number, fix: string, by: string, byName: string, more: HandMore = {}): HandEdit {
+  const gifts = cleanGifts(more.gifts), order = cleanOrder(more.order, n), texts = cleanTexts(more.texts), lines = cleanLines(more.lines)
+  // What is not used is left out, so a plain move also saves where the database rules are older than these fields.
+  return {
+    parts: cleanParts(parts),
+    ...(Object.keys(gifts).length ? { gifts } : {}), ...(order.length ? { order } : {}), ...(Object.keys(texts).length ? { texts } : {}), ...(lines.length ? { lines } : {}),
+    n: Math.max(1, Math.min(8, Math.round(n))), fix: fix.slice(0, 2000), at: Date.now(), by, byName: byName.slice(0, 200),
+  }
 }

@@ -1,7 +1,7 @@
 import fs from 'fs'
 import { describe, expect, it } from 'vitest'
 import { asRole, BUILT_IN } from '../src/data/team'
-import { cleanGifts, cleanPart, cleanParts, handCss, handFields, withFrameScript } from '../src/data/hand'
+import { cleanGifts, cleanLines, cleanOrder, cleanPart, cleanParts, cleanTexts, handCss, handFields, restack, withFrameScript } from '../src/data/hand'
 
 // The workflow's Code nodes, run here the way n8n runs them.
 const dir = new URL('../n8n/poster/', import.meta.url).pathname
@@ -91,8 +91,8 @@ describe('Edit designs by hand', () => {
 
   it('gifts: only known kinds are saved, and none leaves the field out', () => {
     expect(cleanGifts({ 1: 'ribbon', 2: '', 3: 'x', 9: 'box' })).toEqual({ 1: 'ribbon' })
-    expect(handFields({}, 2, '', 'u1', 'Ali', { 2: 'box' }).gifts).toEqual({ 2: 'box' })
-    expect('gifts' in handFields({}, 2, '', 'u1', 'Ali', { 2: '' })).toBe(false)
+    expect(handFields({}, 2, '', 'u1', 'Ali', { gifts: { 2: 'box' } }).gifts).toEqual({ 2: 'box' })
+    expect('gifts' in handFields({}, 2, '', 'u1', 'Ali', { gifts: { 2: '' } })).toBe(false)
   })
 
   it('gifts have their own permission, which older roles that edit by hand have', () => {
@@ -100,6 +100,54 @@ describe('Edit designs by hand', () => {
     expect(asRole('r', { perms: ['designs.hand'], v: 37 })!.perms).not.toContain('designs.gift')
     expect(asRole('r', { perms: ['fix'], v: 36 })!.perms).not.toContain('designs.gift')
     expect(BUILT_IN.find((r) => r.id === 'member')?.perms).not.toContain('designs.gift')
+  })
+
+  it('brings a product forward past the next one it touches, and back', () => {
+    const all = () => true
+    expect(restack([1, 2, 3], 0, 1, all)).toEqual([2, 1, 3])
+    expect(restack([1, 2, 3], 0, 1, (j) => j === 2)).toEqual([2, 3, 1])
+    expect(restack([1, 2, 3], 2, -1, (j) => j === 0)).toEqual([3, 1, 2])
+    expect(restack([1, 2, 3], 2, 1, all)).toBeNull()
+    expect(restack([1, 2, 3], 0, 1, () => false)).toBeNull()
+    expect(cleanOrder([2, 1, 2], 3)).toEqual([])
+    expect(cleanOrder([2, 1], 3)).toEqual([])
+    expect(handCss({}, 2, [2, 1])).toBe('.mstage .pitem:nth-child(2 of .pitem){z-index:1 !important}.mstage .pitem:nth-child(1 of .pitem){z-index:2 !important}')
+  })
+
+  it('depth, moved texts and typed lines: the workflow does the same as the editor, with the same code', async () => {
+    const code = fs.readFileSync(dir + 'hand-text.js', 'utf8')
+    expect(code).not.toMatch(/`|\$\{|<\/script/)
+    const list = page.replace('</body>', '<script>var x=1,r2=sp.getBoundingClientRect();</script></body>')
+    const run = (hand: object, n = 2) => runNode('hand-edit-apply.js', { screenshot_request: { html: list } }, { 'Merge Photo Paths': { row_number: 'r1', products: Array.from({ length: n }, () => ({})) }, 'Read Posts Rows': { row_number: 'r1', 'Hand edit': JSON.stringify({ parts: {}, n, fix: '', ...hand }) } })
+    for (const [n, order, texts] of [[2, [2, 1], {}], [3, [3, 3, 1], { name: { x: 4, y: -9, s: 1.2, r: 30 } }], [1, [], { price: { x: 0, y: 12, s: 0.8, r: 0 }, other: { x: 9, y: 9, s: 1, r: 0 } }]] as [number, number[], Record<string, any>][]) {
+      const out = await run({ order, texts }, n)
+      expect(out.hand_css ?? '').toBe(handCss({}, n, order, texts))
+      expect(out.hand_on).toBe(true)
+    }
+    const out = await run({ lines: [{ for: 'Old', name: 'New </script>' }] })
+    expect(out.screenshot_request.html).toContain(`<script id="hand-text-code">${code}window.__handText([{"for":"Old","name":"New \\u003c/script>"}]);</script></body>`)
+    expect(out.screenshot_request.html).toContain('r2=(window.__plain?')
+    const opened = withFrameScript(out.screenshot_request.html)
+    expect(opened.match(/id="hand-text-code"/g)).toHaveLength(1)
+    expect(opened).not.toContain('window.__handText([{"for"')
+    expect(withFrameScript(list)).toContain('r2=(window.__plain?')
+  })
+
+  it('saves depth, texts and lines only when they are used', () => {
+    expect(Object.keys(handFields({}, 2, '', 'u1', 'Ali', { order: [], texts: { name: { x: 0, y: 0, s: 1, r: 0 } }, lines: [{ for: 'A', name: '' }, { for: 'B', name: 'B' }] })).sort()).toEqual(['at', 'by', 'byName', 'fix', 'n', 'parts'])
+    const h = handFields({ name: { x: 5, y: 0, s: 1, r: 0 } }, 2, '', 'u1', 'Ali', { order: [2, 1], texts: { name: { x: 5, y: 0, s: 1, r: 9 } }, lines: [{ for: ' A ', name: 'Alpha  One' }] })
+    expect(h.parts).toEqual({})
+    expect(h.order).toEqual([2, 1])
+    expect(h.texts).toEqual({ name: { x: 5, y: 0, s: 1, r: 0 } })
+    expect(h.lines).toEqual([{ for: 'A', name: 'Alpha One' }])
+    expect(cleanTexts(null)).toEqual({})
+    expect(cleanLines(undefined)).toEqual([])
+  })
+
+  it('arranging has its own permission, which older roles that edit by hand have', () => {
+    expect(asRole('r', { perms: ['designs.hand'], v: 37 })!.perms).toContain('designs.editor')
+    expect(asRole('r', { perms: ['designs.hand'], v: 38 })!.perms).not.toContain('designs.editor')
+    expect(BUILT_IN.find((r) => r.id === 'member')?.perms).not.toContain('designs.editor')
   })
 
   it('saves who made it and keeps it small', () => {

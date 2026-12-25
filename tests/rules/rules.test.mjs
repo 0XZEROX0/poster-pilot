@@ -303,6 +303,30 @@ await ok('gifter puts a ribbon and a box on', updateDoc(doc(gft, 'posts/gf1'), G
 await ok('a hand editor without gifts moves products and keeps the gifts', updateDoc(doc(gfn, 'posts/gf1'), GF('u-gfno', { 1: 'ribbon', 2: 'box' }, 6)))
 await no('a hand editor without gifts changes a gift', updateDoc(doc(gfn, 'posts/gf1'), GF('u-gfno', { 1: 'box', 2: 'box' }, 7)))
 await ok('an older role that edits by hand changes a gift', updateDoc(doc(hnd, 'posts/gf1'), GF('u-hand', { 1: 'box' }, 8)))
+// Depth, moved texts and typed names in Edit by hand.
+await env.withSecurityRulesDisabled(async (c) => {
+  const db = c.firestore()
+  for (const [id, perms] of [['arrange', ['offers.view', 'designs.hand', 'designs.editor']], ['tnamer', ['offers.view', 'designs.hand', 'posters.names']]]) {
+    await setDoc(doc(db, 'roles', id), { name: id, perms, pages: ['offers', 'review'], v: 38 })
+    await setDoc(doc(db, 'members', `u-${id}`), m(`u-${id}@x.com`, id))
+  }
+  await setDoc(doc(db, 'roles/hnd38'), { name: 'h', perms: ['offers.view', 'designs.hand'], pages: ['offers', 'review'], v: 38 })
+  await setDoc(doc(db, 'members/u-hnd38'), m('u-hnd38@x.com', 'hnd38'))
+  await setDoc(doc(db, 'posts/ar1'), { feedback: '', offer: 'Approved', createdBy: 'u-maker' })
+})
+const AR = (by, more, top = {}) => HD(by, { hand: { parts: {}, ...more, n: 2, fix: '', at: 5, by, byName: 'A' }, ...top })
+const arr = P('u-arrange'), tnm = P('u-tnamer'), h38 = P('u-hnd38')
+const DEPTH = { order: [2, 1], texts: { name: { x: 1, y: 2, s: 1.1, r: 0 } } }
+await no('a hand editor without arranging changes the depth', updateDoc(doc(h38, 'posts/ar1'), AR('u-hnd38', { order: [2, 1] })))
+await no('a hand editor without arranging moves the price', updateDoc(doc(h38, 'posts/ar1'), AR('u-hnd38', { texts: { price: { x: 1, y: 0, s: 1, r: 0 } } })))
+await no('a hand editor without names types a line', updateDoc(doc(h38, 'posts/ar1'), AR('u-hnd38', { lines: [{ for: 'a', name: 'b' }] })))
+await no('a hand editor without names types a product name', updateDoc(doc(h38, 'posts/ar1'), AR('u-hnd38', {}, { posterNames: [{ for: 'a', name: 'b' }] })))
+await no('arranger moves an unknown text', updateDoc(doc(arr, 'posts/ar1'), AR('u-arrange', { texts: { logo: { x: 1, y: 0, s: 1, r: 0 } } })))
+await no('arranger types a name', updateDoc(doc(arr, 'posts/ar1'), AR('u-arrange', DEPTH, { posterNames: [{ for: 'a', name: 'b' }] })))
+await ok('arranger changes the depth and moves the name', updateDoc(doc(arr, 'posts/ar1'), AR('u-arrange', DEPTH)))
+await ok('a hand editor without arranging moves a product and keeps the depth', updateDoc(doc(h38, 'posts/ar1'), AR('u-hnd38', { ...DEPTH, parts: { 1: { x: 3, y: 0, s: 1, r: 0 } } })))
+await ok('text namer types a line and a product name and keeps the depth', updateDoc(doc(tnm, 'posts/ar1'), AR('u-tnamer', { ...DEPTH, lines: [{ for: 'a', name: 'b' }] }, { posterNames: [{ for: 'a', name: 'b' }] })))
+await ok('an older role that edits by hand changes the depth', updateDoc(doc(hnd, 'posts/ar1'), AR('u-hand', { order: [1, 2], lines: [{ for: 'a', name: 'b' }] })))
 // The owner's own saves, on a post with all its fields and with the history line, as the app sends them: the owner has every
 // permission, so these take the most of the 1000 steps rules may use (2026-12-25: every gift the owner saved was refused).
 {
@@ -314,6 +338,7 @@ await ok('an older role that edits by hand changes a gift', updateDoc(doc(hnd, '
     ['puts a ribbon and a box on', {}, edits({ feedback: 'Redo' }, { hand: hand({ 1: 'ribbon', 2: 'box' }), retriedAt: 2 }), 'design.hand'],
     ['changes a gift on a sent-back design', { offer: 'Rejected', offerNote: 'x', hand: hand({ 1: 'box' }) }, edits({ feedback: 'Redo', offer: '' }, { hand: hand({ 1: 'ribbon' }), retriedAt: 2 }), 'design.hand'],
     ['puts a gift on after an emptied hand edit', { hand: null }, edits({ feedback: 'Redo' }, { hand: hand({ 1: 'ribbon' }), retriedAt: 2 }), 'design.hand'],
+    ['makes every kind of hand edit at once on a sent-back design', { offer: 'Rejected', offerNote: 'x', hand: hand({ 1: 'box' }), posterNames: [{ for: 'A', name: 'x' }] }, edits({ feedback: 'Redo', offer: '' }, { hand: { ...hand({ 1: 'ribbon' }), order: [2, 1], texts: { name: { x: 1, y: 2, s: 1, r: 0 }, price: { x: 1, y: 2, s: 1, r: 0 } }, lines: [{ for: 'c', name: 'd' }] }, posterNames: [{ for: 'A', name: 'b' }], retriedAt: 2 }), 'design.hand'],
     ['approves an offer with a new style', waiting, edits({ offer: 'Approved', style: 'Blue', feedback: 'Redo' }, { offerBy: 'O', offerNote: '', retriedAt: 2 }), 'offer.approved'],
     ['adds a product to the website with a name and categories', { feedback: 'Done', zone: 'approved' }, { webAdd: 'asked', webName: 'x', webCats: [1] }, 'edited'],
     ['changes names and products at once', {}, edits({ feedback: 'Redo', items: [{ name: 'Z' }], style: 'Blue' }, { posterNames: [{ for: 'A', name: 'b' }], retriedAt: 2 }), 'edited'],

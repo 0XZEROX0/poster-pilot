@@ -144,7 +144,7 @@ export function describe(before: Post | undefined, patch: Partial<Post>): Omit<L
   // "Post now": the time it carries is the moment of the press; the engine writes the real minute it went out.
   if (patch.postNow === 'yes') return { act: 'schedule.postnow', ...(nowWhen ? { note: nowWhen } : {}) }
   if (patch.takeDown === 'asked') return { act: 'social.delete' }
-  if (patch.hand) return { act: 'design.hand' }
+  if (patch.hand) return { act: 'design.hand', ...extra }
   if (patch.offerEnded !== undefined) return { act: patch.offerEnded ? 'offer.finished' : 'offer.running' }
   if (patch.redoAsk) return { act: 'design.redo_note', note: short(patch.redoAsk.note, 900) }
   if ('offer' in patch && patch.offer !== before?.offer) {
