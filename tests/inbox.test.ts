@@ -93,10 +93,12 @@ describe('Messages workflow', () => {
     expect(e.chat('f_5551234')).toBeNull()
     expect(await e.sync([fbChat([msg('m1', 0, '5551234', 'Hi')])])).toBe(1)
   })
-  it('tells Instagram apart and imports old chats as read', async () => {
+  it('tells Instagram apart and imports only the past week, older chats as read', async () => {
     const e = engine()
-    const old = { id: 'ig1', updated_time: '2026-01-01T10:00:00+0000', participants: { data: [{ id: IG, username: 'static_egypt' }, { id: '6661234', username: 'sara.m' }] }, messages: { data: [{ id: 'q', created_time: '2026-01-01T10:00:00+0000', from: { id: '6661234' }, message: '' , attachments: { data: [{ mime_type: 'audio/mp4', file_url: 'https://cdn/a.mp4' }] } }] } }
-    await e.sync([old, { id: 'strange', updated_time: iso(0), participants: { data: [{ id: '1' }] } }])
+    const ago = (days: number) => new Date(Date.now() - days * 86400_000 - 60_000).toISOString().replace('Z', '+0000')
+    const twoDaysAgo = ago(2)
+    const old = { id: 'ig1', updated_time: twoDaysAgo, participants: { data: [{ id: IG, username: 'static_egypt' }, { id: '6661234', username: 'sara.m' }] }, messages: { data: [{ id: 'q', created_time: twoDaysAgo, from: { id: '6661234' }, message: '' , attachments: { data: [{ mime_type: 'audio/mp4', file_url: 'https://cdn/a.mp4' }] } }] } }
+    await e.sync([old, { id: 'strange', updated_time: iso(0), participants: { data: [{ id: '1' }] } }, { ...fbChat([msg('m1', 0, '5551234', 'Hi')]), updated_time: ago(8) }])
     const c = e.chat('i_6661234')!
     expect(c).toMatchObject({ platform: 'instagram', name: 'sara.m', link: 'https://ig.me/m/sara.m', lastText: '[Voice message]' })
     expect(chatUnread(c)).toBe(false)
