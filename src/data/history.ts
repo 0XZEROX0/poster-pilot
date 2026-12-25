@@ -28,7 +28,7 @@ export const ACT_TEXT: Record<string, string> = {
   'design.redo': 'Sent for a new poster',
   'design.redo_next': 'Sent for a new poster with the next photo',
   'design.redo_note': 'Sent for a new poster with instructions',
-  'design.hand': 'Moved the products by hand',
+  'design.hand': 'Changed the design by hand',
   'design.tweaked': 'Instructions read for the new poster',
   'design.skipped': 'Skipped',
   'design.back': 'Back to review',

@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'schedule.webname', 'web.cats', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'posters.names', 'prices.history'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'schedule.webname', 'web.cats', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'posters.names', 'prices.history', 'designs.gift'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -127,10 +127,16 @@ service cloud.firestore {
     // "Edit designs by hand": the products moved, resized and turned in the editor (up to 8, by their place on the
     // poster), how many products it had, the AI check's fixes it showed (text), and who saved it, by the person who saves it.
     function handOk(m) {
-      return m is map && m.keys().hasOnly(['parts', 'n', 'fix', 'at', 'by', 'byName']) && m.get('parts', null) is map && m.get('parts', {}).size() <= 8
+      return m is map && m.keys().hasOnly(['parts', 'gifts', 'n', 'fix', 'at', 'by', 'byName']) && m.get('parts', null) is map && m.get('parts', {}).size() <= 8
         && m.get('parts', {}).keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8'])
+        && m.get('gifts', {}) is map && m.get('gifts', {}).keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8']) && m.get('gifts', {}).values().hasOnly(['ribbon', 'box'])
         && m.get('n', 0) is int && m.get('n', 0) >= 1 && m.get('n', 0) <= 8 && m.get('fix', '') is string && m.get('fix', '').size() <= 2000
         && m.get('at', '') is int && m.get('by', '') == request.auth.uid && m.get('byName', '') is string && m.get('byName', '').size() <= 200;
+    }
+    // "Show products as gifts" (its own permission; roles saved before it that edit by hand have it): a ribbon or a gift box
+    // on a product. Without it the gifts stay as they were, or all go. Only looked at when the hand edit changes (1000 steps).
+    function giftsOk(gifts, was) {
+      return gifts == {} || gifts == was.get('hand', {}).get('gifts', {}) || canNew('designs.gift', 37, ['designs.hand']);
     }
     function partPhotosOk(m) {
       return m is map && m.keys().hasOnly(['case', 'mb', 'gpu', 'cpu', 'cooler', 'ram', 'ssd', 'psu']);
@@ -206,7 +212,7 @@ service cloud.firestore {
         // Also posting it as a story (where, and how long after the post) belongs to scheduling too.
         && (!keys.hasAny(['story', 'storyDelay', 'storyDesign']) || ('schedule' in p))
         && (!keys.hasAny(['redoAsk']) || redo)
-        && (!keys.hasAny(['hand']) || handed)
+        && (!keys.hasAny(['hand']) || (handed && giftsOk(now.get('hand', {}).get('gifts', {}), was)))
         && (!keys.hasAny(['posterNames']) || named)
         && (!keys.hasAny(['feedback']) || redo || handed || styled || (named && was.get('fbPostId', '') == '' && now.get('feedback', '') == 'Redo' && edits.get('feedback', 'Redo') == 'Redo') || (feedbackOk(now.get('feedback', ''), was.get('feedback', ''), was.get('kind', '') != '', p) && feedbackOk(edits.get('feedback', now.get('feedback', '')), was.get('feedback', ''), was.get('kind', '') != '', p)))
         // 'Manage all offers' (management) may also delete any post that is not on the schedule.

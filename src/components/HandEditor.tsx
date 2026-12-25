@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as KEvent, type PointerEvent as PEvent } from 'react'
-import { cleanPart, cleanParts, handCss, handEditing, handFields, loadPage, withFrameScript, type HandBox } from '../data/hand'
+import { cleanGifts, cleanPart, cleanParts, handCss, handEditing, handFields, loadPage, withFrameScript, type HandBox } from '../data/hand'
 import { allowed, backend, myId, myName } from '../data/store'
-import type { HandPart, Post } from '../data/types'
+import type { HandGift, HandPart, Post } from '../data/types'
 import { t } from '../i18n'
 import { Sheet } from './Sheet'
 import { onFacebook } from './SendTo'
@@ -53,6 +53,7 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
   const [boxes, setBoxes] = useState<HandBox[] | null>(null)
   const [fix, setFix] = useState('')
   const [parts, setParts] = useState<Record<string, HandPart>>({})
+  const [gifts, setGifts] = useState<Record<string, HandGift>>({})
   const [sel, setSel] = useState(0)
   const [busy, setBusy] = useState(false)
   const [width, setWidth] = useState(560)
@@ -60,6 +61,7 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
   const wrap = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
   const started = useRef(false)
+  const mayGift = allowed('designs.gift')
   const n = boxes?.length ?? 0
   const scale = width / PAGE
 
@@ -97,7 +99,10 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
           started.current = true
           // What was saved before, when the poster still has the same number of products.
           const h = post.hand
-          if (h && h.n === d.boxes.length && h.parts) setParts(cleanParts(h.parts))
+          if (h && h.n === d.boxes.length) {
+            setParts(cleanParts(h.parts || {}))
+            setGifts(cleanGifts(h.gifts))
+          }
         }
       }
     }
@@ -109,6 +114,7 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
   // The person's changes show in the page at once.
   const css = useMemo(() => handCss(parts, Math.max(1, n)), [parts, n])
   useEffect(() => { if (boxes) send({ type: 'css', css }) }, [css, boxes, send])
+  useEffect(() => { if (boxes) send({ type: 'gifts', gifts }) }, [gifts, boxes, send])
 
   const partOf = (i: number): HandPart => parts[String(i + 1)] ?? ZERO
   const setPart = (i: number, q: HandPart) => setParts((was) => {
@@ -118,6 +124,7 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
     else delete next[String(i + 1)]
     return next
   })
+  const setGift = (i: number, g: string) => setGifts((was) => cleanGifts({ ...was, [String(i + 1)]: g }))
   const change = (f: (q: HandPart) => HandPart) => boxes && setPart(sel, f(partOf(sel)))
 
   const pagePoint = (e: PEvent) => {
@@ -165,12 +172,12 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
     e.preventDefault()
   }
 
-  const saved = JSON.stringify(post.hand && post.hand.n === n ? cleanParts(post.hand.parts || {}) : {})
-  const dirty = !!boxes && JSON.stringify(cleanParts(parts)) !== saved
+  const old = post.hand && post.hand.n === n ? post.hand : null
+  const dirty = !!boxes && JSON.stringify([cleanParts(parts), cleanGifts(gifts)]) !== JSON.stringify([cleanParts(old?.parts || {}), cleanGifts(old?.gifts)])
   const save = () => {
     if (!boxes) return
     setBusy(true)
-    const hand = handFields(parts, n, fix, myId(), myName())
+    const hand = handFields(parts, n, fix, myId(), myName(), gifts)
     backend.updatePost(post.id, { hand, feedback: 'Redo', ...(post.offer === 'Rejected' ? { offer: '' as const } : {}) })
       .then(() => { showToast(t('Making the design again with your changes')); onClose() }, () => showToast(t('Could not save. Try again.')))
       .finally(() => setBusy(false))
@@ -229,6 +236,15 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
               </select>
             </label>
           )}
+          {mayGift && (
+            <label><span>{t('Show as a gift')}</span>
+              <select value={gifts[String(sel + 1)] ?? ''} disabled={!boxes} onChange={(e) => setGift(sel, e.target.value)}>
+                <option value="">{t('None')}</option>
+                <option value="ribbon">{t('Red ribbon (big products)')}</option>
+                <option value="box">{t('In a gift box (small products)')}</option>
+              </select>
+            </label>
+          )}
           <div className="hand-pad" role="group" aria-label={t('Move')}>
             <button className="icon-btn" disabled={!boxes} onClick={() => change((v) => ({ ...v, y: v.y - STEP }))} aria-label={t('Move up')}><Icon name="up" /></button>
             <button className="icon-btn" disabled={!boxes} onClick={() => change((v) => ({ ...v, x: v.x - STEP }))} aria-label={t('Move left')}><Icon name="left" /></button>
@@ -245,8 +261,8 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
           </div>
           {boxes && <p className="muted small" dir="ltr">{Math.round(q.s * 100)}% · {q.r}° · {Math.round(q.x)}, {Math.round(q.y)}</p>}
           <div className="actions">
-            <button className="btn btn-ghost" disabled={!boxes || !parts[String(sel + 1)]} onClick={() => setPart(sel, ZERO)}>{t('Put this one back')}</button>
-            <button className="btn btn-ghost" disabled={!boxes || !Object.keys(parts).length} onClick={() => setParts({})}>{t('Put all back')}</button>
+            <button className="btn btn-ghost" disabled={!boxes || (!parts[String(sel + 1)] && !(mayGift && gifts[String(sel + 1)]))} onClick={() => { setPart(sel, ZERO); if (mayGift) setGift(sel, '') }}>{t('Put this one back')}</button>
+            <button className="btn btn-ghost" disabled={!boxes || (!Object.keys(parts).length && !(mayGift && Object.keys(gifts).length))} onClick={() => { setParts({}); if (mayGift) setGifts({}) }}>{t('Put all back')}</button>
           </div>
           <p className="hint">{t('Save makes the poster again with these changes. They stay for later redos too.')}</p>
         </div>
