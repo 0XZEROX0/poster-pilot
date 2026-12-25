@@ -10,7 +10,7 @@ import { PostRow } from './PostRow'
 import { ReviewCard } from './Designs'
 import { Empty, Icon, dayLabel, timeLabel } from './ui'
 
-export type Tab = 'home' | 'dashboard' | 'prices' | 'builder' | 'deals' | 'offers' | 'review' | 'fix' | 'calendar' | 'brainstorm' | 'posted' | 'database' | 'activity' | 'health' | 'maintenance' | 'orders' | 'leads' | 'followups' | 'hr' | 'hub'
+export type Tab = 'home' | 'dashboard' | 'prices' | 'builder' | 'deals' | 'offers' | 'review' | 'fix' | 'calendar' | 'brainstorm' | 'posted' | 'database' | 'activity' | 'health' | 'maintenance' | 'orders' | 'leads' | 'inbox' | 'followups' | 'hr' | 'hub'
 
 /** Sorts posts by the time they go out, soonest first. */
 export function byWhen(a: Post, b: Post) {
