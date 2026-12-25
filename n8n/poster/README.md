@@ -89,6 +89,10 @@ gives it as the read-only column `Hand edit` (`n8n/direct/store-out.js`).
    same CSS as `handCss` in `src/data/hand.ts` (individual `translate` / `scale` / `rotate` properties, so the layout's own
    transforms stay) and the PC build AI fixes the editor showed (`hand.fix` -> `window.__BUILD_FIX`). It sets `hand_on`,
    and `Is PC Build?` skips the AI check for such a poster. An edit made for another number of products is left out.
+   Gifts (2026-12-25, perm `designs.gift`): `hand.gifts = { '1'..'8': 'ribbon' | 'box' }` ties a red ribbon around a product or
+   puts it in an open gift box. `gift-draw.js` draws them in the page (the ribbon is cut to the product's own shape; a product
+   in a box is raised, and made smaller when it would not fit). The app loads that file as it is; `Hand edit: Apply` holds
+   a word for word copy (`GIFT_CODE`), so change both together.
 2. `Hand edit: Page copy` (`hand-edit-page.js`, after `Upload To AI Designs Folder`) keeps the rendered page as
    `AI Designs / Editable pages / page-<post id>.html` (folder `1YJ43m1m2vHUbtVxtXFWvsmQoZrnMScT5`), updated in place on
    every new poster; `Hand edit: Back to upload` then hands the upload's answer to the share / style-folder steps.

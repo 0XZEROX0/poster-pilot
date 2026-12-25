@@ -1,6 +1,7 @@
 import fs from 'fs'
 import { describe, expect, it } from 'vitest'
-import { cleanPart, cleanParts, handCss, handFields, withFrameScript } from '../src/data/hand'
+import { asRole, BUILT_IN } from '../src/data/team'
+import { cleanGifts, cleanPart, cleanParts, handCss, handFields, withFrameScript } from '../src/data/hand'
 
 // The workflow's Code nodes, run here the way n8n runs them.
 const dir = new URL('../n8n/poster/', import.meta.url).pathname
@@ -70,6 +71,35 @@ describe('Edit designs by hand', () => {
     expect(out.page_html).toBe(page)
     const ai = await runNode('hand-edit-page.js', {}, { ...nodes, 'AI Check: Prepare': { ai_build: true }, 'AI Check: Decide': { ai_redo: true, screenshot_request: { html: '<html>fixed</html>' } } })
     expect(ai.page_html).toBe('<html>fixed</html>')
+  })
+
+  it('gifts: the workflow draws them with the same code as the editor, also when nothing was moved', async () => {
+    const code = fs.readFileSync(dir + 'gift-draw.js', 'utf8')
+    expect(code).not.toMatch(/`|\$\{|<\/script/)
+    const run = (gifts: unknown, n = 2) => runNode('hand-edit-apply.js', { screenshot_request: { html: page } }, { 'Merge Photo Paths': { row_number: 'r1', products: [{}, {}] }, 'Read Posts Rows': { row_number: 'r1', 'Hand edit': JSON.stringify({ parts: {}, gifts, n, fix: '' }) } })
+    const out = await run({ 1: 'ribbon', 2: 'box', 3: 'box' })
+    expect(out.hand_on).toBe(true)
+    expect(out.screenshot_request.html).toContain(`<script id="gift-code">${code}window.__gift({"1":"ribbon","2":"box"});</script></body>`)
+    expect((await run({ 1: 'balloon' })).screenshot_request.html).toBe(page)
+    expect((await run({ 1: 'box' }, 3)).screenshot_request.html).toBe(page)
+    // The editor takes the poster's own gifts out of the page and draws them itself.
+    const opened = withFrameScript(out.screenshot_request.html)
+    expect(opened.match(/id="gift-code"/g)).toHaveLength(1)
+    expect(opened).toContain(code)
+    expect(opened).not.toContain('window.__gift({"1"')
+  })
+
+  it('gifts: only known kinds are saved, and none leaves the field out', () => {
+    expect(cleanGifts({ 1: 'ribbon', 2: '', 3: 'x', 9: 'box' })).toEqual({ 1: 'ribbon' })
+    expect(handFields({}, 2, '', 'u1', 'Ali', { 2: 'box' }).gifts).toEqual({ 2: 'box' })
+    expect('gifts' in handFields({}, 2, '', 'u1', 'Ali', { 2: '' })).toBe(false)
+  })
+
+  it('gifts have their own permission, which older roles that edit by hand have', () => {
+    expect(asRole('r', { perms: ['designs.hand'], v: 36 })!.perms).toContain('designs.gift')
+    expect(asRole('r', { perms: ['designs.hand'], v: 37 })!.perms).not.toContain('designs.gift')
+    expect(asRole('r', { perms: ['fix'], v: 36 })!.perms).not.toContain('designs.gift')
+    expect(BUILT_IN.find((r) => r.id === 'member')?.perms).not.toContain('designs.gift')
   })
 
   it('saves who made it and keeps it small', () => {

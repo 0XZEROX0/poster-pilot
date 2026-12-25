@@ -285,6 +285,24 @@ await no('hander sends a tenth product', updateDoc(doc(hnd, 'posts/hd1'), HD('u-
 await no('hander moves a post Facebook holds', updateDoc(doc(hnd, 'posts/hd2'), HD('u-hand')))
 await ok('hander moves products on a design', updateDoc(doc(hnd, 'posts/hd1'), HD('u-hand')))
 await ok('hander moves products on a sent-back design, which goes back to waiting', updateDoc(doc(hnd, 'posts/hd3'), HD('u-hand', { offer: '', 'appEdits.offer': '' })))
+// "Show products as gifts": a ribbon or a gift box on a product, saved with the hand edit.
+await env.withSecurityRulesDisabled(async (c) => {
+  const db = c.firestore()
+  for (const [id, perms, v] of [['gifter', ['offers.view', 'designs.hand', 'designs.gift'], 37], ['gfno', ['offers.view', 'designs.hand'], 37]]) {
+    await setDoc(doc(db, 'roles', id), { name: id, perms, pages: ['offers', 'review'], v })
+    await setDoc(doc(db, 'members', `u-${id}`), m(`u-${id}@x.com`, id))
+  }
+  await setDoc(doc(db, 'posts/gf1'), { feedback: '', offer: 'Approved', createdBy: 'u-maker' })
+})
+const GF = (by, gifts, at = 5) => HD(by, { hand: { parts: {}, ...(gifts ? { gifts } : {}), n: 2, fix: '', at, by, byName: 'G' } })
+const gft = P('u-gifter'), gfn = P('u-gfno')
+await no('a hand editor without gifts puts a ribbon on', updateDoc(doc(gfn, 'posts/gf1'), GF('u-gfno', { 1: 'ribbon' })))
+await no('gifter sends an unknown gift', updateDoc(doc(gft, 'posts/gf1'), GF('u-gifter', { 1: 'balloon' })))
+await no('gifter sends a gift for a tenth product', updateDoc(doc(gft, 'posts/gf1'), GF('u-gifter', { 10: 'box' })))
+await ok('gifter puts a ribbon and a box on', updateDoc(doc(gft, 'posts/gf1'), GF('u-gifter', { 1: 'ribbon', 2: 'box' })))
+await ok('a hand editor without gifts moves products and keeps the gifts', updateDoc(doc(gfn, 'posts/gf1'), GF('u-gfno', { 1: 'ribbon', 2: 'box' }, 6)))
+await no('a hand editor without gifts changes a gift', updateDoc(doc(gfn, 'posts/gf1'), GF('u-gfno', { 1: 'box', 2: 'box' }, 7)))
+await ok('an older role that edits by hand changes a gift', updateDoc(doc(hnd, 'posts/gf1'), GF('u-hand', { 1: 'box' }, 8)))
 // "Edit names on posters": the names typed for the products of a poster.
 await env.withSecurityRulesDisabled(async (c) => {
   const db = c.firestore()
