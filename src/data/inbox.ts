@@ -3,10 +3,10 @@ import { firestore } from './firebase'
 import { me, type LeadFields } from './leads'
 import { cairoNow } from './logic'
 
-// Inbox: the shop's chats with customers on Facebook Messenger and Instagram (WhatsApp later), kept in our own database.
+// Inbox: the shop's chats with customers on Facebook Messenger, Instagram and WhatsApp, kept in our own database.
 //
 //   inbox/{f|i|w}_{customer id}  { platform, personId, convId, name, username, link, msgs: Msg[], oldUntil, lastAt, lastOut,
-//                                  lastText, inAt, ad, updatedAt          <- written only by n8n "Static OS - Messages"
+//                                  lastText, inAt, ad, updatedAt          <- written only by n8n "Static OS - Messages" and "Static OS - WhatsApp"
 //                                  seenAt, tags, notes, leadId }          <- written only by the team, here
 //   inbox/{chat}/old/{time}      { at, msgs }   the older messages of a long chat, 100 or so a page
 //   inboxSetup/tags              { items: Tag[] }   the team's own tags
@@ -66,7 +66,7 @@ export const adName = (a: InboxAd) => a.title || a.id
 export function matchesChat(c: InboxChat, search: string): boolean {
   const q = search.trim().toLowerCase()
   if (!q) return true
-  const hay = [c.name, c.username, c.ad?.title ?? '', ...c.notes.map((n) => n.t), ...c.msgs.map((m) => m.t)].join(' ').toLowerCase()
+  const hay = [c.name, c.username, chatPhone(c), c.ad?.title ?? '', ...c.notes.map((n) => n.t), ...c.msgs.map((m) => m.t)].join(' ').toLowerCase()
   return q.split(/\s+/).every((w) => hay.includes(w))
 }
 
@@ -81,11 +81,17 @@ export function phoneIn(msgs: Pick<InboxMsg, 'out' | 't'>[]): string {
   return ''
 }
 
+/** The customer's own number on a WhatsApp chat, the way we write it (01...), or ''. */
+export function chatPhone(c: Pick<InboxChat, 'id' | 'platform'>): string {
+  const n = c.platform === 'whatsapp' ? c.id.replace(/^w_/, '') : ''
+  return /^201[0125]\d{8}$/.test(n) ? n.slice(1) : /^\d{8,15}$/.test(n) ? `+${n}` : ''
+}
+
 /** A new lead filled in from the chat. */
 export function leadFrom(c: InboxChat): LeadFields {
   const m = me()
   return {
-    name: c.name || c.username || 'Customer', phone: phoneIn(c.msgs), username: c.username, chatUrl: c.link, platform: c.platform, seller: m.name, sellerId: m.uid,
+    name: c.name || c.username || 'Customer', phone: chatPhone(c) || phoneIn(c.msgs), username: c.username, chatUrl: c.link, platform: c.platform, seller: m.name, sellerId: m.uid,
     category: '', product: '', productId: '', date: cairoNow().date, status: 'new', nextOn: '',
     notes: c.ad ? `Ad: ${adName(c.ad)}` : '',
   }
@@ -113,6 +119,14 @@ export const toMsgs = (v: unknown): InboxMsg[] => rows(v).map((m) => ({
   id: str(m.id), at: num(m.at), out: m.out === true, t: str(m.t),
   files: rows(m.files).map((f) => ({ k: KINDS.includes(f.k as FileKind) ? f.k as FileKind : 'file', u: web(f.u), n: str(f.n) })),
 }))
+
+/** Older pages put together: oldest first, each message once, and the photo itself rather than the empty place kept for it. */
+export function inOrder(msgs: InboxMsg[]): InboxMsg[] {
+  const once = new Map<string, InboxMsg>()
+  const full = (m: InboxMsg) => m.t !== '' || m.files.some((f) => f.n !== '' || f.k !== 'file')
+  for (const m of msgs) { const was = once.get(m.id); if (!was || (!full(was) && full(m))) once.set(m.id, m) }
+  return [...once.values()].sort((a, b) => a.at - b.at)
+}
 
 export function toInboxChat(id: string, d: DocumentData): InboxChat {
   const ad = d.ad && typeof d.ad === 'object' ? d.ad as Record<string, unknown> : null
@@ -149,7 +163,7 @@ function firestoreInbox(fs: NonNullable<typeof firestore>): InboxBackend {
     watchTags: (onData, onError) => onSnapshot(doc(fs, 'inboxSetup', 'tags'), (s) => onData(toTags(s.data()?.items)), onError),
     async older(c) {
       const s = await getDocs(query(collection(at(c), 'old'), orderBy('at', 'asc')))
-      return s.docs.flatMap((x) => toMsgs(x.data().msgs))
+      return inOrder(s.docs.flatMap((x) => toMsgs(x.data().msgs)))
     },
     async markSeen(c) { if (chatUnread(c)) await updateDoc(at(c), { seenAt: serverTimestamp() }) },
     async setTags(c, tags) { await updateDoc(at(c), { tags: [...new Set(tags)].slice(0, MAX_CHAT_TAGS) }) },

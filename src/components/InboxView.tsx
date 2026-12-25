@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { track } from '../data/activity'
 import {
-  adKey, adName, chatUnread, cleanTags, inbox, INBOX_PLATFORMS, leadFrom, matchesChat, MAX_CHAT_TAGS, MAX_NOTE, newTagId, PAGE, TONE_LABEL, TONES, waitsForUs,
+  adKey, adName, chatPhone, chatUnread, cleanTags, inbox, INBOX_PLATFORMS, leadFrom, matchesChat, MAX_CHAT_TAGS, MAX_NOTE, newTagId, PAGE, TONE_LABEL, TONES, waitsForUs,
   type InboxChat, type InboxFile, type InboxMsg, type Tag, type Tone,
 } from '../data/inbox'
 import { useKept } from '../data/kept'
@@ -21,7 +21,7 @@ const NO_AD = '-'
 const when = (ms: number) => (Date.now() - ms < 86400_000 ? agoLabel(ms) : new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }))
 const problem = (e: unknown) => (/permission/i.test(String(e)) ? t('Your role does not allow this. Make sure the latest rules are published in Firebase.') : t('Could not save. Check the connection and try again.'))
 const refused = (e: unknown) => { console.error(e); showToast(problem(e)) }
-const nameFor = (c: InboxChat) => c.name || c.username || t('Customer')
+const nameFor = (c: InboxChat) => c.name || c.username || chatPhone(c) || t('Customer')
 const FILE_LABEL: Record<InboxFile['k'], string> = { image: 'Photo', video: 'Video', audio: 'Voice message', file: 'File', link: 'Link' }
 
 function TagChips({ ids, tags }: { ids: string[]; tags: Tag[] }) {
@@ -144,7 +144,7 @@ function ChatPane({ c, tags }: { c: InboxChat; tags: Tag[] }) {
     <div className="mt-detail">
       <div className="mt-head">
         <div>
-          <div className="mt-no">{t(PLATFORM_LABEL[c.platform])}{c.username && <> · <bdi dir="ltr">@{c.username}</bdi></>}</div>
+          <div className="mt-no">{t(PLATFORM_LABEL[c.platform])}{c.username && <> · <bdi dir="ltr">@{c.username}</bdi></>}{chatPhone(c) && <> · <bdi dir="ltr">{chatPhone(c)}</bdi></>}</div>
           <h2 dir="auto">{nameFor(c)}</h2>
         </div>
         <div className="mt-acts">
