@@ -46,8 +46,15 @@ for (const d of docs) {
   const custom = kindOf(f);
   if ((f.appNew === true || 'items' in edits) && !custom) {
     const p = pricesFrom(g.items, products, g.variants === true);
-    // A Price before the person typed in the same change (the offer editor) is kept; otherwise it follows the list.
-    if (products.length) { if (f.appNew === true || !('priceBefore' in edits)) { g.priceBefore = p.priceBefore; mask.add('priceBefore'); } g.company = p.company; mask.add('company'); }
+    // A number already there is kept: the app works Price before out again itself when the products change, so a new photo
+    // or a new post never loses a typed price. Only an empty one or 'Check item' is filled from the list.
+    if (products.length) { if (!isNum(f.priceBefore)) { g.priceBefore = p.priceBefore; mask.add('priceBefore'); } g.company = p.company; mask.add('company'); }
+  }
+  // ownBefore: this Price before was typed by a person (it is not the list's), so a later price list change leaves it alone.
+  if ((f.appNew === true || 'priceBefore' in edits) && !custom && products.length) {
+    const list = pricesFrom(g.items, products, g.variants === true).priceBefore;
+    const own = isNum(g.priceBefore) && !(isNum(list) && toNum(list) === toNum(g.priceBefore));
+    if (own !== (f.ownBefore === true)) { g.ownBefore = own; mask.add('ownBefore'); }
   }
   // Stories: a place the person chose (again) waits for the Stories part, unless its story is out already; a failure
   // is cleared, so "Try the story again" works; a place taken off is emptied.
