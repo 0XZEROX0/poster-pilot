@@ -10,12 +10,13 @@ const PATIENCE = 2 * 60 * 1000
 
 /**
  * Shows every photo the website has for one item, so the person can choose the one the poster uses.
- * The engine looks them up when asked (about half a minute). `onPick` gets the full-size link.
+ * The engine looks them up when asked (about half a minute). A tap only marks the photo: `onPick` gets the full-size link
+ * ('' when the marked one is tapped again) and the editor keeps it until Save, so several items can be done in one go.
+ * `current` is the photo on the poster now, `chosen` the one marked and not saved yet.
  */
-export function PhotoPicker({ post, index, current, busy, onPick }: { post: Post; index: number; current: string; busy: boolean; onPick: (src: string) => void }) {
+export function PhotoPicker({ post, index, current, chosen, onPick }: { post: Post; index: number; current: string; chosen: string; onPick: (src: string) => void }) {
   const [open, setOpen] = useState(false)
   const [askedAt, setAskedAt] = useState(0)
-  const [chosen, setChosen] = useState('')
   const [, tick] = useState(0)
   const found = choicesFor(post, index)
   const answered = !!post.photoChoices && post.photoChoices.asked >= askedAt && !post.photoAsk
@@ -43,7 +44,7 @@ export function PhotoPicker({ post, index, current, busy, onPick }: { post: Post
   const grid = (photos: WebPhoto[]) => (
     <div className="photo-grid">
       {photos.map((p) => (
-        <button key={p.src} type="button" className={`photo-pick${chosen === p.src ? ' chosen' : ''}${current === p.src ? ' current' : ''}`} onClick={() => setChosen(chosen === p.src ? '' : p.src)} aria-pressed={chosen === p.src}>
+        <button key={p.src} type="button" className={`photo-pick${chosen === p.src ? ' chosen' : ''}${current === p.src ? ' current' : ''}`} onClick={() => onPick(chosen === p.src ? '' : p.src)} aria-pressed={chosen === p.src}>
           <img src={p.thumb || p.src} alt="" loading="lazy" referrerPolicy="no-referrer" />
           {current === p.src && <span className="photo-tag">{t('In use')}</span>}
         </button>
@@ -90,12 +91,6 @@ export function PhotoPicker({ post, index, current, busy, onPick }: { post: Post
         <Icon name="image" size={16} />{open ? t('Hide website photos') : t('Choose a photo from the website')}
       </button>
       {body}
-      {open && chosen && (
-        <div className="photo-actions">
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => onPick(chosen)}><Icon name="check" size={18} />{t('Use this photo')}</button>
-          <button type="button" className="btn btn-ghost" onClick={() => setChosen('')}>{t('Cancel')}</button>
-        </div>
-      )}
       {open && answered && found && !found.error && <button type="button" className="link small" onClick={ask}>{t('Look again')}</button>}
     </div>
   )
@@ -103,14 +98,13 @@ export function PhotoPicker({ post, index, current, busy, onPick }: { post: Post
 
 /**
  * The website photos of one product looked up by its name (a part of a PC build, which is not an item of the post),
- * so the person can choose the photo the poster uses for it. Uses the same per-person website lookup as New offer.
+ * so the person can choose the photo the poster uses for it (kept until Save, like PhotoPicker). Uses the same per-person website lookup as New offer.
  */
-export function NamePhotoPicker({ name, current, busy, onPick }: { name: string; current: string; busy: boolean; onPick: (src: string) => void }) {
+export function NamePhotoPicker({ name, current, chosen, onPick }: { name: string; current: string; chosen: string; onPick: (src: string) => void }) {
   const [open, setOpen] = useState(false)
   const [askedAt, setAskedAt] = useState(0)
   const [state, setState] = useState<VersionPhotos | null>(null)
   const [error, setError] = useState('')
-  const [chosen, setChosen] = useState('')
   const [, tick] = useState(0)
 
   useEffect(() => {
@@ -138,7 +132,7 @@ export function NamePhotoPicker({ name, current, busy, onPick }: { name: string;
   const grid = (photos: WebPhoto[]) => (
     <div className="photo-grid">
       {photos.map((p) => (
-        <button key={p.src} type="button" className={`photo-pick${chosen === p.src ? ' chosen' : ''}${current === p.src ? ' current' : ''}`} onClick={() => setChosen(chosen === p.src ? '' : p.src)} aria-pressed={chosen === p.src}>
+        <button key={p.src} type="button" className={`photo-pick${chosen === p.src ? ' chosen' : ''}${current === p.src ? ' current' : ''}`} onClick={() => onPick(chosen === p.src ? '' : p.src)} aria-pressed={chosen === p.src}>
           <img src={p.thumb || p.src} alt="" loading="lazy" referrerPolicy="no-referrer" />
           {current === p.src && <span className="photo-tag">{t('In use')}</span>}
         </button>
@@ -178,12 +172,6 @@ export function NamePhotoPicker({ name, current, busy, onPick }: { name: string;
         <Icon name="image" size={16} />{open ? t('Hide website photos') : t('Choose a photo from the website')}
       </button>
       {body}
-      {open && chosen && (
-        <div className="photo-actions">
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => { onPick(chosen); setChosen(''); setOpen(false) }}><Icon name="check" size={18} />{t('Use this photo')}</button>
-          <button type="button" className="btn btn-ghost" onClick={() => setChosen('')}>{t('Cancel')}</button>
-        </div>
-      )}
       {open && answered && c && !c.error && <button type="button" className="link small" onClick={() => setAskedAt(Date.now())}>{t('Look again')}</button>}
     </div>
   )
