@@ -425,6 +425,7 @@ export const ar: Record<string, string> = {
   'Approved, not posted yet': 'تمت الموافقة، لم يُنشر بعد',
   'Delete this offer?': 'حذف هذا العرض؟',
   'On the Facebook schedule: cancel its schedule first, then it can be deleted.': 'مجدول على فيسبوك: ألغِ الجدولة أولًا، ثم يمكن حذفه.',
+  'It is being taken off the Facebook schedule. It can be deleted in a minute or two.': 'جارٍ إزالته من جدول فيسبوك. يمكن حذفه بعد دقيقة أو دقيقتين.',
   'Cancel its schedule first, then delete it.': 'ألغِ الجدولة أولًا، ثم احذفه.',
   'Approve or send back offers made by other people.': 'الموافقة على عروض الآخرين أو إرجاعها.',
   'Approve designs': 'الموافقة على التصميمات',
