@@ -13,6 +13,14 @@ Posts store gives it as the read-only column `Poster names` (`n8n/direct/store-o
 it on the poster (one product or several, on every background); a typed name is never cut. The app works out the
 automatic name with a copy of `shorten` (`src/data/posterNames.ts`); `tests/poster-names.test.ts` checks they match.
 
+## Monitor names (user, 2026-12-26)
+
+A monitor is written as its model with the specs in a smaller line under it, always in the same order: screen size, resolution,
+panel, Hz, ms (`Lenovo Legion 25-1P` / `25" FHD IPS 320Hz 0.5ms`). `Apply Fixed Layout` does it (`monSplit`, `monLine`) for every
+item with a Monitor category (not arms and stands), alone or with other products, on every background. A typed name is split
+the same way. The spec icons on the podium stay. The page also gets the two functions, so `hand-text.js` shows typed names
+the same in Edit by hand. The app's copy is `monitorName` in `src/data/posterNames.ts`.
+
 ## Long graphics card names (user, 2026-12-22)
 
 Names are kept to 7 words. A graphics card name that is longer keeps its memory size: GDDR6 / GDDR7 is dropped first, then
