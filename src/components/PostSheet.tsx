@@ -190,16 +190,13 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
     showToast(t('Deleted'))
     onClose()
   }
-  /** The website photo chosen in the picker becomes the item's photo link, and the poster is made again with it. */
-  async function choosePhoto(i: number, src: string) {
-    setBusy(true)
-    const items = draft.items.map((it, k) => (k === i ? { ...it, manualPhoto: src, nextPhoto: false } : it))
-    try {
-      if (stage === 'offer') await save({ items }, 'Photo saved. The poster will use it.')
-      else await save({ items, feedback: 'Redo' }, 'The poster is being made again with this photo')
-    } finally {
-      setBusy(false)
-    }
+  /**
+   * The website photo marked in the picker becomes the item's photo link in the editor ('' puts the saved choice back).
+   * Nothing is sent yet: photos are chosen item by item, and Save makes the poster again once with all of them.
+   */
+  function choosePhoto(i: number, src: string) {
+    const saved = post.items[i]
+    setItem(i, src ? { manualPhoto: src, nextPhoto: false } : { manualPhoto: saved?.manualPhoto ?? '', nextPhoto: saved?.nextPhoto ?? false })
   }
   const setPartPhoto = (slot: string, link: string) => set({ partPhotos: { ...(draft.partPhotos ?? {}), [slot]: link } })
   // PC build: the parts that get a photo on its poster. The build itself is the only item and gets no photo.
@@ -224,6 +221,15 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   const mayNames = allowed('posters.names')
   // Photos are chosen part by part first; the poster is made again only once, with all of them, when Save is pressed.
   const partsChanged = JSON.stringify(cleanPartPhotos(draft.partPhotos)) !== JSON.stringify(cleanPartPhotos(post.partPhotos))
+  // The same for the products of an offer: a photo link that is not the saved one of that product.
+  const newPhoto = (i: number) => {
+    const it = draft.items[i], was = post.items[i]
+    return it.manualPhoto && !(was?.name === it.name && was.category === it.category && was.manualPhoto === it.manualPhoto) ? it.manualPhoto : ''
+  }
+  const photosChanged = !isBuild && draft.items.some((_, i) => newPhoto(i) !== '')
+  const newPartPhoto = (slot: string) => { const link = draft.partPhotos?.[slot] ?? ''; return link !== (post.partPhotos?.[slot] ?? '') ? link : '' }
+  // Photos wait for Save: approving now would approve the old poster, so Save takes the place of Approve.
+  const photosWait = partsChanged || photosChanged
   const useNextSlot = () => {
     const slot = nextFreeSlot(data.posts.filter((p) => p.id !== post.id))
     set({ postDate: slot.date, postTime: slot.time })
@@ -320,10 +326,11 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
         </>
       ) : (
         <>
-          {mayReview && <button className="btn btn-primary" onClick={() => save({ feedback: 'Done' }, draft.postDate && draft.postTime ? 'Approved' : 'Approved. Give it a time in the Planner.')}><Icon name="check" size={18} />{t('Approve')}</button>}
+          {photosWait && <button className="btn btn-primary" onClick={() => save({}, 'The poster is being made again with the chosen photos')}>{t('Save')}</button>}
+          {mayReview && !photosWait && <button className="btn btn-primary" onClick={() => save({ feedback: 'Done' }, draft.postDate && draft.postTime ? 'Approved' : 'Approved. Give it a time in the Planner.')}><Icon name="check" size={18} />{t('Approve')}</button>}
           {mayEdit && !custom && redo.button}
           {!custom && <HandButton post={post} />}
-          {dirty ? <button className="btn btn-ghost" onClick={() => save({}, 'Saved')}>{t('Save')}</button> : mayReview && <button className="btn btn-ghost" onClick={() => save({ feedback: 'ignore' }, 'Skipped')}>{t('Skip')}</button>}
+          {photosWait ? null : dirty ? <button className="btn btn-ghost" onClick={() => save({}, 'Saved')}>{t('Save')}</button> : mayReview && <button className="btn btn-ghost" onClick={() => save({ feedback: 'ignore' }, 'Skipped')}>{t('Skip')}</button>}
         </>
       )}
     </>
@@ -410,7 +417,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
                       {mayPartPhotos && <button type="button" className="link link-danger" onClick={() => setPartPhoto(p.slot, '')}><Icon name="close" size={16} />{t('Clear')}</button>}
                     </div>
                   )}
-                  {mayPartPhotos && <NamePhotoPicker name={p.name} current={draft.partPhotos?.[p.slot] || (savedPart(p) ? photoLine(post, posterParts(post.build).findIndex((x) => x.slot === p.slot)) : '')} busy={busy} onPick={(src) => { setPartPhoto(p.slot, src); showToast(t('Photo chosen. Press Save when all the photos are chosen.')) }} />}
+                  {mayPartPhotos && <NamePhotoPicker name={p.name} current={(savedPart(p) && post.partPhotos?.[p.slot]) || (savedPart(p) ? photoLine(post, posterParts(post.build).findIndex((x) => x.slot === p.slot)) : '')} chosen={newPartPhoto(p.slot)} onPick={(src) => setPartPhoto(p.slot, src || (savedPart(p) ? post.partPhotos?.[p.slot] ?? '' : ''))} />}
                 </div>
               ))}
               {mayChangeItems && freeSlots.length > 0 && (
@@ -470,14 +477,22 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
                 <span>{t('Photo link')}</span>
                 <input type="url" inputMode="url" dir="ltr" placeholder={t('Paste a photo link for this product')} value={it.manualPhoto} onChange={(e) => setItem(i, { manualPhoto: e.target.value.trim() })} />
               </label>
+              {newPhoto(i) && (
+                <div className="part-chosen">
+                  <img src={it.manualPhoto} alt="" referrerPolicy="no-referrer" />
+                  <span className="small">{t('Chosen, not saved yet')}</span>
+                  <button type="button" className="link link-danger" onClick={() => choosePhoto(i, '')}><Icon name="close" size={16} />{t('Undo')}</button>
+                </div>
+              )}
               <label className="check">
                 <input type="checkbox" checked={it.nextPhoto} onChange={(e) => setItem(i, { nextPhoto: e.target.checked })} />
                 <span>{t('Try the next photo')}</span>
               </label>
               {/* The website photos are looked up for the saved product, so a product just swapped in waits for Save. */}
-              {mayEdit && post.items[i]?.name === it.name && post.items[i]?.category === it.category && <PhotoPicker post={post} index={i} current={photoInUse(post, i)} busy={busy} onPick={(src) => choosePhoto(i, src)} />}
+              {mayEdit && post.items[i]?.name === it.name && post.items[i]?.category === it.category && <PhotoPicker post={post} index={i} current={photoInUse(post, i)} chosen={newPhoto(i)} onPick={(src) => choosePhoto(i, src)} />}
             </fieldset>
           ))}
+          {!posted && photosChanged && <p className="hint">{t(stage === 'offer' && !post.posterUrl && !isBusy(post) ? 'Press Save to keep the chosen photos.' : 'Press Save to make the poster again once, with all the chosen photos.')}</p>}
           {mayChangeItems && !isBuild && draft.items.length < maxItems(post.variants) && (
             adding ? (
               <div className="form-group">
