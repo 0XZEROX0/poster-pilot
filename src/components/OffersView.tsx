@@ -161,7 +161,7 @@ function CurrentOfferCard({ post: p, album, onOpen, products }: { post: Post; al
         <p className="price offer-price"><span dir="ltr"><b>{formatPrice(priceOf(p))} EGP</b>{hasOffer(p) && <> <s>{formatPrice(p.priceBefore)}</s></>}</span></p>
         {p.details && <p className="muted small" dir="auto">{p.details}</p>}
         <OfferMath post={p} products={products} />
-        <p className="post-state"><span className="muted small">{t('Poster')}</span> <StageChip post={album ?? p} /></p>
+        <p className="post-state"><span className="muted small">{t('Poster')}</span> <StageChip post={album ?? p} offers /></p>
         <p className="muted small">{p.createdByName && `${t('Made by')} ${nameOf(p.createdBy, p.createdByName)}`}{p.offerBy && ` · ${t('Approved by')} ${p.offerBy}`}</p>
         {ended && <p className="muted small">{t('Finished')} {ago(p.offerEnded!)}{p.offerEndedBy && ` · ${p.offerEndedBy}`}</p>}
         {ended && p.offerWeb === 'yes' && <p className="muted small">{t(p.webAdd === 'failed' ? 'Not hidden on the website' : p.webAdd === 'removed' ? 'Hidden on the website' : 'Being hidden on the website')}{p.webAdd === 'failed' && p.webNote ? ` · ${p.webNote}` : ''}</p>}

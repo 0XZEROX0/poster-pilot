@@ -56,6 +56,7 @@ describe('post state filter', () => {
     expect(postStateOf({ ...base, fbStatus: 'Published' })).toBe('posted')
     expect(postStateOf({ ...base, fbStatus: 'Published', takeDown: 'done' })).toBe('removed')
     expect(postStateOf({ ...free, offer: 'Rejected' })).toBeNull()
+    expect(postStateOf({ ...free, offer: '' })).toBe('approval')
   })
 })
 
