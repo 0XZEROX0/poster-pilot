@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import { commentUndecided } from '../data/commentLink'
-import { buildCaption, cairoNow, canCancelSchedule, commentLinkOk, commentPatch, formatPrice, itemName, listPriceOf, maxItems, mayHaveButton, nextFreeSlot, isBusy, isCurrentOffer, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
+import { buildCaption, cairoNow, canCancelSchedule, commentLinkOk, commentPatch, formatPrice, itemName, listPriceOf, maxItems, mayHaveButton, nextFreeSlot, isBusy, isCurrentOffer, isOverUnposted, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
 import { autoPosterName, cleanPosterNames, isMonitor, posterNameOf, setPosterName } from '../data/posterNames'
 import { changesPoster, followPost, same } from '../data/postEdits'
 import { allowed, backend, isOwner, myId, myName, ownOffer } from '../data/store'
@@ -236,7 +236,9 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   }
   const when = whenOf(post)
   const mayReview = allowed('designs.approve')
-  const mayPlan = allowed('schedule')
+  // The post of an offer finished before it went out is not planned: the offer is put back first.
+  const over = isOverUnposted(post)
+  const mayPlan = allowed('schedule') && !over
   // "Website link in the first comment": its own permission, with Schedule. Only for a post that goes to Facebook.
   const mayComment = mayPlan && allowed('schedule.comment')
   // An album (designs posted together): a comment on each photo of the Facebook album, its own permission.
@@ -275,7 +277,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   // Back with the approved posts after a delete, but Instagram could not remove its post.
   const stillOnIg = /still on Instagram/i.test(post.takeDownNote ?? '') && /^(published|posted)/i.test(post.igStatus.trim())
 
-  const mayCancel = mayPlan && canCancelSchedule(post)
+  const mayCancel = allowed('schedule') && canCancelSchedule(post)
   const cancelButton = <button className="btn" onClick={() => save({ feedback: 'Cancel' }, 'Schedule cancelled. The post stays approved.')}>{t('Cancel schedule')}</button>
 
   const footer = redo.form ? redo.form : posted ? (
@@ -327,7 +329,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
       ) : (
         <>
           {photosWait && <button className="btn btn-primary" onClick={() => save({}, 'The poster is being made again with the chosen photos')}>{t('Save')}</button>}
-          {mayReview && !photosWait && <button className="btn btn-primary" onClick={() => save({ feedback: 'Done' }, draft.postDate && draft.postTime ? 'Approved' : 'Approved. Give it a time in the Planner.')}><Icon name="check" size={18} />{t('Approve')}</button>}
+          {mayReview && !photosWait && <button className="btn btn-primary" onClick={() => save({ feedback: 'Done' }, over || (draft.postDate && draft.postTime) ? 'Approved' : 'Approved. Give it a time in the Planner.')}><Icon name="check" size={18} />{t('Approve')}</button>}
           {mayEdit && !custom && redo.button}
           {!custom && <HandButton post={post} />}
           {mayCancel && cancelButton}
@@ -544,7 +546,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
                 <label><span>{t('Time')}</span><input type="time" disabled={!mayPlan} value={draft.postTime} onChange={(e) => set({ postTime: e.target.value })} /></label>
               </div>
               <p className="hint">
-                {t('A post goes out only when it has a date and a time. You can also set them in the Planner.')} {mayPlan && <button className="link" onClick={useNextSlot}>{t('Next free slot')}</button>}
+                {t(over ? 'This offer is finished, so its post is not scheduled. Put the offer back on the Offers page to plan it again.' : 'A post goes out only when it has a date and a time. You can also set them in the Planner.')} {mayPlan && <button className="link" onClick={useNextSlot}>{t('Next free slot')}</button>}
               </p>
               {!posted && draft.waButton !== 'yes' && (waitsInApp(post) || postsFromApp(draft.postDate, draft.postTime)) && (
                 <p className="hint">{t("Less than 30 minutes away: Facebook won't hold it on its schedule, so the app posts it on Facebook and Instagram at that minute.")}</p>

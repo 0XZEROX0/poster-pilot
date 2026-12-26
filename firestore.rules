@@ -235,14 +235,20 @@ service cloud.firestore {
         && now.get('style', '') is string && now.get('style', '').size() <= 200 && now.get('captionStyle', '') is string && now.get('captionStyle', '').size() <= 200
         && now.get('details', '') is string && now.get('details', '').size() <= 2000
         && newIn('offers.style', 27, ['offers.approve'], p);
-      return (!keys.hasAny(['postDate', 'postTime']) || ('schedule' in p))
+      // Finishing an offer (who may is checked with offerEnded below) takes its post off the schedule in the same write: its
+      // time and Post now can only be emptied, and only an approved post, or one Facebook holds, is cancelled.
+      let ending = keys.hasAny(['offerEnded']) && now.get('offerEnded', 0) > 0;
+      return (!keys.hasAny(['postDate', 'postTime']) || ('schedule' in p)
+          || (ending && now.get('postDate', '') == '' && now.get('postTime', '') == '' && edits.get('postDate', '') == '' && edits.get('postTime', '') == ''))
         // "Post now" publishes on Facebook and Instagram at once: only someone who may schedule can ask for it.
-        && (!keys.hasAny(['postNow']) || ('schedule' in p))
+        && (!keys.hasAny(['postNow']) || ('schedule' in p) || (ending && now.get('postNow', '') == '' && edits.get('postNow', '') == ''))
         // Also posting it as a story (where, and how long after the post) belongs to scheduling too.
         && (!keys.hasAny(['story', 'storyDelay', 'storyDesign']) || ('schedule' in p))
         && (!keys.hasAny(['redoAsk']) || redo)
         && (!keys.hasAny(['posterNames']) || named)
-        && (!keys.hasAny(['feedback']) || redo || styled || (named && was.get('fbPostId', '') == '' && now.get('feedback', '') == 'Redo' && edits.get('feedback', 'Redo') == 'Redo') || (feedbackOk(now.get('feedback', ''), was.get('feedback', ''), was.get('kind', '') != '', p) && feedbackOk(edits.get('feedback', now.get('feedback', '')), was.get('feedback', ''), was.get('kind', '') != '', p)))
+        && (!keys.hasAny(['feedback']) || redo || styled
+          || (ending && now.get('feedback', '') == 'Cancel' && edits.get('feedback', 'Cancel') == 'Cancel' && (was.get('feedback', '') == 'Done' || was.get('fbPostId', '') != ''))
+          || (named && was.get('fbPostId', '') == '' && now.get('feedback', '') == 'Redo' && edits.get('feedback', 'Redo') == 'Redo') || (feedbackOk(now.get('feedback', ''), was.get('feedback', ''), was.get('kind', '') != '', p) && feedbackOk(edits.get('feedback', now.get('feedback', '')), was.get('feedback', ''), was.get('kind', '') != '', p)))
         // 'Manage all offers' (management) may also delete any post that is not on the schedule.
         && (!keys.hasAny(['appDeleted']) || p.hasAny(['delete', 'offers.manage']))
         // "Delete from Facebook and Instagram" takes a published post off the Page and Instagram for good: only with
@@ -276,7 +282,7 @@ service cloud.firestore {
         // An album's own comment on each photo (Facebook): its own permission, at most one per photo (10).
         && (!keys.hasAny(['photoComments']) || (('schedule.comment' in p) && ('comment.photos' in p) && now.get('photoComments', []) is list && now.get('photoComments', []).size() <= 10))
         && (!keys.hasAny(['commentState']) || (('schedule.comment' in p) && now.get('commentState', '') in ['asked', 'remove', '']))
-        && (!keys.hasAny(['commentDue']) || (p.hasAny(['schedule', 'schedule.comment']) && now.get('commentDue', -1) == 0))
+        && (!keys.hasAny(['commentDue']) || ((ending || p.hasAny(['schedule', 'schedule.comment'])) && now.get('commentDue', -1) == 0))
         && (!keys.hasAny(['ignoredProblem']) || ('fix' in p))
         // "Ignore" on a missing Price before: the products it was ignored for (a change of products shows it again).
         && (!keys.hasAny(['priceIgnored']) || (p.hasAny(['offers.approve', 'designs.approve', 'fix', 'offers.manage']) && now.get('priceIgnored', '') is string && now.get('priceIgnored', '').size() <= 2000))

@@ -18,7 +18,7 @@ export const PERM_LABEL: Record<Perm, [string, string]> = {
   'offers.page': ['Open Offers', 'Open Offers in Shop: put an offer together (what kind of offer, its products and its price), see the products added up and how the price compares with the competitors, and follow it until it is approved and goes to Designer.'],
   'offers.cost': ['See cost in offers', 'In a new offer, press the eye to see what each product costs the shop, the total cost of the offer and the profit at the offer price. Needs See and edit cost too.'],
   'offers.style': ['Choose the design when approving offers', 'When you approve an offer, a window asks for its design style, caption layout and details line before it goes to Designer. A different style makes its design again. Without it, Approve sends the offer with the default style.'],
-  'offers.finish': ['Finish offers', 'An approved offer stays on the Offers page under Current offers until this person presses Finish offer. Finished offers can be put back. Its poster and its posts are not touched.'],
+  'offers.finish': ['Finish offers', 'An approved offer stays on the Offers page under Current offers until this person presses Finish offer. If its post is not published yet, finishing also takes it off the schedule and out of the Planner. Finished offers can be put back.'],
   'offers.view': ['See offers', 'See the offers and their price comparison, without approving or changing anything.'],
   'offers.create': ['Create offers', 'Make a new post and edit its items, prices and caption.'],
   'offers.approve': ['Approve offers', 'Approve or send back offers made by other people. An approved offer goes to Designer for its poster.'],

@@ -141,7 +141,8 @@ export type Post = {
   giftMin?: number
   /**
    * App only: an approved offer stays on the Offers page as a current offer until someone finishes it (perm
-   * 'offers.finish'): when that was (ms) and who. 0 = put back. Missing: still running. Its posts are not touched.
+   * 'offers.finish'): when that was (ms) and who. 0 = put back. Missing: still running. A post
+   * that is not out yet comes off the schedule with it and leaves the Planner (finishPatch and isOffPlanner in logic.ts).
    */
   offerEnded?: number
   offerEndedBy?: string

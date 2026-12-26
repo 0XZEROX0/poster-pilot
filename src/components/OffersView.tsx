@@ -2,7 +2,7 @@ import { BulkBar, BulkToggle, Pick, useBulk, type BulkAction } from './Bulk'
 import { nameOf, useProfiles } from '../data/profiles'
 import { CardSize } from './CardSize'
 import { useMemo, useState } from 'react'
-import { brandIndex, brandsOf, formatPrice, hasOffer, isBusy, isCurrentOffer, isFinishedOffer, isRedo, marketOf, matchesOffer, offerOf, offerPosterDone, priceIssues, priceOf, priceQuery, stageOf, titleOf, toNumber } from '../data/logic'
+import { brandIndex, brandsOf, formatPrice, hasOffer, finishPatch, isBusy, isCurrentOffer, isFinishedOffer, isOverUnposted, isRedo, marketOf, matchesOffer, offerOf, offerPosterDone, priceIssues, priceOf, priceQuery, stageOf, titleOf, toNumber } from '../data/logic'
 import { allowed, backend, designer, isOwner, myId, myName, ownOffer, seesOffers } from '../data/store'
 import { findItem, offerCalc, offerLinesOf, offerTypeLabel, OFFER_TYPES, verdictOf } from '../data/offers'
 import { usePrices } from '../data/prices'
@@ -39,8 +39,8 @@ function approveOffer(p: Post) {
   return backend.updatePost(p.id, { offer: 'Approved', offerBy: myName(), offerNote: '' })
     .then(() => showToast(approvedToast(p)))
 }
-/** Takes an accepted offer off the current ones, or puts it back. Its poster and its posts are not touched. */
-const finishOffer = (id: string) => backend.updatePost(id, { offerEnded: Date.now(), offerEndedBy: myName() })
+/** Takes an accepted offer off the current ones, with its post off the schedule when it is not out yet (see finishPatch), or puts it back. A post put back waits in the Planner for a new time. */
+const finishOffer = (p: Post) => backend.updatePost(p.id, finishPatch(p, myName()))
 const runOffer = (id: string) => backend.updatePost(id, { offerEnded: 0, offerEndedBy: '' })
 const ago = (ms: number) => new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 
@@ -164,10 +164,11 @@ function CurrentOfferCard({ post: p, album, onOpen, products }: { post: Post; al
         <p className="post-state"><span className="muted small">{t('Poster')}</span> <StageChip post={album ?? p} /></p>
         <p className="muted small">{p.createdByName && `${t('Made by')} ${nameOf(p.createdBy, p.createdByName)}`}{p.offerBy && ` · ${t('Approved by')} ${p.offerBy}`}</p>
         {ended && <p className="muted small">{t('Finished')} {ago(p.offerEnded!)}{p.offerEndedBy && ` · ${p.offerEndedBy}`}</p>}
+        {ended && album && stageOf(album) !== 'posted' && <p className="hint">{t('Its design is also in a post together with other designs, and that post still goes out. Cancel that one in the Planner if it should not.')}</p>}
         <div className="actions">
           {allowed('offers.finish') && (ended
             ? <button className="btn" onClick={() => runOffer(p.id).then(() => showToast(t('Back with the current offers')))}><Icon name="redo" size={18} />{t('Put back')}</button>
-            : <button className="btn" onClick={() => finishOffer(p.id).then(() => showToast(t('Offer finished. Find it under Show, Finished.')))}><Icon name="check" size={18} />{t('Finish offer')}</button>)}
+            : <button className="btn" onClick={() => finishOffer(p).then(() => showToast(t(isOverUnposted({ ...p, offerEnded: 1 }) && !album && stageOf(p) === 'scheduled' ? 'Offer finished. Its post was not published, so it is off the schedule and out of the Planner.' : 'Offer finished. Find it under Show, Finished.')))}><Icon name="check" size={18} />{t('Finish offer')}</button>)}
           <button className="btn btn-ghost" onClick={() => onOpen(p.id)}><Icon name={mayEditOffer() ? 'edit' : 'expand'} size={18} />{t(mayEditOffer() ? 'Edit' : 'View')}</button>
         </div>
       </div>
@@ -393,7 +394,7 @@ export function OffersView({ data, onOpen, part = 'designs' }: { data: Data; onO
     ] : []),
     // Asks the engine for fresh competitor prices, like Check again on each card. Sent-back offers have no prices.
     ...(part === 'offers' ? [{ label: 'Check prices again', icon: 'redo', run: (id: string) => { const p = post(id); return p && stageOf(p) === 'offer' && offerOf(p) === 'waiting' ? backend.updatePost(id, { marketAsk: Date.now() }) : false } }] : []),
-    ...(part === 'offers' && allowed('offers.finish') && currentAll.length > 0 ? [{ label: 'Finish offer', icon: 'check', run: (id: string) => { const p = post(id); return p && currentAll.includes(p) ? finishOffer(id) : false } }] : []),
+    ...(part === 'offers' && allowed('offers.finish') && currentAll.length > 0 ? [{ label: 'Finish offer', icon: 'check', run: (id: string) => { const p = post(id); return p && currentAll.includes(p) ? finishOffer(p) : false } }] : []),
     // A current offer is finished, not deleted: deleting would take its poster and post away too.
     // A post on the Facebook schedule is skipped: the engine would refuse to delete it until its schedule is cancelled.
     ...(mayDelete() ? [{ label: 'Delete', icon: 'trash', tone: 'danger' as const, confirm: true, run: (id: string) => { const p = post(id); return p && !onSchedule(p) && !currentAll.includes(p) && !finishedAll.includes(p) ? backend.removePost(id) : false } }] : []),
