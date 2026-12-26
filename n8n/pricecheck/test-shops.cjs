@@ -15,8 +15,8 @@ assert.strictEqual(f.siteOf('http://192.168.1.10'), '');
 assert.strictEqual(f.siteOf('https://static-server.tail0ea3a8.ts.net/x'), '');
 assert.strictEqual(f.siteOf('https://localhost/x'), '');
 
-// No list yet = the 8 first shops; a list = only its shops that are on.
-assert.strictEqual(f.shopsFrom(null).length, 8);
+// No list = the run stops (nothing is saved); a list = only its shops that are on.
+assert.throws(() => f.shopsFrom(null), /Run stopped/);
 const doc = { fields: { shops: { mapValue: { fields: {
   sigma: { mapValue: { fields: { name: { stringValue: 'Sigma' }, url: { stringValue: 'https://sigma-computer.com' }, builtin: { stringValue: 'sigma' }, on: { booleanValue: true }, n: { integerValue: '0' } } } },
   twob: { mapValue: { fields: { name: { stringValue: '2B' }, url: { stringValue: 'https://2b.com.eg' }, on: { booleanValue: true }, n: { integerValue: '1' } } } },
@@ -49,5 +49,28 @@ assert.deepStrictEqual(f.pageItems(cards, S), [{ title: 'MSI RTX 5060 Ventus 8G'
 // Bot checks
 assert.ok(f.isChallenge({ status: 403, body: '<title>Just a moment...</title>' }));
 assert.ok(!f.isChallenge({ status: 200, body: '<html><script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script> g-recaptcha login</html>' }));
+
+// Motherboards: a word only one of the two names has (ARGB, W, NEO, V2, Wi-Fi) means another board; what a shop adds as a
+// description does not. Real shop names from the check of 2026-12-26.
+const same = (a, b) => { const j = f.judge(a, b); return !!j.ok && !j.similar; };
+for (const [a, b, want] of [
+  ['ASUS PRIME B550M-K', 'ASUS PRIME B550M-K', true],
+  ['ASUS PRIME B550M-K', 'ASUS PRIME B550M-K AM4 Micro-ATX Motherboard – PCIe 4.0, DDR4 & Dual M.2', true],
+  ['ASUS PRIME B550M-K', 'ASUS PRIME B550M-K Motherboard with ARGB headers', true],
+  ['ASUS PRIME B550M-K', 'ASUS PRIME B550M-K ARGB Motherboard', false],
+  ['ASUS PRIME B550M-K', 'ASUS AMD PRIME B550M-K ARGB Socket AM4 Motherboard', false],
+  ['ASUS PRIME B550M-K', 'ASUS PRIME B550M-K Micro-ATX ARGB Motherboard', false],
+  ['ASUS PRIME B550M-K ARGB', 'ASUS PRIME B550M-K', false],
+  ['ASUS PRIME B550M-K ARGB', 'ASUS Prime B550M-K ARGB AMD AM4 Ryzen 5000 & 3rd Gen Ryzen Micro-ATX Motherboard (PCIe 4.0)', true],
+  ['ASUS B850 MAX GAMING WIFI', 'ASUS B850 MAX GAMING WIFI W', false],
+  ['ASUS B850 MAX GAMING WIFI', 'ASUS B850 MAX GAMING WIFI AM5 AMD DDR5 Gaming Motherboard', true],
+  ['ASUS ROG STRIX B850-A GAMING WIFI7 NEO', 'ASUS ROG STRIX B850-A GAMING WIFI Socket AM5 LGA 1718 Motherboard', false],
+  ['ASUS PRIME B550M-A', 'ASUS PRIME B550M-A (WI-FI)', false],
+  ['GIGABYTE B550M DS3H AC R2', 'GIGABYTE B550M DS3H R2 - Ultra Durable AMD Ryzen Motherboard with PCIe 4.0', false],
+  ['GIGABYTE B550 GAMING X', 'GIGABYTE B550 GAMING X V2', false],
+  ['GIGABYTE X870E AORUS ELITE X3D', 'GIGABYTE X870E AORUS ELITE X3D DDR5 AM5 ATX WiFi 7 Motherboard', true],
+  ['GIGABYTE Z790 EAGLE AX', 'Gigabyte Z790 EAGLE AX: premium overclocking motherboard with PCIe 5.0 and WiFi 6E', true],
+  ['Gigabyte H610M K DDR4', 'Gigabyte H610M-K DDR4 Socket LGA 1700 Motherboard', true],
+]) assert.strictEqual(same(a, b), want, a + ' / ' + b);
 
 console.log('shops.js readers: all checks passed');

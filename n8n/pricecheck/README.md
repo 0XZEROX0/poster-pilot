@@ -25,8 +25,8 @@ Firestore reads: ~16 per run (one list of the prices collection). No polling.
 ## Competitor shops (Prices > Competitor shops in the app)
 
 `catalog/shops` = `{ shops: { [id]: { name, url, on, n, builtin?, testAsk?, test? } }, at, byName }`. Only people with
-`prices.edit` may change it (firestore.rules). No document = the 8 first shops (DEFAULT_SHOPS in shops.js and in
-src/data/competitorShops.ts; keep both the same). Both checks read it on every run (one read).
+`prices.edit` may change it (firestore.rules). No document = the run stops and saves nothing. The 8 first shops are DEFAULT_SHOPS in shops.js and in
+src/data/competitorShops.ts; keep both the same. Both checks read it on every run (one read).
 
 - The 8 first shops keep their own readers (`builtin`). A shop added in the app is read by `auto` (shops.js), which
   finds out once how the website can be read and keeps it in static data `kinds` for 3 days:
