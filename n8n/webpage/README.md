@@ -80,7 +80,7 @@ is used only when the price list does not say (other accessories, categories mad
 Link photos on the Static background (linkadd, `onStatic` not `0`, 2026-12-23): "Reflection ask" (`edit_reflect_ask.js`)
 sends each photo (under 3.7 MB) to Claude ("Reflection check"), which answers where a shiny-floor reflection starts;
 "Photos and reflections" joins each photo with its answer. "Static photo pages" (`edit_static_pages.js`) builds one page
-per 3 photos: background, white cut, everything below Claude's floor line cleared, combo power supply beside the case.
+per 3 photos: background, white cut, everything below Claude's floor line cleared (only after a check in 40 strips: under the line there must be faint, half see-through or much lighter pixels, not solid product; more than a quarter failing = wrong line, nothing cut, 2026-12-26 H610M-K D4 ARGB box), combo power supply beside the case.
 "Render Static Photo" sends each page to Cloudflare Browser Rendering `/content` (one page every 12 s, the free plan
 refuses more), and the page comes back with each finished JPEG in `<pre id="r<n>">`. "Static photos to redo"
 (`edit_static_again.js`) keeps the photos that came back; the rest go again after 30 s ("Redo left?", up to 4 passes).

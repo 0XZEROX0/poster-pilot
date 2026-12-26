@@ -97,7 +97,41 @@ const dropBelow = (img, line) => {
   // a see-through photo gets clear pixels there; a photo on a light background gets white (cleared later with the background)
   let clear = 0; for (let k = 3; k < a.length; k += 4) if (a[k] < 10) clear++;
   const seeThrough = clear / (W1 * H1) >= 0.05;
-  for (let q = 0; q < W1; q++) { const y0 = Math.round(at(q / W1) * H1) + 2; for (let y = Math.max(0, y0); y < H1; y++) { const p = (y * W1 + q) * 4; a[p] = 255; a[p + 1] = 255; a[p + 2] = 255; a[p + 3] = seeThrough ? 0 : 255; } }
+  // Claude's line is checked against the photo before anything is cut (12-26: on the PRIME H610M-K D4 ARGB box photo,
+  // which has no reflection at all, a wrong line cut the box in half). Under a real floor line there is only reflection:
+  // on a see-through photo that is faint (half see-through) pixels, never solid ones; on a white photo it is much lighter
+  // than the product just over the line. The photo is cut in 40 strips; when more than a quarter of the strips that
+  // have product over the line fail, the line is wrong and nothing is cut.
+  const lum = (p) => { const al = a[p + 3] / 255; return 255 * (1 - al) + al * (0.3 * a[p] + 0.59 * a[p + 1] + 0.11 * a[p + 2]); };
+  const D = Math.max(8, Math.round(H1 * 0.03)), BINS = 40, pass = [];
+  let tried = 0, failed = 0;
+  for (let b = 0; b < BINS; b++) {
+    const q0 = Math.floor(b * W1 / BINS), q1 = Math.floor((b + 1) * W1 / BINS);
+    let n = 0, nb = 0, no = 0, up = 0, dn = 0;
+    for (let q = q0; q < q1; q += 2) {
+      const y0 = Math.round(at(q / W1) * H1) + 2;
+      if (y0 - D < 0 || y0 + D >= H1) continue;
+      let u = 0, v = 0;
+      for (let d = 0; d < D; d++) {
+        const pb = ((y0 + d) * W1 + q) * 4, pa = ((y0 - 1 - d) * W1 + q) * 4;
+        if (a[pb + 3] > 10) nb++; if (a[pb + 3] >= 240) no++;
+        v += lum(pb); u += lum(pa);
+      }
+      up += u / D; dn += v / D; n++;
+    }
+    let ok = false;
+    if (n) {
+      ok = seeThrough ? (nb < 0.1 * D * n || no < 0.3 * nb) : (dn / n >= 235 || dn / n - up / n >= 25);
+      tried++; if (!ok) failed++;
+    }
+    pass.push(ok);
+  }
+  if (!tried || failed > tried * 0.25) return null;
+  for (let q = 0; q < W1; q++) {
+    if (!pass[Math.min(BINS - 1, Math.floor(q * BINS / W1))]) continue;
+    const y0 = Math.round(at(q / W1) * H1) + 2;
+    for (let y = Math.max(0, y0); y < H1; y++) { const p = (y * W1 + q) * 4; a[p] = 255; a[p + 1] = 255; a[p + 2] = 255; a[p + 3] = seeThrough ? 0 : 255; }
+  }
   x.putImageData(id, 0, 0);
   const out = new Image(); out.src = t.toDataURL('image/png');
   return out;

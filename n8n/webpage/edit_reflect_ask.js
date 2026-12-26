@@ -15,11 +15,11 @@ for (let i = 0; i < $input.all().length; i++) {
   } catch (e) {}
   const req = b64 && OK.test(f.json.mime) ? {
     model: 'claude-opus-5-5',
-    max_tokens: 400,
-    output_config: { effort: 'low' },
+    max_tokens: 2000,
+    output_config: { effort: 'medium' },
     messages: [{ role: 'user', content: [
       { type: 'image', source: { type: 'base64', media_type: f.json.mime, data: b64 } },
-      { type: 'text', text: 'This is a product photo for a shop page. Does it show a mirror reflection of the product on a shiny floor below it (an upside-down, usually fainter copy of the product\'s lower part)? Answer with JSON only, no other text: {"reflection": true or false, "line": [[x, y], ...]}. When there is a reflection, "line" is 2 to 6 points along the bottom edge of the real product(s), where the reflection starts, from left to right; x and y are fractions of the image width and height (0 = left/top, 1 = right/bottom). When there is none, "line" is [].' },
+      { type: 'text', text: 'This is a product photo for a shop page. Does it show a mirror reflection of the product on a shiny floor below it (an upside-down, usually fainter copy of the product\'s lower part)? Answer with JSON only, no other text: {"reflection": true or false, "line": [[x, y], ...]}. When there is a reflection, "line" is 2 to 6 points along the bottom edge of the real product(s), where the reflection starts, from left to right. Put the line exactly where each object touches the floor: for a box standing at an angle that is its lowest edge, below all of its printing and pictures. The line never crosses the product itself; when unsure, put it lower (keeping a bit of reflection is fine, cutting the product is not). x and y are fractions of the image width and height (0 = left/top, 1 = right/bottom). When there is none, "line" is [].' },
     ] }],
   } : null;
   out.push({ json: { n: f.json.n, req } });
