@@ -3,7 +3,7 @@
 // (Static OS - Competitor Prices, cBTEsBYTVhNS8p7q: offers-head.js + match.js + shops.js + offers-tail.js) and the
 // price list check (check-head.js + match.js + shops.js + check-tail.js). `node build.cjs --code offers|check` prints
 // a node's code. When a rule changes, raise the rules version in both checks
-// (price list: Settings.matchVersion; offers: MATCH_VERSION in offers-head.js). Rules version now 18.
+// (price list: Settings.matchVersion; offers: MATCH_VERSION in offers-head.js). Rules version now 19.
 // Needs `sd` (workflow static data) and `this.helpers` (n8n Code node).
 const SIGMA_CACHE = 12 * 3600 * 1000;
 const norm = s => ' '+String(s||'').toLowerCase().replace(/\buitra\b/g,'ultra').replace(/\bwi[\s-]*fi(?=\b|\d)/g,'wifi').replace(/\bwifi(\d)/g,'wifi $1').replace(/[^a-z0-9]+/g,' ').trim()+' ';
@@ -90,7 +90,7 @@ const SAYS = new Set(('the and with for of in on by to up a an new best original
   'premium ultimate reliable powerful superior optimized panoramic').split(' '));
 // Where the model part of a shop's name ends: the first word that says what the product is or lists its details.
 const SAYS_FROM = /^(argb|rgb|frgb|case|chassis|mid|full|micro|mini|atx|matx|eatx|cpu|liquid|water|aio|all|cooler|cooling|air|heatsink|graphics?|gpu|card|monitor|power|psu|supply|ssd|nvme|pcie|pci|sata|gddr\w*|ddr\w*|thermal|fans?|with|for|\d+w|\d+mm|\d+gb?|\d+tb|80|gold|bronze|inch|usb|wired|wireless|memory|black|white)$/;
-const saysText = s => norm(String(s).replace(/\bwave ?\(s\)/gi,'wave sata').replace(/™|®|&#\d+;/g,' ').replace(/\bfixed ?rgb\b/gi,'frgb').replace(/\bnon[- ]?a?rgb\b/gi,'nonrgb').replace(/\((s|p)\)/gi,' ').replace(/sata iii\b/gi,'sata').replace(/\bcorereactor\b/gi,'core reactor').replace(/\bcurved?\b/gi,'curve').replace(/\bair(?=[ -]?(cpu|cooler|cooling|flow)\b)/gi,' ').replace(/(\d)R\b/g,'$1 r').replace(/(\b\w*\d\w*)-R\b/g,'$1'));
+const saysText = s => norm(String(s).replace(/\bwave ?\(s\)/gi,'wave sata').replace(/™|®|&#\d+;/g,' ').replace(/\bfixed ?rgb\b/gi,'frgb').replace(/\bnon[- ]?a?rgb\b/gi,'nonrgb').replace(/\((s|p)\)/gi,' ').replace(/sata iii\b/gi,'sata').replace(/\bcorereactor\b/gi,'core reactor').replace(/\bcurved? (?:(?:tempered )?glass|tg)\b/gi,'glass').replace(/\bcurved?\b/gi,'curve').replace(/\bair(?=[ -]?(cpu|cooler|cooling|flow)\b)/gi,' ').replace(/(\d)R\b/g,'$1 r').replace(/(\b\w*\d\w*)-R\b/g,'$1'));
 const typeOf = s => / (case|chassis) .* (psu|power supply) | (psu|power supply) .* case /.test(s) ? '' : / (graphics?|rtx|gtx|rx) /.test(s) ? 'card' : / (monitor) (?!arm|stand)/.test(s) ? 'monitor' : / (cooler|aio) /.test(s) ? 'cooler' : / (case|chassis) /.test(s) && !/ (fan|fans) case /.test(s) ? 'case' : / (psu|power supply) /.test(s) || (/ \d+w /.test(s) && / (bronze|gold|platinum|80 plus) /.test(s)) ? 'psu' : / (dimm|udimm|sodimm|ram|memory|ddr\d) /.test(s) ? 'ram' : / ssd /.test(s) ? 'ssd' : '';
 // The number of fans a case comes with (4 Fan, 7 ARGB Fans), never "up to 8 fans" or "3 x 120mm".
 const fanCount = s => { const m = s.replace(/ up to \d+ /g,' ').match(/ (\d) (?:x )?(?:argb |frgb |rgb |pwm |pre installed )*fans? /); return m ? Number(m[1]) : 0; };
@@ -113,6 +113,9 @@ function otherModel(ours, title){
   if (from >= 0 && !frame) for (const w of h.slice(from + 1)) { if (w !== 'air' && SAYS_FROM.test(w)) break; if (isModel(w) && !has(A, w)) out.push(w); }
   // V2, V3... is a newer model wherever it stands in the short name.
   if (!frame) for (const v of H.match(/ v[2-9](?= )/g) || []) if (!A.includes(v+' ')) out.push(v.trim());
+  // A lone M after the model name is part of it (Flux M is not Flux or DF800 Flux), but not in M-ATX or M.2.
+  const loneM = s => [...s.matchAll(/ ([a-z]{3,})(?= m (?!2 |atx ))/g)].map(m => m[1]).filter(isModel);
+  if (loneM(A).some(w => !T.includes(' '+w+' m ')) || loneM(H).some(w => !A.includes(' '+w+' m '))) out.push('m');
   if (/ curve /.test(T) && !/ curve /.test(A) && !/ monitor /.test(T)) out.push('curved');
   // No lights / lights, and fixed lights / addressable lights.
   if ((/ nonrgb /.test(T) && / a?rgb /.test(A)) || (/ nonrgb /.test(A) && / a?rgb /.test(T) && !/ nonrgb /.test(T))) out.push('lights');

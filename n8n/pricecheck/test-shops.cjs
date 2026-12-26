@@ -94,6 +94,10 @@ for (const [a, b, want] of [
   ['Lian Li RB750 750W 80 Plus Bronze ATX 3.1', 'Lian Li Vector V100R BTF Mid-Tower Gaming Case, Compatible with RB750 750W 80 Plus Bronze PSU', false],
   ['Hiksemi Wave NVMe 256GB', 'HIKSEMI WAVE(S) Consumer SSD - 128GB / 256GB / 512GB / 1TB', false],
   ['Lexar DDR4 8GB 3200Mhz CL22', 'Lexar Thor 16GB DDR4 RAM Kit (8GB x 2) 3200 MHz', false],
+  ['Antec Flux M Fans ARGB Micro-ATX PC Case', 'Antec DF800 Flux Mid Tower Gaming Cases 5fa ARGB White', false],
+  ['Antec Flux Rear Mid Tower PC Case', 'Antec FLUX M Micro-ATX PC Case', false],
+  ['Darkflash L285 ATX PC Case', 'darkFlash L285 Mid Tower Curved Glass PC Case with 7 ARGB Fans - Black', true],
+  ['Xigmatek Crystal Storm V2 Arctic 4 fan PWM Argb Curved TG Mid Tower Case', 'Xigmatek Crystal Storm V2 Mid Tower Case Curved Tempered Glass E-ATX ATX Steel 4 Fans PWM ARGB', true],
 ]) assert.strictEqual(same(a, b), want, a + ' / ' + b);
 
 console.log('shops.js readers: all checks passed');
