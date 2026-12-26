@@ -24,13 +24,32 @@ const DB = 'https://firestore.googleapis.com/v1/projects/poster-pilot-8d35e/data
 const iff = (v, name, cond) => `const ${v} = ifElse({ version: 2.2, config: { name: ${J(name)}, parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [ { leftValue: expr(${J('{{ ' + cond + ' }}')}), operator: { type: 'boolean', operation: 'true', singleValue: true } } ], combinator: 'and' } } } });`;
 const code = (v, name, src) => `const ${v} = node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${J(name)}, parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: ${J(src)} } } });`;
 const answer = (v, name, body, codeNo) => `const ${v} = node({ type: 'n8n-nodes-base.respondToWebhook', version: 1.4, config: { name: ${J(name)}, parameters: { respondWith: 'json', responseBody: expr(${J('{{ ' + body + ' }}')}), options: { ${codeNo ? 'responseCode: ' + codeNo + ', ' : ''}responseHeaders: { entries: [ { name: 'Access-Control-Allow-Origin', value: '${ORIGIN}' }, { name: 'Cache-Control', value: 'no-store' } ] } } } } });`;
+const REWRITE_RULES = [
+  'Rewrite this product description so it is clear, well formatted and ranks well in Google (Rank Math 90+).',
+  '',
+  'NAME: write the product name the way the maker writes it, with the brand in its official spelling (ASUS, MSI, GIGABYTE, AORUS, XPG, ADATA, AMD, NVIDIA, Intel, Corsair, Kingston, Lexar, Xigmatek, GAMEMAX, Antec, DeepCool, Cooler Master, AOC, Philips, ViewSonic, Samsung). Example: "Asus PRIME B450M-K II" is written "ASUS PRIME B450M-K II". Use this same spelling everywhere.',
+  '',
+  'EXACT STRUCTURE, in this order:',
+  '<h2>(the product name)</h2>',
+  'Overview: 5 to 7 short <p> paragraphs, 350 to 450 words in total. The first paragraph is the Google snippet: it opens with the exact product name, the plain category noun people search for (for example "micro ATX motherboard", "gaming monitor", "NVMe SSD") and its strongest benefit, all in the first two sentences.',
+  '<h3>Why Choose (the product name)?</h3>',
+  '3 to 4 short <p> paragraphs, 250 to 350 words in total, one selling point each, starting with the benefit and backing it with the spec.',
+  'The links paragraph, if the page has one (a <p> with links to static-eg.com category or brand pages): keep it word for word.',
+  '<h3>Specifications</h3>',
+  'Then every spec as its own paragraph: <p><strong>(spec name)</strong><br>(value)</p>. When a value has several lines, separate them with <br>. Copy EVERY spec name, value, line, note and link from the current specifications word for word: never drop, shorten, merge or reword one. If the current specifications are wrapped in <div> blocks, tables or class names copied from the maker site, turn them into this paragraph format and drop the wrappers and class names.',
+  '',
+  'KEEP EXACTLY AS THEY ARE: every <img> tag and every <a> tag (same src / href), in the same section.',
+  'SEO: use the exact product name 7 to 10 times in total, counting the headings, never more. Elsewhere write "it", "this board", "this card" and so on. Naturally work in, once or twice each, the category noun, the headline specs written the way people search them (for example "DDR4", "AM4", "B450", "mATX", "1TB", "180Hz") and the use cases the specs support. Never stuff keywords.',
+  'WRITING: clear, simple English (many readers use English as a second language), short sentences, active voice, no hype words, no repeated ideas. Every claim must come from the text below: never invent features, numbers, prices or warranty terms.',
+  'OUTPUT: only the HTML of the whole description, with no comments, notes, Markdown or code fences. Then, on its own last line, write <<<META>>> followed by a meta description of 140 to 160 characters that starts with the product name.',
+].join('\n');
 const REWRITE = `={{ JSON.stringify({
   model: 'claude-opus-5-5',
   max_tokens: 20000,
   output_config: { effort: 'medium' },
   fallbacks: 'default',
-  system: 'You rewrite product page descriptions for Static (static-eg.com), a PC hardware store in Egypt. Clear, simple English, short sentences, no hype words, every claim from the existing page. Output only the HTML of the whole description, nothing else.',
-  messages: [{ role: 'user', content: 'Product: ' + $('Get Product').first().json.name + '\\n\\nRewrite the prose of this product description so it reads better and ranks well in Google.' + ($('Check request').first().json.note ? '\\nWhat the shop wants this time (follow it): ' + $('Check request').first().json.note : '') + '\\n\\nKEEP EXACTLY AS THEY ARE: every <img> and <a> tag (same src / href), the <h4> title at the top, the "Why Choose" <h3> heading, the links paragraph, and the whole <h3>Specifications</h3> section with all its lines. Keep the same structure: short <p> paragraphs (2 to 4 sentences), the overview, then Why Choose with 3 to 4 paragraphs. Use the product name 7 to 10 times in total. Do not add facts that are not in the text below.\\n\\nCURRENT DESCRIPTION:\\n' + String($('Get Product').first().json.description || '') }]
+  system: 'You rewrite product page descriptions for Static (static-eg.com), an online PC hardware store in Egypt. Your pages must rank in Google and help shoppers decide to buy. Follow the structure you are given exactly.',
+  messages: [{ role: 'user', content: 'Product (as saved on the website): ' + $('Get Product').first().json.name + ' | Category: ' + (($('Get Product').first().json.categories || []).map(c => c.name).join(', ')) + ' | Brand: ' + (($('Get Product').first().json.brands || []).map(c => c.name).join(', ')) + '\\n\\n' + ${J(REWRITE_RULES)} + ($('Check request').first().json.note ? '\\n\\nWhat the shop wants this time (follow it): ' + $('Check request').first().json.note : '') + '\\n\\nCURRENT DESCRIPTION:\\n' + String($('Get Product').first().json.description || '') }]
 }) }}`;
 console.log(`import { workflow, node, trigger, ifElse, expr } from '@n8n/workflow-sdk';
 const hook = trigger({ type: 'n8n-nodes-base.webhook', version: 2, config: { name: 'Page from the app', notes: 'The app posts { token, action, id, ... } from the Fix website page box.', parameters: { httpMethod: 'POST', path: 'static-os-webpage-edit', responseMode: 'responseNode', options: { allowedOrigins: '${ORIGIN}', onlyRunIf: "={{ typeof $json.body?.token === 'string' && $json.body.token.length > 200 && $json.body.token.length < 5000 }}" } } } });
