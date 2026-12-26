@@ -9,7 +9,7 @@ const FS = "{ googleApi: { id: 'P1HrSWrwsJZy44Ur', name: 'PosterPilot Firebase' 
 const DB = 'https://firestore.googleapis.com/v1/projects/poster-pilot-8d35e/databases/(default)/documents';
 const checkCode = rd('check-head.js') + '\n' + rd('match.js') + '\n' + rd('shops.js') + '\n' + rd('check-tail.js');
 const offersCode = rd('offers-head.js') + rd('match.js') + '\n' + rd('shops.js') + rd('offers-tail.js');
-if (process.argv[2] === '--code') { process.stdout.write(process.argv[3] === 'plan' ? rd('plan.js') : process.argv[3] === 'offers' ? offersCode : checkCode); process.exit(0); }
+if (process.argv[2] === '--code') { require('fs').writeSync(1, process.argv[3] === 'plan' ? rd('plan.js') : process.argv[3] === 'offers' ? offersCode : checkCode); process.exit(0); }
 console.log(`import { workflow, node, trigger, splitInBatches, nextBatch, expr } from '@n8n/workflow-sdk';
 const daily = trigger({ type: 'n8n-nodes-base.scheduleTrigger', version: 1.2, config: { name: 'Every day 12 PM', parameters: { rule: { interval: [ { field: 'days', daysInterval: 1, triggerAtHour: 12, triggerAtMinute: 0 } ] } } } });
 const asked = trigger({ type: 'n8n-nodes-base.executeWorkflowTrigger', version: 1.1, config: { name: 'When app asks', notes: 'The app engine starts this right after someone presses Check again on a price list product.', parameters: { inputSource: 'passthrough' } } });
