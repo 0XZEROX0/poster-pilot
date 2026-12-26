@@ -146,6 +146,8 @@ export type Post = {
    */
   offerEnded?: number
   offerEndedBy?: string
+  /** App only: 'yes' when finishing the offer hid its website page, so putting it back shows the page again. */
+  offerWeb?: 'yes' | ''
   /** App only: who made the post in the app. */
   createdBy?: string
   createdByName?: string

@@ -175,6 +175,8 @@ await env.withSecurityRulesDisabled(async (c) => {
   await setDoc(doc(db, 'posts/cur3'), { zone: 'offer', offer: '', offerType: 'hardware', createdBy: 'x' })
   const cur = { zone: 'approved', offer: 'Approved', offerType: 'hardware', createdBy: 'x', postDate: '2026-12-30', postTime: '18:00' }
   for (const id of ['cur4', 'cur5', 'cur6']) await setDoc(doc(db, 'posts', id), { ...cur, feedback: 'Done', fbStatus: 'Scheduled', fbPostId: '1_2', commentState: 'waiting', webAdd: 'scheduled' })
+  for (const id of ['cur8', 'cur9']) await setDoc(doc(db, 'posts', id), { ...cur, zone: 'posted', feedback: 'Done', fbStatus: 'Published', fbPostId: '1_2', webAdd: 'live', webProductId: 5 })
+  await setDoc(doc(db, 'posts/cur10'), { ...cur, feedback: 'Done', offerEnded: 5, webAdd: 'removed', webProductId: 5 })
   await setDoc(doc(db, 'posts/cur7'), { ...cur, feedback: '', postNow: 'yes' })
   await setDoc(doc(db, 'roles/noffers'), { name: 'No offers', perms: ['fix'], pages: ['fix'], v: 31 })
   await setDoc(doc(db, 'roles/finisher'), { name: 'Finisher', perms: ['offers.page', 'offers.finish'], pages: ['offers'], v: 31 })
@@ -214,6 +216,16 @@ await env.withSecurityRulesDisabled(async (c) => {
   await ok('finisher ends an offer with its schedule', updateDoc(cur('cur4'), { ...END(), ...CANCEL, webAdd: 'asked' }))
   await ok('older role that manages offers ends one with its schedule', updateDoc(cur('cur5', 'u-obs'), { ...END(), ...CANCEL, webAdd: 'asked' }))
   await ok('owner ends one with its schedule', updateDoc(doc(boss, 'posts/cur6'), { ...END(), ...CANCEL, webAdd: 'asked' }))
+  const OFF = { webAdd: 'remove', offerWeb: 'yes' }, BACK = { offerEnded: 0, offerEndedBy: '' }
+  await no('finisher hides the website page without finishing', updateDoc(cur('cur8'), { webAdd: 'remove' }))
+  await no('finisher marks the page as hidden by finishing on its own', updateDoc(cur('cur10'), { offerWeb: 'yes' }))
+  await no('finisher marks the page live', updateDoc(cur('cur10'), { ...END(6), webAdd: 'live' }))
+  await no('approver without Finish offers hides the page with it', updateDoc(cur('cur8', 'u-nap'), { ...END(), ...OFF }))
+  await ok('finisher ends an offer and hides its page', updateDoc(cur('cur8'), { ...END(), ...OFF }))
+  await ok('finisher puts it back with its page', updateDoc(cur('cur8'), { ...BACK, webAdd: 'asked', offerWeb: '' }))
+  await no('finisher shows a page someone else turned off', updateDoc(cur('cur10'), { ...BACK, webAdd: 'asked' }))
+  await ok('finisher ends an offer with its schedule and its page', updateDoc(cur('cur5', 'u-fin'), { offerEnded: 0 }).then(() => env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), 'posts/cur5'), { feedback: 'Done', webAdd: 'scheduled' }))).then(() => updateDoc(cur('cur5'), { ...END(), ...CANCEL, ...OFF })))
+  await ok('owner ends an offer and hides its page', updateDoc(doc(boss, 'posts/cur9'), { ...END(), ...OFF }))
   await ok('finisher ends an offer that had only a time', updateDoc(cur('cur7'), { ...END(), ...EMPTY }))
 }
 await no('maker creates an offer in another name', setDoc(doc(maker, 'posts/n2'), { items: [], createdBy: 'u-appr' }))

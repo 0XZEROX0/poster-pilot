@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import { commentUndecided } from '../data/commentLink'
-import { buildCaption, cairoNow, canCancelSchedule, commentLinkOk, commentPatch, formatPrice, itemName, listPriceOf, maxItems, mayHaveButton, nextFreeSlot, isBusy, isCurrentOffer, isOverUnposted, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
+import { buildCaption, cairoNow, canCancelSchedule, commentLinkOk, commentPatch, formatPrice, itemName, listPriceOf, maxItems, mayHaveButton, nextFreeSlot, isBusy, isCurrentOffer, isFinishedOffer, isOverUnposted, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
 import { autoPosterName, cleanPosterNames, isMonitor, posterNameOf, setPosterName } from '../data/posterNames'
 import { changesPoster, followPost, same } from '../data/postEdits'
 import { allowed, backend, isOwner, myId, myName, ownOffer } from '../data/store'
@@ -554,7 +554,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
             </>
           )}
           {STORIES_ON && !custom && stage !== 'offer' && (mayPlan || post.story) && <StoryBox post={post} draft={draft} canEdit={mayPlan} onChange={set} onRetry={retryStory} onDesign={() => setDesigning(true)} />}
-          {!custom && stage !== 'offer' && !removed && (mayPlan || post.webAdd) && <WebsiteBox post={post} draft={draft} canEdit={mayPlan} canName={mayPlan && allowed('schedule.webname')} canCats={mayPlan && allowed('web.cats')} onChange={set} onRetry={retryWeb} />}
+          {!custom && stage !== 'offer' && !removed && (mayPlan || post.webAdd) && <WebsiteBox post={post} draft={draft} canEdit={mayPlan && !isFinishedOffer(post)} canName={mayPlan && allowed('schedule.webname')} canCats={mayPlan && allowed('web.cats')} onChange={set} onRetry={retryWeb} />}
           {toFacebook && mayHaveButton(custom ? { ...post, media: draft.media } : post) && stage !== 'offer' && !removed && ((mayPlan && allowed('schedule.whatsapp') && !posted) || post.waButton) && (
             <WhatsAppBox post={post} draft={draft} canEdit={mayPlan && allowed('schedule.whatsapp') && !posted} onChange={set} />
           )}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BUILD_OFFER_MAX, cheapestHit, giftLine, offerBuildOf, offerCalc, offerCost, offerLinesOf, verdictOf } from '../src/data/offers'
-import { finishPatch, isCurrentOffer, isFinishedOffer, isOffPlanner, offerPosterDone, postStateOf } from '../src/data/logic'
+import { finishPatch, putBackPatch, isCurrentOffer, isFinishedOffer, isOffPlanner, offerPosterDone, postStateOf } from '../src/data/logic'
 import { canGoTogether, plannerLists } from '../src/data/together'
 import { demoPosts } from '../src/data/demo'
 import { describe as historyOf } from '../src/data/history'
@@ -131,6 +131,17 @@ describe('current offers', () => {
     expect(finishPatch({ ...timed, feedback: '' }, 'A', 5)).toEqual({ ...end, postDate: '', postTime: '' })
     // Nothing to take off: no time, already being cancelled, or already out on Facebook or Instagram.
     for (const p of [done, { ...timed, feedback: 'Cancel' as const }, { ...timed, fbStatus: 'Published', fbPostId: '1_2' }, { ...timed, igStatus: 'Posted' }]) expect(finishPatch(p, 'A', 5)).toEqual(end)
+  })
+  it('hides the website page of a finished offer, and shows it again when put back', () => {
+    const out = { ...base, feedback: 'Done' as const, fbStatus: 'Published', fbPostId: '1_2' }
+    const end = { offerEnded: 5, offerEndedBy: 'A' }
+    for (const webAdd of ['live', 'scheduled', 'waiting', 'asked', 'working', 'failed'] as const) expect(finishPatch({ ...out, webAdd }, 'A', 5)).toEqual({ ...end, webAdd: 'remove', offerWeb: 'yes' })
+    // Not on the website, or turned off by someone before: left alone, also when put back.
+    for (const webAdd of [undefined, '', 'remove', 'removed'] as const) expect(finishPatch({ ...out, webAdd }, 'A', 5)).toEqual(end)
+    // Together with the schedule, in one save.
+    expect(finishPatch({ ...out, fbStatus: 'Scheduled', webAdd: 'scheduled' }, 'A', 5)).toEqual({ ...end, webAdd: 'remove', offerWeb: 'yes', feedback: 'Cancel' })
+    expect(putBackPatch({ offerWeb: 'yes' })).toEqual({ offerEnded: 0, offerEndedBy: '', webAdd: 'asked', offerWeb: '' })
+    expect(putBackPatch({})).toEqual({ offerEnded: 0, offerEndedBy: '' })
   })
   it('leaves the post of a finished offer out of the Planner until the offer is put back', () => {
     const done = { ...base, feedback: 'Done' as const, postDate: '', postTime: '', scheduledFor: '', fbStatus: '', igStatus: '', fbPostId: '', posterUrl: `https://drive.google.com/file/d/${'A'.repeat(33)}/view` }

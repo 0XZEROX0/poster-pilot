@@ -136,16 +136,19 @@ export const isOffPlanner = (p: Post) => isOverUnposted(p) && !canCancelSchedule
 /**
  * What finishing an offer changes. A post that is not out yet comes off the schedule with it: one that has its time is
  * cancelled (the engine takes it off Facebook's schedule and empties its time), and one not approved yet loses the time
- * it was given, so approving it later does not post it.
+ * it was given, so approving it later does not post it. Its own page on static-eg.com ("Also add to the website") is
+ * hidden too, out or not; `offerWeb` remembers that, so putting the offer back brings the page back.
  */
 export function finishPatch(p: Post, by: string, now = Date.now()): Partial<Post> {
-  const patch: Partial<Post> = { offerEnded: now, offerEndedBy: by }
+  const patch: Partial<Post> = { offerEnded: now, offerEndedBy: by, ...(webOn(p) ? { webAdd: 'remove' as const, offerWeb: 'yes' as const } : {}) }
   if (isOut(p) || p.feedback === 'Cancel') return patch
   if (canCancelSchedule(p)) return { ...patch, feedback: 'Cancel' }
   if (p.postDate || p.postTime) Object.assign(patch, { postDate: '', postTime: '' })
   if (p.postNow) patch.postNow = ''
   return patch
 }
+/** Puts a finished offer back. Its website page comes back only when finishing the offer is what hid it. */
+export const putBackPatch = (p: Pick<Post, 'offerWeb'>): Partial<Post> => ({ offerEnded: 0, offerEndedBy: '', ...(p.offerWeb === 'yes' ? { webAdd: 'asked' as const, offerWeb: '' as const } : {}) })
 /** Its poster is made and its design approved (or already posted), so the offer shows it. */
 export const offerPosterDone = (p: Post) => Boolean(p.posterUrl) && (Boolean(p.album) || ['scheduled', 'posted'].includes(stageOf(p)))
 
