@@ -124,6 +124,28 @@ const accepted = (p: Pick<Post, 'kind' | 'offer' | 'offerType'>) => !p.kind && p
 export const isCurrentOffer = (p: Pick<Post, 'kind' | 'offer' | 'offerType' | 'offerEnded'>) => accepted(p) && !p.offerEnded
 /** An offer that was taken off the current ones. It can be put back. */
 export const isFinishedOffer = (p: Pick<Post, 'kind' | 'offer' | 'offerType' | 'offerEnded'>) => accepted(p) && Boolean(p.offerEnded)
+/** The post is out on Facebook or Instagram. */
+const isOut = (p: Pick<Post, 'fbStatus' | 'igStatus'>) => /^(published|posted)/i.test(p.fbStatus.trim()) || /^(published|posted)/i.test((p.igStatus ?? '').trim())
+/** The post of a finished offer that never went out: it is not to be planned or posted, unless the offer is put back. */
+export const isOverUnposted = (p: Post) => isFinishedOffer(p) && !isOut(p)
+/**
+ * Left out of the Planner and the lists of posts to plan. One that still has a time stays in view, so nothing goes out
+ * unseen: finishing an offer takes the time away, so that is only an offer finished before this was so.
+ */
+export const isOffPlanner = (p: Post) => isOverUnposted(p) && !canCancelSchedule(p)
+/**
+ * What finishing an offer changes. A post that is not out yet comes off the schedule with it: one that has its time is
+ * cancelled (the engine takes it off Facebook's schedule and empties its time), and one not approved yet loses the time
+ * it was given, so approving it later does not post it.
+ */
+export function finishPatch(p: Post, by: string, now = Date.now()): Partial<Post> {
+  const patch: Partial<Post> = { offerEnded: now, offerEndedBy: by }
+  if (isOut(p) || p.feedback === 'Cancel') return patch
+  if (canCancelSchedule(p)) return { ...patch, feedback: 'Cancel' }
+  if (p.postDate || p.postTime) Object.assign(patch, { postDate: '', postTime: '' })
+  if (p.postNow) patch.postNow = ''
+  return patch
+}
 /** Its poster is made and its design approved (or already posted), so the offer shows it. */
 export const offerPosterDone = (p: Post) => Boolean(p.posterUrl) && (Boolean(p.album) || ['scheduled', 'posted'].includes(stageOf(p)))
 

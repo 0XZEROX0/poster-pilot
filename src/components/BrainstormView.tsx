@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { cairoNow, matchesSearch, problemOf, stageOf, titleOf, whenOf } from '../data/logic'
+import { cairoNow, isOffPlanner, matchesSearch, problemOf, stageOf, titleOf, whenOf } from '../data/logic'
 import { placeIn, plans, takeOut, weekDays, weeksOfMonth, weekStart, type WeekPlan } from '../data/plans'
-import type { Data, Post } from '../data/types'
+import type { Data } from '../data/types'
 import { locale, t, tn } from '../i18n'
 import { byWhen } from './HomeView'
 import { CardSize } from './CardSize'
@@ -9,15 +9,7 @@ import { useDesktop } from './useDesktop'
 import { Poster } from './Poster'
 import { CategoryPick, dayLabel, Empty, FilterBar, FilterPick, Icon, SearchBox, showToast, StylePick, timeLabel, categoryTest, styleTest } from './ui'
 import { useKept } from '../data/kept'
-import { inAlbum } from '../data/together'
-
-/** Approved and not out yet: what can be planned. */
-const plannable = (p: Post) => {
-  const stage = stageOf(p)
-  if (stage === 'scheduled') return true
-  const kind = problemOf(p)?.kind
-  return stage === 'fix' && p.feedback === 'Done' && (kind === 'facebook' || kind === 'instagram')
-}
+import { inAlbum, movable } from '../data/together'
 
 const shortDate = (date: string, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) =>
   new Date(`${date}T12:00:00Z`).toLocaleDateString(locale(), { ...opts, timeZone: 'UTC' })
@@ -57,13 +49,14 @@ export function BrainstormView({ data, onOpen }: { data: Data; onOpen: (id: stri
   }, [week])
 
   const days = weekDays(week)
-  const byId = new Map(data.posts.map((p) => [p.id, p]))
+  // The post of an offer that was finished before it went out is no longer there to plan.
+  const byId = new Map(data.posts.filter((p) => !isOffPlanner(p)).map((p) => [p.id, p]))
   const dayOf = new Map<string, string>()
   for (const [d, ids] of Object.entries(plan)) for (const id of ids) dayOf.set(id, d)
   // Designs that went into a "Post together" post are posted with it, not on their own.
   // A post that already has a date and time is scheduled, so it leaves the list; "Cancel schedule" brings it back.
   // A post Facebook or Instagram refused keeps its time but stays, so it can be planned again.
-  const allTray = data.posts.filter((p) => plannable(p) && !inAlbum(p, data.posts) && (!whenOf(p) || Boolean(problemOf(p))))
+  const allTray = data.posts.filter((p) => movable(p) && !inAlbum(p, data.posts) && (!whenOf(p) || Boolean(problemOf(p))))
   const styleOk = styleTest(allTray, style)
   const categoryOk = categoryTest(allTray, category)
   const tray = allTray

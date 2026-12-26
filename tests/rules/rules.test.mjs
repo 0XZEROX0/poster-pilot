@@ -173,6 +173,9 @@ await env.withSecurityRulesDisabled(async (c) => {
   await setDoc(doc(db, 'posts/cur1'), { zone: 'approved', offer: 'Approved', offerType: 'hardware', feedback: 'Done', createdBy: 'x' })
   await setDoc(doc(db, 'posts/cur2'), { zone: 'approved', offer: 'Approved', feedback: 'Done', createdBy: 'x' })
   await setDoc(doc(db, 'posts/cur3'), { zone: 'offer', offer: '', offerType: 'hardware', createdBy: 'x' })
+  const cur = { zone: 'approved', offer: 'Approved', offerType: 'hardware', createdBy: 'x', postDate: '2026-12-30', postTime: '18:00' }
+  for (const id of ['cur4', 'cur5', 'cur6']) await setDoc(doc(db, 'posts', id), { ...cur, feedback: 'Done', fbStatus: 'Scheduled', fbPostId: '1_2', commentState: 'waiting', webAdd: 'scheduled' })
+  await setDoc(doc(db, 'posts/cur7'), { ...cur, feedback: '', postNow: 'yes' })
   await setDoc(doc(db, 'roles/noffers'), { name: 'No offers', perms: ['fix'], pages: ['fix'], v: 31 })
   await setDoc(doc(db, 'roles/finisher'), { name: 'Finisher', perms: ['offers.page', 'offers.finish'], pages: ['offers'], v: 31 })
   await setDoc(doc(db, 'roles/oldboss'), { name: 'Old', perms: ['offers.manage'], pages: ['offers'], v: 30 })
@@ -195,6 +198,23 @@ await env.withSecurityRulesDisabled(async (c) => {
   await ok('finisher ends an accepted offer', updateDoc(doc(P('u-fin'), 'posts/cur1'), END()))
   await ok('finisher puts it back', updateDoc(doc(P('u-fin'), 'posts/cur1'), { offerEnded: 0, offerEndedBy: '' }))
   await ok('older role that manages offers ends one', updateDoc(doc(P('u-obs'), 'posts/cur1'), END()))
+  // Finishing takes the post off the schedule in the same write, also for someone who may not schedule. Nothing more.
+  const CANCEL = { feedback: 'Cancel', 'appEdits.feedback': 'Cancel', appDirty: true, appEditedAt: serverTimestamp() }
+  const EMPTY = { postDate: '', postTime: '', postNow: '', 'appEdits.postDate': '', 'appEdits.postTime': '', 'appEdits.postNow': '', commentDue: 0, appDirty: true, appEditedAt: serverTimestamp() }
+  const cur = (id, uid = 'u-fin') => doc(P(uid), 'posts', id)
+  await no('finisher cancels a schedule without finishing the offer', updateDoc(cur('cur4'), CANCEL))
+  await no('finisher cancels a schedule while putting an offer back', updateDoc(cur('cur4'), { ...CANCEL, offerEnded: 0, offerEndedBy: '' }))
+  await no('finisher approves with it', updateDoc(cur('cur7'), { ...END(), feedback: 'Done', 'appEdits.feedback': 'Done' }))
+  await no('finisher hides Done behind the cancel', updateDoc(cur('cur4'), { ...END(), ...CANCEL, 'appEdits.feedback': 'Done' }))
+  await no('finisher gives a new time with it', updateDoc(cur('cur4'), { ...END(), postDate: '2026-12-31', 'appEdits.postDate': '2026-12-31' }))
+  await no('finisher hides a new time behind the empty one', updateDoc(cur('cur7'), { ...END(), ...EMPTY, 'appEdits.postTime': '20:00' }))
+  await no('finisher asks for Post now with it', updateDoc(cur('cur4'), { ...END(), postNow: 'yes' }))
+  await no('finisher cancels a post that is not approved', updateDoc(cur('cur7'), { ...END(), ...CANCEL }))
+  await no('approver without Finish offers cancels with it', updateDoc(cur('cur4', 'u-nap'), { ...END(), ...CANCEL }))
+  await ok('finisher ends an offer with its schedule', updateDoc(cur('cur4'), { ...END(), ...CANCEL, webAdd: 'asked' }))
+  await ok('older role that manages offers ends one with its schedule', updateDoc(cur('cur5', 'u-obs'), { ...END(), ...CANCEL, webAdd: 'asked' }))
+  await ok('owner ends one with its schedule', updateDoc(doc(boss, 'posts/cur6'), { ...END(), ...CANCEL, webAdd: 'asked' }))
+  await ok('finisher ends an offer that had only a time', updateDoc(cur('cur7'), { ...END(), ...EMPTY }))
 }
 await no('maker creates an offer in another name', setDoc(doc(maker, 'posts/n2'), { items: [], createdBy: 'u-appr' }))
 await no('maker creates an approved offer', setDoc(doc(maker, 'posts/n3'), { items: [], createdBy: 'u-maker', offer: 'Approved' }))

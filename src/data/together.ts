@@ -1,4 +1,4 @@
-import { buildCaption, onFacebook, problemOf, stageOf, whenOf } from './logic'
+import { buildCaption, isOffPlanner, isOverUnposted, onFacebook, problemOf, stageOf, whenOf } from './logic'
 import type { CaptionTemplate, Post, PostMedia } from './types'
 
 // "Post together" (asked 2026-12-01): several approved designs (for example the same product in 4 colours) go out as one
@@ -24,8 +24,9 @@ export function photosOf(p: Post): PostMedia[] {
   return id ? [{ id, type: 'image' }] : []
 }
 
-/** Approved and still movable: on the schedule, or held back by a publishing problem a new time can fix. */
+/** Approved and still movable: on the schedule, or held back by a publishing problem a new time can fix. Not the post of a finished offer. */
 export function movable(p: Post): boolean {
+  if (isOffPlanner(p)) return false
   const stage = stageOf(p)
   if (stage === 'scheduled') return true
   const kind = problemOf(p)?.kind
@@ -54,7 +55,7 @@ export function inAlbum(p: Post, posts: Post[]): boolean {
 
 /** An approved design, not out yet, with a poster or photos, that can go into a post together. */
 export function canGoTogether(p: Post): boolean {
-  if (p.albumOf?.length || p.takeDown) return false
+  if (p.albumOf?.length || p.takeDown || isOverUnposted(p)) return false
   const stage = stageOf(p)
   const fixable = stage === 'fix' && p.feedback === 'Done' && ['facebook', 'instagram'].includes(problemOf(p)?.kind ?? '')
   if (stage !== 'scheduled' && !fixable) return false

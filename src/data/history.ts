@@ -146,7 +146,11 @@ export function describe(before: Post | undefined, patch: Partial<Post>): Omit<L
   if (patch.postNow === 'yes') return { act: 'schedule.postnow', ...(nowWhen ? { note: nowWhen } : {}) }
   if (patch.takeDown === 'asked') return { act: 'social.delete' }
   if (patch.hand) return { act: 'design.hand', ...extra }
-  if (patch.offerEnded !== undefined) return { act: patch.offerEnded ? 'offer.finished' : 'offer.running' }
+  if (patch.offerEnded !== undefined) {
+    // Finishing takes a post that is not out yet off the schedule: the time it had is noted.
+    const off = patch.offerEnded && wasWhen && (patch.feedback === 'Cancel' || moved)
+    return { act: patch.offerEnded ? 'offer.finished' : 'offer.running', ...(off ? { note: `${wasWhen} → -` } : {}) }
+  }
   if (patch.redoAsk) return { act: 'design.redo_note', note: short(patch.redoAsk.note, 900) }
   if ('offer' in patch && patch.offer !== before?.offer) {
     if (patch.offer === 'Approved') return { act: 'offer.approved', ...extra }
