@@ -15,6 +15,8 @@ the Static Friday bundle offers were added by hand (product 13040, Ultra 5 225F 
 - With it on, a change to Post date/time, Post now, prices, products, name or Feedback asks again (`webAskFor` in
   logic.ts, used by both backends), so the website product follows the post. This ask is allowed to anyone who may
   make that change (rules), the on/off switch only with `schedule`.
+- Finishing an offer on the Offers page (2026-12-26) writes `remove` too, with `offerWeb: 'yes'`; Put back writes `asked` again only
+  then. Only the offer's own page is hidden: this workflow never touches the shop's normal product pages.
 - The app knocks with `run=offerweb`. History lines: `website.add`, `website.remove` (app), `website.scheduled`,
   `website.live`, `website.hidden`, `website.error` (engine).
 - RULES CHANGE: `webAdd` (publish firestore.rules).

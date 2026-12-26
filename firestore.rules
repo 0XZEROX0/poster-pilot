@@ -263,7 +263,11 @@ service cloud.firestore {
         // ('asked') whoever makes that change. Where the website product stands (webProductId, webLink, webNote, webAt) is engine only.
         && (!keys.hasAny(['webAdd'])
           || (now.get('webAdd', '') in ['asked', 'remove', '']
-            && (('schedule' in p) || (now.get('webAdd', '') == 'asked' && was.get('webAdd', '') in ['working', 'waiting', 'scheduled', 'live', 'failed']))))
+            && (('schedule' in p) || (now.get('webAdd', '') == 'asked' && was.get('webAdd', '') in ['working', 'waiting', 'scheduled', 'live', 'failed'])
+              // Finishing an offer hides its page, and putting it back shows the page that finishing hid.
+              || (ending && now.get('webAdd', '') == 'remove')
+              || (keys.hasAny(['offerEnded']) && now.get('offerEnded', 1) == 0 && now.get('webAdd', '') == 'asked' && was.get('offerWeb', '') == 'yes'))))
+        && (!keys.hasAny(['offerWeb']) || (keys.hasAny(['offerEnded']) && now.get('offerWeb', '') in ['yes', '']))
         // The name of a PC build or bundle on the website: its own permission (roles saved before it that schedule have it).
         && (!keys.hasAny(['webName'])
           || (('schedule' in p) && newIn('schedule.webname', 32, ['schedule'], p) && now.get('webName', '') is string && now.get('webName', '').size() <= 150))
@@ -319,7 +323,7 @@ service cloud.firestore {
         // the workflows' own notes (`ex`: Facebook photo ids, story ids...), so nobody can point a workflow at another post.
         && keys.hasOnly(['album', 'postDate', 'postTime', 'postNow', 'story', 'storyDelay', 'storyDesign', 'feedback', 'appDeleted', 'takeDown', 'takeDownAt', 'takeDownBy', 'webAdd', 'webName', 'webCats', 'waButton', 'firstComment', 'commentIg', 'commentBefore', 'commentAfter', 'commentState', 'commentDue', 'photoComments',
           'ignoredProblem', 'priceIgnored', 'photoAsk', 'partPhotos', 'marketAsk', 'retriedAt', 'items', 'build', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details',
-          'caption', 'captionStyle', 'media', 'places', 'offer', 'offerNote', 'offerBy', 'offerEnded', 'offerEndedBy', 'redoAsk', 'posterNames', 'appEdits', 'appDirty', 'appEditedAt']);
+          'caption', 'captionStyle', 'media', 'places', 'offer', 'offerNote', 'offerBy', 'offerEnded', 'offerEndedBy', 'offerWeb', 'redoAsk', 'posterNames', 'appEdits', 'appDirty', 'appEditedAt']);
     }
     // The first list from before codes existed. Its first email is the owner; the others may
     // walk in once without a request. Admins can only shorten it.
