@@ -362,10 +362,10 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
           {boxes && <p className="muted small" dir="ltr">{Math.round(q.s * 100)}% · {q.r}° · {Math.round(q.x)}, {Math.round(q.y)}</p>}
           {mayNames && lines.length > 0 && boxes && (
             <div className="hand-names">
-              <span className="hand-head">{t(post.build ? 'Lines on the poster' : lines.length > 1 ? 'Names on the poster' : 'Name on the poster')}</span>
+              <span className="hand-head">{t(post.build || (lines.length > 1 && !perItem) ? 'Lines on the poster' : lines.length > 1 ? 'Names on the poster' : 'Name on the poster')}</span>
               {lines.map((l, i) => (
                 <div key={i} className="hand-name">
-                  <input dir="auto" maxLength={100} aria-label={`${t('Name on the poster')} ${i + 1}`} value={typed[i] ?? nameOf(i)} placeholder={autoName(i)}
+                  <input dir="auto" maxLength={perItem ? 100 : 200} aria-label={`${t('Name on the poster')} ${i + 1}`} value={typed[i] ?? nameOf(i)} placeholder={autoName(i)}
                     onChange={(e) => setTyped((was) => ({ ...was, [i]: e.target.value }))} />
                   {nameOf(i) !== autoName(i) && (
                     <button type="button" className="icon-btn" title={t('Use the automatic name')} aria-label={`${t('Use the automatic name')}: ${l}`} onClick={() => setTyped((was) => ({ ...was, [i]: '' }))}><Icon name="redo" size={16} /></button>

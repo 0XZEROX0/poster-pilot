@@ -71,7 +71,7 @@ const oneLine = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').trim()
 export function cleanLines(lines: PosterName[] | null | undefined): PosterName[] {
   const out: PosterName[] = []
   for (const l of lines ?? []) {
-    const own = oneLine(l?.for).slice(0, 200), name = oneLine(l?.name).slice(0, 100)
+    const own = oneLine(l?.for).slice(0, 300), name = oneLine(l?.name).slice(0, 200)
     if (own && name && own !== name && out.length < 10 && !out.some((x) => x.for === own)) out.push({ for: own, name })
   }
   return out
