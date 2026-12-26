@@ -103,7 +103,7 @@ gives it as the read-only column `Hand edit` (`n8n/direct/store-out.js`).
    a word for word copy (`GIFT_CODE`), so change both together.
    Depth, texts and names (2026-12-25, perms `designs.editor` and `posters.names`): `hand.order` lists the products from the back to
    the front, `hand.texts = { name, price: { x, y, s } }` moves and sizes the name block and the price, `hand.lines = [{ for, name }]`
-   are typed lines of a PC build's spec list or of the shared name of versions (other posters save `post.posterNames`).
+   are typed lines of a PC build's spec list, or of the shared name of versions and the smaller line under it (other posters save `post.posterNames`).
    `hand-text.js` shows the lines and fits the name again; the moves (CSS under `body.hand-text`) start 1 s after the page is
    ready, after the text placing steps, and the build layout measures the spec list without them. `Hand edit: Apply` holds a
    word for word copy (`TEXT_CODE`), so change both together.
