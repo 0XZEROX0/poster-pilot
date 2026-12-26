@@ -45,7 +45,8 @@ const walk = (o, depth) => {
   if (!o || typeof o !== 'object' || depth > 6) return;
   if (Array.isArray(o)) { o.forEach((x) => walk(x, depth + 1)); return; }
   if (/Product/i.test(String([].concat(o['@type'] || []).join(' ')))) ldImg(o.image);
-  for (const k of Object.keys(o)) if (k !== 'image' && o[k] && typeof o[k] === 'object') walk(o[k], depth + 1);
+  // an ItemList holds OTHER products (asus.com lists related boards and graphics cards there), not this one's photos
+  for (const k of Object.keys(o)) if (k !== 'image' && k !== 'itemListElement' && o[k] && typeof o[k] === 'object') walk(o[k], depth + 1);
 };
 ldBlocks.forEach((b) => walk(b, 0));
 gallery.push(...ldPhotos);
@@ -68,6 +69,11 @@ if (gallery.length < 3) {
     rest.push(bigOf(attr(t, 'data-srcset') || attr(t, 'srcset')) || attr(t, 'data-src') || attr(t, 'data-lazy-src') || attr(t, 'src'));
   }
 }
-const pick = gallery.length >= 3 ? [...lead, ...gallery] : [...lead, ...gallery, ...rest];
+// the maker's main product picture at the top of the page, often the board with its box (asus.com: kvSummary
+// "OPProductMainImage", a gain photo with a size like /w692 that is dropped for the full photo); it goes first so it can be
+// the main photo
+const hero = [];
+for (const m of html.matchAll(/class="[^"]*ProductMainImage[^"]*"[\s\S]{0,800}?(?:srcset|src)="([^" ]+)/gi)) hero.push(m[1].replace(/(\/gain\/[0-9a-f-]{36})\/[^"]*$/i, '$1/'));
+const pick = gallery.length >= 3 ? [...hero, ...lead, ...gallery] : [...hero, ...lead, ...gallery, ...rest];
 const photos = [...new Set(pick.map(abs).map(full).filter(okPhoto))];
 return [{ json: { link, found: photos.slice(0, 30), gallery: gallery.length > 0, read: html.length > 0 } }];
