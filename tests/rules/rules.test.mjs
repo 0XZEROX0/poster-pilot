@@ -873,47 +873,6 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   await ok('owner deletes a lead', deleteDoc(doc(boss, 'leads/L2')))
   await ok('owner gives Sales back to u-rev', updateDoc(doc(boss, 'members/u-rev'), { role: 'sales' }))
 }
-// inbox: chats written by the engine; each of the team's own fields has its own permission
-{
-  await env.withSecurityRulesDisabled(async (c) => {
-    const db = c.firestore()
-    const all = ['inbox', 'inbox.tags', 'inbox.tagset', 'inbox.notes', 'inbox.lead']
-    for (const [id, perms] of [['ibread', ['inbox']], ['iball', all], ['ibnone', all.slice(1)]]) {
-      await setDoc(doc(db, `roles/${id}`), { name: id, perms, v: 39 })
-      await setDoc(doc(db, `members/u-${id}`), m(`${id}@x.com`, id))
-    }
-    await setDoc(doc(db, 'inbox/f_1'), { platform: 'facebook', name: 'A', msgs: [], lastAt: 1, seenAt: 0, tags: [], notes: [], leadId: '' })
-    await setDoc(doc(db, 'inbox/f_1/old/1'), { at: 1, msgs: [] })
-  })
-  const rd = as('u-ibread', 'ibread@x.com'), al = as('u-iball', 'iball@x.com'), none = as('u-ibnone', 'ibnone@x.com')
-  const chat = (db) => doc(db, 'inbox/f_1')
-  const nt = (by, t) => ({ at: 5, by, byName: 'M', t })
-  await ok('Inbox reads chats', getDocs(query(collection(rd, 'inbox'), limit(50))))
-  await ok('Inbox reads older messages', getDocs(collection(rd, 'inbox/f_1/old')))
-  await no('no Inbox reads chats', getDocs(collection(none, 'inbox')))
-  await no('no Inbox reads older messages', getDocs(collection(none, 'inbox/f_1/old')))
-  await no('no Inbox tags a chat', updateDoc(chat(none), { tags: ['a'] }))
-  await ok('Inbox marks a chat read', updateDoc(chat(rd), { seenAt: serverTimestamp() }))
-  await no('Inbox marks read at another time', updateDoc(chat(rd), { seenAt: 5 }))
-  await no('Inbox alone tags', updateDoc(chat(rd), { tags: ['a'] }))
-  await no('Inbox alone writes a note', updateDoc(chat(rd), { notes: [nt('u-ibread', 'x')] }))
-  await no('Inbox alone links a lead', updateDoc(chat(rd), { leadId: 'L' }))
-  await no('Inbox alone makes tags', setDoc(doc(rd, 'inboxSetup/tags'), { items: [], at: serverTimestamp() }))
-  await ok('Tag chats tags', updateDoc(chat(al), { tags: ['a'] }))
-  await ok('notes writer adds a note', updateDoc(chat(al), { notes: [nt('u-iball', 'x')] }))
-  await ok('a second note', updateDoc(chat(al), { notes: [nt('u-iball', 'x'), nt('u-iball', 'y')] }))
-  await no('a note in another name', updateDoc(chat(al), { notes: [nt('u-iball', 'x'), nt('u-iball', 'y'), nt('u-boss', 'z')] }))
-  await no('an old note changed', updateDoc(chat(al), { notes: [nt('u-iball', 'other'), nt('u-iball', 'y'), nt('u-iball', 'z')] }))
-  await no('notes removed', updateDoc(chat(al), { notes: [] }))
-  await ok('links a lead', updateDoc(chat(al), { leadId: 'L' }))
-  await no('changes a message', updateDoc(chat(al), { msgs: [{ t: 'x' }] }))
-  await no('makes a chat', setDoc(doc(al, 'inbox/f_2'), { platform: 'facebook' }))
-  await no('owner deletes a chat', deleteDoc(chat(boss)))
-  await ok('owner reads chats', getDoc(chat(boss)))
-  await ok('makes tags', setDoc(doc(al, 'inboxSetup/tags'), { items: [{ id: 'a', name: 'VIP', tone: '' }], at: serverTimestamp() }))
-  await ok('Inbox reads tags', getDoc(doc(rd, 'inboxSetup/tags')))
-}
-
 // checkoutLeads: unfinished website checkouts; only the engine adds them, 'leads.checkout' reads them
 {
   await env.withSecurityRulesDisabled(async (c) => {

@@ -1341,7 +1341,7 @@ button.stock:hover { filter: brightness(1.15); }
 .mt { display: flex; flex-direction: column; gap: 14px; padding: 4px 16px 110px; min-width: 0; }
 /* On the phone the page already has its 16px side margin: no second one. */
 main > .mt, main > .hr { padding-inline: 0; }
-.page-maintenance .mt, .page-leads .mt, .page-inbox .mt, .page-followups .mt { padding: 0; }
+.page-maintenance .mt, .page-leads .mt, .page-followups .mt { padding: 0; }
 /* Store follow-up: the quotation the customer got, and why they did not buy. */
 .fu-quote { background: var(--surface-2); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; }
 .fu-quote .mt-h3 { margin: 0; }
@@ -2719,21 +2719,3 @@ a.nav-link { text-decoration: none; -webkit-tap-highlight-color: transparent; }
 @media (max-width: 860px) {
   .hand-edit { grid-template-columns: 1fr; }
 }
-
-/* ---------- Inbox (chats with customers) ---------- */
-.ib-card { min-width: 0; }
-.ib-new { border-inline-start-color: var(--accent); }
-.ib-last { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ib-new .ib-last { font-weight: 600; color: var(--text); }
-.ib-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.ib-split { grid-template-columns: minmax(280px, 1fr) minmax(380px, 1.5fr); }
-.ib-msgs > .btn { align-self: center; }
-.ib-msgs img, .ib-msgs video { display: block; max-width: 100%; max-height: 260px; border-radius: 10px; }
-.ib-msgs audio { max-width: 100%; }
-.ib-msgs a { color: inherit; }
-.ib-ad { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); }
-.ib-ad img { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; }
-.ib-ad span { display: grid; min-width: 0; overflow-wrap: anywhere; }
-.ib-notes { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
-.ib-notes p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.ib-tagrow { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; align-items: center; }

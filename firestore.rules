@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'schedule.webname', 'web.cats', 'schedule.whatsapp', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'posters.names', 'prices.history', 'designs.gift', 'designs.editor', 'inbox', 'inbox.tags', 'inbox.tagset', 'inbox.notes', 'inbox.lead'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'schedule.webname', 'web.cats', 'schedule.whatsapp', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'posters.names', 'prices.history', 'designs.gift', 'designs.editor'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -846,36 +846,6 @@ service cloud.firestore {
         && (can('leads.edit') || resource.data.createdBy == request.auth.uid
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closed', 'nextOn', 'steps', 'updatedAt']));
       allow delete: if isOwner() || can('leads.delete');
-    }
-    // Inbox: chats with customers on Facebook and Instagram (src/data/inbox.ts). Only the engine (n8n "Static OS - Messages")
-    // adds chats and messages. 'Open the Inbox' reads them and marks them read; each of the team's own fields has its own
-    // permission and is changed alone. Notes only grow, one at a time, in the writer's own name. Nobody deletes a chat.
-    match /inbox/{id} {
-      function only(field) {
-        return request.resource.data.diff(resource.data).affectedKeys().hasOnly([field]);
-      }
-      function noteOk() {
-        let was = resource.data.notes;
-        let list = request.resource.data.notes;
-        let n = list[list.size() - 1];
-        return list.size() == was.size() + 1 && list.size() <= 200 && (was.size() == 0 || list[0:was.size()] == was)
-          && n.keys().hasOnly(['at', 'by', 'byName', 't']) && n.at is int && n.by == request.auth.uid
-          && n.byName is string && n.byName.size() <= 200 && n.t is string && n.t.size() > 0 && n.t.size() <= 1000;
-      }
-      allow read: if can('inbox');
-      allow update: if can('inbox')
-        && ((only('seenAt') && request.resource.data.seenAt == request.time)
-          || (only('tags') && can('inbox.tags') && request.resource.data.tags is list && request.resource.data.tags.size() <= 20)
-          || (only('leadId') && can('inbox.lead') && request.resource.data.leadId is string && request.resource.data.leadId.size() <= 40)
-          || (only('notes') && can('inbox.notes') && noteOk()));
-      match /old/{page} {
-        allow read: if can('inbox');
-      }
-    }
-    match /inboxSetup/tags {
-      allow read: if can('inbox');
-      allow create, update: if can('inbox') && can('inbox.tagset') && request.resource.data.keys().hasOnly(['items', 'at'])
-        && request.resource.data.items is list && request.resource.data.items.size() <= 60 && request.resource.data.at == request.time;
     }
     // Customers who filled in the checkout on static-eg.com and did not order (checkoutLeads/{C + the website's row id}).
     // Only the engine (n8n "Static OS - Checkout leads") adds them. 'See unfinished checkouts' reads them (roles saved
