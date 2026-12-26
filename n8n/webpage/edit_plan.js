@@ -71,6 +71,16 @@ if (c.action === 'rewrite') {
   else if (!/<h[1-6][^>]*>\s*Specifications/i.test(html) && (/<h[1-6][^>]*>\s*Specifications/i.test(before) || tokens.length)) error = 'The new text lost the Specifications, so it was not saved.';
   else if (tokens.length && lost.length > Math.max(1, tokens.length * 0.03)) error = 'The new text lost some specifications (' + lost.slice(0, 4).join(', ') + '), so it was not saved.';
   else {
+    // photos between the sections (like the MSI MAG 276QE27 page): when the text has none, the first two gallery photos
+    // go before "Why Choose" and before "Specifications"
+    if (!/<img\s/i.test(html) && (p.images || []).length) {
+      const g = p.images;
+      const nm = String(p.name || '').replace(/"/g, '&quot;');
+      const pic = (im) => '<p><a href="' + im.src + '"><img class="aligncenter size-full wp-image-' + im.id + '" src="' + im.src + '" alt="' + nm + '" /></a></p>\n';
+      const put = (re, im) => { const at = html.search(re); if (at >= 0) html = html.slice(0, at) + pic(im) + html.slice(at); };
+      put(/<h[1-6][^>]*>\s*Why Choose/i, g[0]);
+      put(/<h[1-6][^>]*>\s*Specifications/i, g[1] || g[0]);
+    }
     // links paragraph (category + brand pages on static-eg.com) before the Specifications, like new pages get
     const CAT_PATH = { 35: 'pc-components/motherboard', 38: 'pc-components/processors', 36: 'pc-components/graphic-card', 37: 'pc-components/ram', 40: 'pc-components/power-supply', 59: 'pc-components/cpu-cooling', 801: 'pc-components/cpu-cooling/air-cooler', 802: 'pc-components/cpu-cooling/liquide-cooler', 102: 'pc-components/fan', 130: 'pc-components/case', 23: 'monitors', 61: 'accessories/mouse', 62: 'accessories/headphones', 64: 'accessories/mouse-pad', 68: 'accessories/microphones', 74: 'accessories/thermal-paste', 129: 'accessories/keyboards', 803: 'accessories/fan-hub', 817: 'accessories/gamepad', 818: 'accessories/stand-and-arms', 819: 'accessories/speakers', 50: 'storage/ssd', 666: 'storage', 680: 'laptops' };
     const LABEL = { 35: 'motherboards', 38: 'processors', 36: 'graphics cards', 37: 'RAM kits', 40: 'power supplies', 59: 'CPU coolers', 801: 'air coolers', 802: 'liquid coolers', 102: 'case fans', 130: 'PC cases', 23: 'gaming monitors', 61: 'gaming mice', 62: 'headsets', 64: 'mouse pads', 68: 'microphones', 74: 'thermal pastes', 129: 'keyboards', 803: 'fan hubs', 817: 'gamepads', 818: 'monitor stands and arms', 819: 'speakers', 50: 'SSDs', 666: 'storage drives', 680: 'laptops' };

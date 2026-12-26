@@ -69,7 +69,7 @@ answers the page as it is now (`edit_answer.js`). Each saved change also gets a 
 | linkread | `prices.webpage.photos` | reads a pasted page (`link`; Link HTML, or Link Render in a browser) and answers `found` = its product photos (`link_photos.js`) |
 | linkadd | `prices.webpage.photos` | adds the ticked photo links (`urls`, one per line, max 20); n8n downloads each one (browser User-Agent + Referer; some maker hosts refuse WordPress) and uploads it to the media library (`main=1` = first, `replace=1` = only these, old photos leave the page) |
 | seo     | `prices.webpage.seo`    | name, slug, Rank Math focus / title / description, h4 heading   |
-| rewrite | `prices.webpage.text`   | Claude writes the description again from `note` in the new-page SEO layout (h2 name, overview, Why Choose, links, Specifications as `<p><strong>`), brand spelled officially (Asus -> ASUS, product name follows); kept only if every photo and every spec value with a number stays; adds the category/brand links paragraph and fills empty Rank Math focus/title/meta |
+| rewrite | `prices.webpage.text`   | Claude writes the description again from `note` in the MSI MAG 276QE27 page layout (centered h2 name, plain overview, photo, h2 Why Choose, links, photo, h2 Specifications with h3 groups and `<li><strong>Name:</strong> value`, never h1; Plan adds two gallery photos when the text has none), brand spelled officially (Asus -> ASUS, product name follows); kept only if every photo and every spec value with a number stays; adds the category/brand links paragraph and fills empty Rank Math focus/title/meta |
 
 Every change also needs `prices.edit`; the owner may do everything (`edit_check.js`).
 
