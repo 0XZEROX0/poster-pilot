@@ -2,7 +2,7 @@ import { BulkBar, BulkToggle, Pick, useBulk, type BulkAction } from './Bulk'
 import { nameOf, useProfiles } from '../data/profiles'
 import { CardSize } from './CardSize'
 import { useMemo, useState } from 'react'
-import { brandIndex, brandsOf, formatPrice, hasOffer, finishPatch, isBusy, isCurrentOffer, isFinishedOffer, isOverUnposted, isRedo, marketOf, matchesOffer, offerOf, offerPosterDone, priceIssues, priceOf, priceQuery, stageOf, titleOf, toNumber } from '../data/logic'
+import { brandIndex, brandsOf, formatPrice, hasOffer, finishPatch, isBusy, isCurrentOffer, isFinishedOffer, isOverUnposted, isRedo, marketOf, matchesOffer, offerOf, offerPosterDone, POST_STATES, postStateOf, priceIssues, priceOf, priceQuery, stageOf, titleOf, toNumber } from '../data/logic'
 import { allowed, backend, designer, isOwner, myId, myName, ownOffer, seesOffers } from '../data/store'
 import { findItem, offerCalc, offerLinesOf, offerTypeLabel, OFFER_TYPES, verdictOf } from '../data/offers'
 import { usePrices } from '../data/prices'
@@ -293,6 +293,7 @@ export function OffersView({ data, onOpen, part = 'designs' }: { data: Data; onO
   const [show, setShow] = useKept<Show>(`${k}.show`, '')
   const [brand, setBrand] = useKept(`${k}.brand`, '')
   const [type, setType] = useKept<string>('deals.type', '')
+  const [state, setState] = useKept('deals.state', '')
   // The offers being approved in the window that asks for their design style and caption layout.
   const [approving, setApproving] = useState<Post[] | null>(null)
   const [mode, setModeState] = useState(savedMode)
@@ -337,7 +338,15 @@ export function OffersView({ data, onOpen, part = 'designs' }: { data: Data; onO
   const typeLive = part === 'offers' ? keepPicks(type, (k) => types.some((x) => x.id === k)) : ''
   const typeOn = typeLive !== ''
   const okType = (p: Post) => picked(typeLive, p.offerType ?? '')
-  const found = all.filter((p) => okCategory(p) && okBrand(p) && okType(p) && matchesOffer(p, query))
+  // Where each offer's post stands (Offers only, perm 'offers.state'). A design that goes out in a post with others
+  // follows that post, like the label on its card.
+  const albumOf = (p: Post) => (p.album ? data.posts.find((x) => x.id === p.album) : undefined)
+  const mayState = part === 'offers' && allowed('offers.state')
+  const stateMap = new Map(mayState ? all.map((p) => [p.id, postStateOf(albumOf(p) ?? p)]) : [])
+  const states = POST_STATES.filter((x) => [...stateMap.values()].includes(x.id))
+  const stateLive = keepPicks(state, (v) => states.some((x) => x.id === v))
+  const okState = (p: Post) => picked(stateLive, stateMap.get(p.id) ?? '')
+  const found = all.filter((p) => okCategory(p) && okBrand(p) && okType(p) && okState(p) && matchesOffer(p, query))
   // A price search in the list order shows the closest price first.
   const want = priceQuery(query)
   const sorted = want !== null && order === 'list'
@@ -364,9 +373,10 @@ export function OffersView({ data, onOpen, part = 'designs' }: { data: Data; onO
   const swipe = active === 'designs' && mode === 'swipe'
   // Category numbers follow the Show choice and the search, so they count what picking them would list.
   const inShow = (p: Post) => matchesOffer(p, query) && (active ? inGroup[active](p) : !aside(p))
-  const forCategory = all.filter((p) => inShow(p) && okBrand(p) && okType(p))
-  const forBrand = all.filter((p) => inShow(p) && okCategory(p) && okType(p))
-  const forType = all.filter((p) => inShow(p) && okCategory(p) && okBrand(p))
+  const forCategory = all.filter((p) => inShow(p) && okBrand(p) && okType(p) && okState(p))
+  const forBrand = all.filter((p) => inShow(p) && okCategory(p) && okType(p) && okState(p))
+  const forType = all.filter((p) => inShow(p) && okCategory(p) && okBrand(p) && okState(p))
+  const forState = all.filter((p) => inShow(p) && okCategory(p) && okBrand(p) && okType(p))
   // Every brand any of these posts has, A to Z with Other last; each counts what picking it would show.
   const brandNames = [...new Set(all.flatMap((p) => brandMap.get(p.id)!))].sort((a, b) => (a === 'Other' ? 1 : b === 'Other' ? -1 : a.localeCompare(b)))
   const bulk = useBulk(swipe ? [] : listed.map((p) => p.id))
@@ -402,7 +412,7 @@ export function OffersView({ data, onOpen, part = 'designs' }: { data: Data; onO
   const card = (p: Post) => designsAll.includes(p) ? <ReviewCard post={p} onOpen={onOpen} />
     : buildingAll.includes(p) ? <BuildingCard post={p} onOpen={onOpen} />
     : skippedAll.includes(p) ? <SkippedCard post={p} onOpen={onOpen} />
-    : currentAll.includes(p) || finishedAll.includes(p) ? <CurrentOfferCard post={p} album={p.album ? data.posts.find((x) => x.id === p.album) : undefined} onOpen={onOpen} products={data.products} />
+    : currentAll.includes(p) || finishedAll.includes(p) ? <CurrentOfferCard post={p} album={albumOf(p)} onOpen={onOpen} products={data.products} />
     : <OfferCard post={p} onOpen={onOpen} noBefore={priceIssues(p, data.products).missing} products={data.products} onApprove={(x) => setApproving([x])} />
   const cards = (list: Post[]) => <div className="cards">{list.map((p) => <Pick key={p.id} bulk={bulk} id={p.id} show={actions.length > 0}>{card(p)}</Pick>)}</div>
   const group = (id: Exclude<Show, ''>, title: string) => lists[id].length > 0 && (
@@ -415,11 +425,11 @@ export function OffersView({ data, onOpen, part = 'designs' }: { data: Data; onO
   // The search and filters are kept between visits, so say plainly when they hide part of the list (the menu number
   // counts everything), with one button that shows it all again.
   const scopeTotal = active ? totals[active] : all.filter((p) => !aside(p)).length
-  const narrowed = Boolean(query.trim()) || categoryOn(all, category) || brandOn || typeOn
+  const narrowed = Boolean(query.trim()) || categoryOn(all, category) || brandOn || typeOn || stateLive !== ''
   const hiddenNote = narrowed && listed.length < scopeTotal && (
     <p className="filter-note" role="status">
       <span>{query.trim() ? tn('Showing %shown of %total: the search "%q" and filters hide the rest.', { shown: listed.length, total: scopeTotal, q: query.trim() }) : tn('Showing %shown of %total: the filters hide the rest.', { shown: listed.length, total: scopeTotal })}</span>
-      <button className="link" onClick={() => { setQuery(''); setCategory(''); setBrand(''); setType('') }}>{t('Show all')}</button>
+      <button className="link" onClick={() => { setQuery(''); setCategory(''); setBrand(''); setType(''); setState('') }}>{t('Show all')}</button>
     </p>
   )
   return (
@@ -443,6 +453,10 @@ export function OffersView({ data, onOpen, part = 'designs' }: { data: Data; onO
         {part === 'offers' && types.length > 0 && (
           <FilterPick multi label={t('Kind of offer')} value={typeLive} onChange={setType}
             options={[{ value: '', label: t('All kinds'), count: forType.length }, ...types.map((x) => ({ value: x.id, label: t(x.label), count: forType.filter((p) => p.offerType === x.id).length }))]} />
+        )}
+        {states.length > 0 && (
+          <FilterPick multi label={t('Post state')} value={stateLive} onChange={setState}
+            options={[{ value: '', label: t('All states'), count: forState.length }, ...states.map((x) => ({ value: x.id, label: t(x.label), count: forState.filter((p) => stateMap.get(p.id) === x.id).length }))]} />
         )}
         <CategoryPick posts={forCategory} from={all} value={category} onChange={setCategory} />
         {brandNames.length > 1 && (

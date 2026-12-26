@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BUILD_OFFER_MAX, cheapestHit, giftLine, offerBuildOf, offerCalc, offerCost, offerLinesOf, verdictOf } from '../src/data/offers'
-import { finishPatch, isCurrentOffer, isFinishedOffer, isOffPlanner, offerPosterDone } from '../src/data/logic'
+import { finishPatch, isCurrentOffer, isFinishedOffer, isOffPlanner, offerPosterDone, postStateOf } from '../src/data/logic'
 import { canGoTogether, plannerLists } from '../src/data/together'
 import { demoPosts } from '../src/data/demo'
 import { describe as historyOf } from '../src/data/history'
@@ -40,6 +40,22 @@ describe('offer calculation', () => {
   })
   it('writes the gift line', () => {
     expect(giftLine(1000)).toBe('Free with any order above 1,000 EGP')
+  })
+})
+
+describe('post state filter', () => {
+  it('names where the post of an offer stands', () => {
+    const base = { ...demoPosts().find((p) => p.offerType === 'hardware' && p.fbStatus === 'Scheduled')! }
+    const free = { ...base, postDate: '', postTime: '', scheduledFor: '', fbPostId: '', fbStatus: 'Waiting for Post date and Post time' }
+    expect(postStateOf(base)).toBe('scheduled')
+    expect(postStateOf(free)).toBe('time')
+    expect(postStateOf({ ...free, postNow: 'yes' })).toBe('scheduled')
+    expect(postStateOf({ ...free, feedback: 'Cancel' })).toBe('scheduled')
+    expect(postStateOf({ ...free, feedback: '' })).toBe('review')
+    expect(postStateOf({ ...free, feedback: 'ignore' })).toBe('skipped')
+    expect(postStateOf({ ...base, fbStatus: 'Published' })).toBe('posted')
+    expect(postStateOf({ ...base, fbStatus: 'Published', takeDown: 'done' })).toBe('removed')
+    expect(postStateOf({ ...free, offer: 'Rejected' })).toBeNull()
   })
 })
 
