@@ -2930,6 +2930,7 @@ export const ar: Record<string, string> = {
   'Offer approved. It went to Designer for its poster and stays under Current offers.': 'تمت الموافقة على العرض. انتقل إلى المصمم لعمل البوستر ويبقى ضمن العروض الحالية.',
   'No offers yet. Press New offer to put one together: it shows here, added up and compared with the competitors. Once approved it stays here as a current offer until it is finished.': 'لا توجد عروض بعد. اضغط عرض جديد لعمل عرض: يظهر هنا محسوبًا ومقارنًا بالمنافسين. وبعد الموافقة يبقى هنا كعرض حالي حتى يتم إنهاؤه.',
   'It also leaves the current offers on the Offers page.': 'سيختفي أيضًا من العروض الحالية في صفحة العروض.',
+  'Waiting in Designer': 'في انتظار المصمم',
   'Post state': 'حالة البوست',
   'All states': 'كل الحالات',
   'Post state filter in Offers': 'فلتر حالة البوست في العروض',

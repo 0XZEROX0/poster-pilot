@@ -6,8 +6,8 @@ import { Poster } from './Poster'
 import { ResultsLine } from './Results'
 import { Chip, Icon, dayLabel, timeLabel } from './ui'
 
-/** A post's state as one small coloured label. */
-export function StageChip({ post }: { post: Post }) {
+/** A post's state as one small coloured label. `offers`: on the Offers page, where a design to review is one that waits in Designer. */
+export function StageChip({ post, offers }: { post: Post; offers?: boolean }) {
   const stage = stageOf(post)
   const when = whenOf(post)
   if (stage === 'offer') return <Chip tone="warn">{t(post.offer === 'Rejected' ? 'Offer sent back' : 'Waiting for offer approval')}</Chip>
@@ -26,7 +26,7 @@ export function StageChip({ post }: { post: Post }) {
   if (stage === 'scheduled' && post.kind && /^posting/i.test(post.igStatus)) return <Chip tone="info">{t('Posting now')}</Chip>
   if (stage === 'scheduled' && post.kind && !placesOf(post).includes('fb')) return when ? <Chip tone="good">{dayLabel(when.date)} · {timeLabel(when.time)}</Chip> : <Chip tone="warn">{t('Needs a time')}</Chip>
   if (stage === 'scheduled') return when && post.fbStatus === 'Scheduled' ? <Chip tone="good">{dayLabel(when.date)} · {timeLabel(when.time)}</Chip> : <Chip tone="warn">{t(when ? 'Being scheduled' : 'Needs a time')}</Chip>
-  return <Chip tone="warn">{t('To review')}</Chip>
+  return <Chip tone="warn">{t(offers ? 'Waiting in Designer' : 'To review')}</Chip>
 }
 
 /** The price on a product post; the kind of post (and where it goes) on a text, photo or video post. */
