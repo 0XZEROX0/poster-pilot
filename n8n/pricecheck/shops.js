@@ -47,10 +47,11 @@ function siteOf(url) {
   return m[1].toLowerCase() + '://' + host;
 }
 
-// The shops to ask, from the catalog/shops document (read by the node before this one). No document yet = the 8 first shops.
+// The shops to ask, from the catalog/shops document (read by the node before this one).
 function shopsFrom(doc) {
   const f = doc && doc.fields && doc.fields.shops && doc.fields.shops.mapValue && doc.fields.shops.mapValue.fields;
-  if (!f) return DEFAULT_SHOPS.map((s, i) => ({ ...s, n: i, on: true }));
+  // Shop list not readable: stop this run (the error workflow alerts) instead of using the 8 first shops.
+  if (!f) throw new Error('Read shop list failed or catalog/shops has no shops. Run stopped; nothing saved.');
   const val = v => !v ? undefined : 'stringValue' in v ? v.stringValue : 'booleanValue' in v ? v.booleanValue : 'integerValue' in v ? Number(v.integerValue) : 'doubleValue' in v ? Number(v.doubleValue) : undefined;
   return Object.entries(f).map(([id, v]) => {
     const g = (v.mapValue && v.mapValue.fields) || {};

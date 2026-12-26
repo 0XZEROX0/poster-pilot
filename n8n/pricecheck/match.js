@@ -3,13 +3,18 @@
 // (Static OS - Competitor Prices, cBTEsBYTVhNS8p7q: offers-head.js + match.js + shops.js + offers-tail.js) and the
 // price list check (check-head.js + match.js + shops.js + check-tail.js). `node build.cjs --code offers|check` prints
 // a node's code. When a rule changes, raise the rules version in both checks
-// (price list: Settings.matchVersion; offers: MATCH_VERSION in offers-head.js). Rules version now 16.
+// (price list: Settings.matchVersion; offers: MATCH_VERSION in offers-head.js). Rules version now 17.
 // Needs `sd` (workflow static data) and `this.helpers` (n8n Code node).
 const SIGMA_CACHE = 12 * 3600 * 1000;
 const norm = s => ' '+String(s||'').toLowerCase().replace(/\buitra\b/g,'ultra').replace(/\bwi[\s-]*fi(?=\b|\d)/g,'wifi').replace(/\bwifi(\d)/g,'wifi $1').replace(/[^a-z0-9]+/g,' ').trim()+' ';
 const words = s => String(s||'').toLowerCase().replace(/\buitra\b/g,'ultra').replace(/[()\[\],\/″"]/g,' ').split(/\s+/).filter(Boolean);
 const SKIP = new Set(['tray','box','mpk','mhz','gen4','gen5','nvme','80','80+','gold','bronze','full','modular','pcie','atx','5.1','3.1','fast','ips','qhd','fhd','cpu','liquid','cooler','mm','edition','gaming','processor','core','intel','amd','wifi7','wifi6e','3x','2x','tg','ddr4','ddr5','d4','oc','argb','rgb','black','white']);
 const isCap = t => /^\d+(gb|tb|g|w)$/.test(t) || /^\d+x\d+$/.test(t);
+// Sizes, speeds and plain numbers: not enough on their own to say two products are the same.
+const isSpec = t => (t = String(t).replace(/ /g, ''), isCap(t) || /^\d+(\.\d+)?(x\d+)?(gb|tb|g|t|w|mt|mts|mhz|hz|ms|mm|v|rpm|inch)?$/.test(t) || /^\d+x\d+(gb|g)$/.test(t) || /^(cl|pc|ddr|gddr|lpddr)\d+/.test(t) || /^m\.?2$/.test(t));
+// Known brands (with other spellings). The first one in our name must be in the shop's name.
+const BRANDS = [['asus','rog'],['gigabyte','aorus'],['msi'],['asrock'],['biostar'],['intel'],['amd'],['wd','western digital'],['samsung'],['kingston'],['hyperx'],['corsair'],['g skill','gskill'],['teamgroup','team group','t force','tforce'],['adata','xpg'],['lexar'],['hiksemi','hikvision'],['crucial'],['seagate'],['toshiba'],['sandisk'],['pny'],['patriot'],['netac'],['kioxia'],['transcend'],['apacer'],['silicon power'],['antec'],['lian li','lianli'],['cooler master','coolermaster'],['deepcool','deep cool'],['thermalright'],['be quiet'],['seasonic','sea sonic'],['nzxt'],['xigmatek'],['darkflash','dark flash'],['montech'],['fractal'],['phanteks'],['noctua'],['arctic'],['thermaltake'],['aerocool'],['fantech'],['redragon'],['logitech'],['razer'],['steelseries'],['zotac'],['palit'],['inno3d'],['sapphire'],['powercolor'],['xfx'],['galax'],['gainward'],['colorful'],['evga'],['benq'],['aoc'],['lg'],['viewsonic'],['philips'],['dell'],['hp'],['lenovo'],['acer'],['fsp'],['super flower'],['1stplayer'],['gamemax'],['arktek'],['id cooling'],['jungle leopard'],['ctrl'],['metaphyuni'],['polartherm'],['thermal grizzly'],['havit'],['gamdias'],['marvo'],['rapoo'],['a4tech'],['onikuma'],['ugreen'],['tp link'],['d link'],['mercusys'],['tenda']];
+function brandOf(name){ const O = norm(name); let best = null, at = 1e9; for (const b of BRANDS) for (const a of b) { const i = O.indexOf(' '+a+' '); if (i >= 0 && i < at) { at = i; best = b; } } return best; }
 function keyTokens(name){
   const w = words(name).map((t,i,a)=> (/\d/.test(t) && /^[a-z]$/.test(a[i+1]||'')) ? t+' '+a[i+1] : t);
   return w.filter(t => /\d/.test(t) && !SKIP.has(t) && !/^\d+hz$/.test(t) && !/^cl\d+$/.test(t) && !/^\d+mhz$/.test(t) && !/^\d+mt\/s$/.test(t) && !/^\d+(\.\d+)?ms$/.test(t) && !(/^\d+$/.test(t) && Number(t)<100) && !/^\d+mm$/.test(t));
@@ -42,6 +47,32 @@ const pack = s => /\bmpk\b/i.test(s) ? 'MPK' : /\btray\b/i.test(s) ? 'tray' : /\
 // Tray (Sigma also writes TREY), OEM and MPK, with or without a fan, are one group: the tray. A name without any of these words is the box.
 const cpuPackOf = s => / (tray|trey|oem|mpk) /.test(s) ? 'tray' : 'box';
 const isCpuName = name => { const O = norm(name); return / (ryzen|core ultra|core i[3579]|i[3579] \d{4,5}[a-z]*|xeon|pentium|celeron|athlon|threadripper|processor) /.test(O) && !/ (cooler|fan|fans|aio|heatsink|liquid|paste|motherboard|board) /.test(O); };
+// ---------- motherboard names ----------
+// The words after the chipset are the board's model: B550M-K and B550M-K ARGB, B850 MAX GAMING WIFI and the same with W
+// (white), B550M-A and B550M-A (WI-FI) are different boards. Any word there that only one of the two names has means
+// another board. Only words that shops add as a description are left out.
+const BOARD_SAYS = new Set(['motherboard','motherboar','mainboard','board','desktop','ddr4','ddr5','d4','d5','rev','version','ver','new','original','matx','atx','m','micro','mini','itx','eatx','socket','chipset','supports','support','series','gen','usb','hdmi','pcie','lan','the','and','for','with','ready','asus','gigabyte','msi','asrock','biostar','rog','tuf','aorus','prime','intel','amd','gaming','wifi','ax','ac','be','max','ryzen']);
+const isBoardName = s => { const O = norm(s); return / (asus|rog|gigabyte|aorus|msi|asrock|biostar) /.test(O) && / [abhxz][4-9][1-9]0[a-z]? /.test(O) && !/ (cooler|psu|case|monitor|laptop|power supply|processor|ryzen|core) /.test(O); };
+// Lights a board only supports or has sockets for (ARGB header, Aura Sync RGB support) are not part of its name.
+const boardText = s => String(s).replace(/\bw\/(?=\s|\w)/gi,' with ').replace(/\(\s*(wi-?fi(?: ?\d+e?)?|a-?rgb|white|w)\s*\)/gi,' $1 ').replace(/\b(?:\d+ ?x ?)?(?:addressable )?a?-?rgb(?: gen ?\d)? (?:headers?|support|sync|lighting|ready|connectors?)\b/gi,' ').replace(/\ba-rgb\b/gi,'argb').replace(/\bwf(\d+e?)\b/gi,'wifi $1').replace(/\bg5\b/gi,'gen5');
+// The part of the name after the chipset: all of it, and up to where the shop starts describing the board.
+function boardName(name){
+  const H = norm(headOf(boardText(name)).split(/:\s/)[0]), cm = H.match(/ [abhxz][4-9][1-9]0[a-z]? /);
+  const full = cm ? H.slice(cm.index + cm[0].length - 1) : ' ';
+  return { full, short: full.replace(/ (intel|amd|core|ryzen|lga ?\d*|am[45]|socket|motherboar|motherboard|mainboard|atx|matx|micro|mini itx|m atx|high|dual|reliable|stable|premium|powerful|durable|ultra durable) .*$/, ' ') };
+}
+function boardWords(name){
+  const { full, short } = boardName(name);
+  const out = short.trim().split(' ').filter(w => w && !BOARD_SAYS.has(w) && !/^\d+e?$/.test(w) && !/^(gen|wifi|lga|ddr)\d*e?$/.test(w));
+  // ARGB is also looked for later in the short name (B550M-K Micro-ATX ARGB Motherboard).
+  if (/ argb /.test(full) && !out.includes('argb')) out.push('argb');
+  return out;
+}
+function boardDiff(ours, title){
+  const a = boardWords(ours), b = boardWords(title), T = norm(boardText(title)), O = norm(boardText(ours));
+  const joined = (list, w) => list.join('').includes(w); // H610M K = H610M-K, DS3H = DS 3H
+  return a.filter(w => !T.includes(' '+w+' ') && !joined(b, w)).concat(b.filter(w => !O.includes(' '+w+' ') && !joined(a, w)));
+}
 function judge(ours, title){
   const O = norm(ours);
   let H = norm(headOf(title)).replace(/ dual (m 2|fan|fans|bios|chamber) /g,' ');
@@ -53,6 +84,9 @@ function judge(ours, title){
   if (/\bused\b|refurb|open box/i.test(title)) return { ok:false, why:'used' };
   const miss = keyTokens(ours).filter(k => !hasTok(title, k, ours));
   if (miss.length) return { ok:false, why:'missing '+miss.join(','), capOnly: miss.every(isCap) };
+  // No known brand and only sizes/speeds (64GB DDR5 6000MT/s): too weak to match anything.
+  const bo = brandOf(ours);
+  if (!bo && keyTokens(ours).every(isSpec)) return { ok:false, why:'no brand or model in our name' };
   // A name with no model code (only a size like 750W or 8GB) must have its other words in the shop's name, e.g. Valkyrie.
   if (!keyTokens(ours).some(t => !isCap(t))) {
     const GENERIC = new Set(['wireless','bluetooth','tri','mode','fan','fans','lcd','type','typec','desktop','memory','dimm','ram','motherboard','monitor','keyboard','mouse','power','supply','case','the','and','with','for','plus','led','usb','wired','mechanical','silver','platinum','titanium','dgt']);
@@ -78,13 +112,20 @@ function judge(ours, title){
     if (gen5(O) && !gen5(norm(title))) return { ok:false, why:'not GEN5' };
     if (!gen5(O) && gen5(H)) return { ok:false, why:'GEN5 model' };
   }
+  if (isBoardName(ours)) {
+    const wifi = s => / (wifi\d*e?|ax|ac) /.test(s), OB = norm(boardText(ours)), TB = norm(boardText(title));
+    if (wifi(OB) && !wifi(TB)) return { ok:false, why:'no Wi-Fi' };
+    if (!wifi(OB) && wifi(boardName(title).short)) return { ok:false, why:'Wi-Fi model' };
+    const d = boardDiff(ours, title);
+    if (d.length) return { ok:false, why:'different board ('+d.join(',')+')' };
+  }
   // Memory type (D4/DDR4 vs D5/DDR5) must agree: a board name with D4 is a different board from the one without.
   const mem = s => / (d4|ddr4) /.test(s) ? 'd4' : / (d5|ddr5) /.test(s) ? 'd5' : '';
   const mO = mem(O), mT = mO ? (mem(H) || mem(norm(title))) : mem(H);
   if (mO && mT && mO !== mT) return { ok:false, why:'different memory type ('+mT+')' };
   const memDiff = mO === 'd4' ? mT !== 'd4' : mT === 'd4';
-  const brand = words(ours)[0]; const BR = { wd:['wd','western digital'], gigabyte:['gigabyte','aorus'] };
-  if (!(BR[brand]||[brand]).some(b => norm(title).includes(' '+b+' '))) return { ok:false, why:'other brand' };
+  const brand = norm(words(ours)[0]).trim();
+  if (!(bo || [brand]).some(b => norm(title).includes(' '+b+' '))) return { ok:false, why:'other brand' };
   const diff = SERIES.filter(v => v!=='gaming' && (O.includes(' '+v+' ') ? !norm(title).includes(' '+v+' ') : H.includes(' '+v+' ')));
   // Motherboards: the series name (AORUS ELITE, EAGLE, UD, PRIME, TUF...) is the model, so any difference means another board.
   if (diff.length && (/ [abhxz][4-9][1-9]0[a-z]? /.test(O) || / motherboard /.test(O)) && !/ (processor|cpu|ryzen|core) /.test(O)) return { ok:false, why:'different board ('+diff.join(',')+')' };
@@ -228,7 +269,9 @@ async function sigma(q, ours){
 
 // One item at every shop: the cheapest same product per shop (in stock first; out of stock is still shown, marked).
 // The shops are asked at the same time (each shop still gets its requests one after another, with pauses).
-async function checkShop(shop, fn, name, q, rq){
+// A competitor price below half or above double ours is a wrong match or a wrong price, so it is dropped.
+const sane = (price, ours) => price > 0 && (!ours || (price >= ours * 0.5 && price <= ours * 2));
+async function checkShop(shop, fn, name, q, rq, ours){
   // The fuller name first (Z890 AORUS ELITE), so the right product is in the shop's first results; the short code if that finds nothing.
   let res = await fn(rq, name); await sleep(600);
   if (!res.err && !res.items.length && rq !== q) { res = await fn(q, name); await sleep(600); }
@@ -237,14 +280,14 @@ async function checkShop(shop, fn, name, q, rq){
   const judged = res.items.filter(x => x.price && x.price > 50).map(it => ({ it, j: judge(name, it.title) }));
   const pick = list => { const ok = list.filter(x => x.it.inStock !== false).sort((a,b)=>a.it.price-b.it.price); return ok[0] || list.sort((a,b)=>a.it.price-b.it.price)[0]; };
   // Look-alikes are never saved or shown (the user asked for exact matches only).
-  const e = pick(judged.filter(x => x.j.ok && !x.j.similar));
-  if (!e) return { shop };
+  const e = pick(judged.filter(x => x.j.ok && !x.j.similar && sane(x.it.price, ours)));
+  if (!e) return { shop, empty: !res.items.length };
   const h = { shop, price: e.it.price, inStock: e.it.inStock, title: String(e.it.title).slice(0,160), url: e.it.url }; if (e.j.why) h.note = e.j.why;
   return { shop, hit: h };
 }
-async function checkItem(name){
+async function checkItem(name, ours){
   const q = query(name), rq = richQuery(name);
-  const res = await Promise.all(SHOPS.map(([shop, fn]) => checkShop(shop, fn, name, q, rq).catch(() => null)));
+  const res = await Promise.all(SHOPS.map(([shop, fn]) => checkShop(shop, fn, name, q, rq, ours).catch(() => null)));
   const ok = res.filter(Boolean);
-  return { exact: ok.filter(r => r.hit).map(r => r.hit), similar: [], answered: ok.map(r => r.shop) };
+  return { exact: ok.filter(r => r.hit).map(r => r.hit), similar: [], answered: ok.map(r => r.shop), empty: ok.filter(r => r.empty).map(r => r.shop) };
 }
