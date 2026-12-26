@@ -3,7 +3,7 @@
 // (Static OS - Competitor Prices, cBTEsBYTVhNS8p7q: offers-head.js + match.js + shops.js + offers-tail.js) and the
 // price list check (check-head.js + match.js + shops.js + check-tail.js). `node build.cjs --code offers|check` prints
 // a node's code. When a rule changes, raise the rules version in both checks
-// (price list: Settings.matchVersion; offers: MATCH_VERSION in offers-head.js). Rules version now 17.
+// (price list: Settings.matchVersion; offers: MATCH_VERSION in offers-head.js). Rules version now 18.
 // Needs `sd` (workflow static data) and `this.helpers` (n8n Code node).
 const SIGMA_CACHE = 12 * 3600 * 1000;
 const norm = s => ' '+String(s||'').toLowerCase().replace(/\buitra\b/g,'ultra').replace(/\bwi[\s-]*fi(?=\b|\d)/g,'wifi').replace(/\bwifi(\d)/g,'wifi $1').replace(/[^a-z0-9]+/g,' ').trim()+' ';
@@ -73,6 +73,73 @@ function boardDiff(ours, title){
   const joined = (list, w) => list.join('').includes(w); // H610M K = H610M-K, DS3H = DS 3H
   return a.filter(w => !T.includes(' '+w+' ') && !joined(b, w)).concat(b.filter(w => !O.includes(' '+w+' ') && !joined(a, w)));
 }
+// ---------- every other product (cases, coolers, cards, power supplies, SSDs...) ----------
+// Antec C5 and C5 Curve, C6 Curve and C6 Wood, Core Reactor II and II VE, Aqua Elite 360 V3 and V6 are different products.
+// SAYS: words that only describe a product (what it is, colour, size, praise). Every other word is part of the model.
+const SAYS = new Set(('the and with for of in on by to up a an new best original genuine edition version ver series model rev x cm mm m g inch in k s gb tb mb bk al wt handle combo global sff ' +
+  'argb rgb frgb addressable led lighting light lights infinity mirror pwm fan fans pack pcs pc reverse reversed standard blade included includes pre installed remote controller smart link easy clip daisy chain hub port ' +
+  'black white silver grey gray pink red blue green colour color dark arctic snow ' +
+  'case cases chassis computer tower mid full micro mini atx matx eatx itx e gaming gamer tempered glass tg panel side panels front type typec c usb btf support supports ready digital lcd dgt display screen temp temperature steel airflow high vertical ' +
+  'cpu cooler cooling cooled liquid water hydro aio all one heatsink heat pipe pipes heatpipe heatpipes tdp radiator pump gen system dual single triple twin thermal paste grease putty compound direct touch copper base performance compact ' +
+  'intel amd nvidia geforce radeon ryzen graphics graphic card cards gpu video vga oc overclocked overclock advanced pcie pci express architecture ' +
+  'psu power supply unit watt watts modular non fully semi plus gold bronze platinum certified certification true rated braided cables cable tray box flat ' +
+  'ssd nvme internal solid state drive sata nand interface consumer spreader heatspreader storage ' +
+  'ram memory desktop udimm dimm module kit dram cl xmp expo ' +
+  'monitor qhd fhd uhd wqhd ips va tn oled woled qd fast hz ms hdr essential ' +
+  'mouse mousepad pad keyboard headset gamepad shooter wired wireless bluetooth tri mode waterproof rubber thickness arm desk mount spring gas vesa frame contact durable hydraulic bearing ' +
+  'premium ultimate reliable powerful superior optimized panoramic').split(' '));
+// Where the model part of a shop's name ends: the first word that says what the product is or lists its details.
+const SAYS_FROM = /^(argb|rgb|frgb|case|chassis|mid|full|micro|mini|atx|matx|eatx|cpu|liquid|water|aio|all|cooler|cooling|air|heatsink|graphics?|gpu|card|monitor|power|psu|supply|ssd|nvme|pcie|pci|sata|gddr\w*|ddr\w*|thermal|fans?|with|for|\d+w|\d+mm|\d+gb?|\d+tb|80|gold|bronze|inch|usb|wired|wireless|memory|black|white)$/;
+const saysText = s => norm(String(s).replace(/\bwave ?\(s\)/gi,'wave sata').replace(/™|®|&#\d+;/g,' ').replace(/\bfixed ?rgb\b/gi,'frgb').replace(/\bnon[- ]?a?rgb\b/gi,'nonrgb').replace(/\((s|p)\)/gi,' ').replace(/sata iii\b/gi,'sata').replace(/\bcorereactor\b/gi,'core reactor').replace(/\bcurved?\b/gi,'curve').replace(/\bair(?=[ -]?(cpu|cooler|cooling|flow)\b)/gi,' ').replace(/(\d)R\b/g,'$1 r').replace(/(\b\w*\d\w*)-R\b/g,'$1'));
+const typeOf = s => / (case|chassis) .* (psu|power supply) | (psu|power supply) .* case /.test(s) ? '' : / (graphics?|rtx|gtx|rx) /.test(s) ? 'card' : / (monitor) (?!arm|stand)/.test(s) ? 'monitor' : / (cooler|aio) /.test(s) ? 'cooler' : / (case|chassis) /.test(s) && !/ (fan|fans) case /.test(s) ? 'case' : / (psu|power supply) /.test(s) || (/ \d+w /.test(s) && / (bronze|gold|platinum|80 plus) /.test(s)) ? 'psu' : / (dimm|udimm|sodimm|ram|memory|ddr\d) /.test(s) ? 'ram' : / ssd /.test(s) ? 'ssd' : '';
+// The number of fans a case comes with (4 Fan, 7 ARGB Fans), never "up to 8 fans" or "3 x 120mm".
+const fanCount = s => { const m = s.replace(/ up to \d+ /g,' ').match(/ (\d) (?:x )?(?:argb |frgb |rgb |pwm |pre installed )*fans? /); return m ? Number(m[1]) : 0; };
+const PSU_WATTS = / ([4-9]\d\d|1[0-6]\d\d) ?w /;
+function otherModel(ours, title){
+  const A = saysText(ours), T = saysText(title);
+  let H = saysText(headOf(title).split(/:\s/)[0]);
+  const tA = typeOf(A), tT = typeOf(H);
+  const brand = new Set((brandOf(ours)||[]).concat(words(ours)[0]).join(' ').split(' '));
+  const has = (s, w) => s.includes(' '+w+' ') || (w.length > 3 && s.replace(/ /g,'').includes(w));
+  const isModel = w => !SAYS.has(w) && !brand.has(w) && !/\d/.test(w);
+  // Each model word of ours must be in the shop's name.
+  const out = A.trim().split(' ').filter(w => isModel(w) && !has(T, w));
+  // Model words in the shop's name, after the first word of our model and before its description, that we do not have.
+  const aw = new Set(A.trim().split(' ').filter(w => !brand.has(w) && !SAYS.has(w)));
+  // A name that opens with advertising (Maximize Cooling with the Antec Flux Mesh) has its model further on.
+  if (!H.trim().split(' ').some(w => aw.has(w))) H = T;
+  const h = H.trim().split(' '), first = h.findIndex(w => aw.has(w)), from = first >= 0 && typeOf(A) === 'ram' ? 0 : first;
+  const frame = / frame /.test(A);
+  if (from >= 0 && !frame) for (const w of h.slice(from + 1)) { if (w !== 'air' && SAYS_FROM.test(w)) break; if (isModel(w) && !has(A, w)) out.push(w); }
+  // V2, V3... is a newer model wherever it stands in the short name.
+  if (!frame) for (const v of H.match(/ v[2-9](?= )/g) || []) if (!A.includes(v+' ')) out.push(v.trim());
+  if (/ curve /.test(T) && !/ curve /.test(A) && !/ monitor /.test(T)) out.push('curved');
+  // No lights / lights, and fixed lights / addressable lights.
+  if ((/ nonrgb /.test(T) && / a?rgb /.test(A)) || (/ nonrgb /.test(A) && / a?rgb /.test(T) && !/ nonrgb /.test(T))) out.push('lights');
+  if ((/ frgb /.test(H) && / argb /.test(A) && !/ frgb /.test(A)) || (/ frgb /.test(A) && / argb /.test(H) && !/ frgb /.test(T))) out.push('fixed lights');
+  // Fans sold with a standard or a reverse blade.
+  if ((/ standard blade /.test(A) && / reversed? /.test(T) && !/ standard /.test(T)) || (/ reverse /.test(A) && / standard blade /.test(T) && !/ reversed? /.test(T))) out.push('other blade');
+  if (tA && tT && tA !== tT && !/\+/.test(ours)) out.push('not a '+tA);
+  if (tA !== 'case' && typeOf(T) === 'cooler') {
+    if (/ lcd /.test(A) && !/ (lcd|screen|display) /.test(T)) out.push('no LCD');
+    if (/ lcd /.test(H) && !/ (lcd|screen|display|vision|digital|dgt) /.test(A)) out.push('LCD');
+  }
+  if (tA === 'case' || tT === 'case' || (!tA && fanCount(A))) {
+    const a = fanCount(A), b = fanCount(T);
+    if (a && b && a !== b) out.push(b+' fans');
+    // A case sold together with a power supply is not the case alone.
+    if (PSU_WATTS.test(T) && !PSU_WATTS.test(A)) out.push('with power supply');
+  }
+  if (tA === 'card' && / gaming oc /.test(A) !== / gaming oc /.test(H) && / windforce /.test(A+H)) out.push('GAMING OC');
+  if (tA === 'ram') {
+    if (/ (sodimm|so dimm|laptop) /.test(T) && !/ (sodimm|so dimm|laptop) /.test(A)) out.push('laptop memory');
+    const mhz = s => { const m = s.match(/ (?:ddr\d )?(\d{4}) ?(?:mhz|mt|hz) /) || s.match(/ ddr\d (\d{4}) /); return m ? m[1] : ''; };
+    if (mhz(A) && mhz(T) && mhz(A) !== mhz(T)) out.push(mhz(T)+' MHz');
+  }
+  if (/ nvme /.test(A) && / sata /.test(T) && !/ nvme /.test(T)) out.push('SATA');
+  if (/ sata /.test(A) && / nvme /.test(T) && !/ sata /.test(T)) out.push('NVMe');
+  return out;
+}
 function judge(ours, title){
   const O = norm(ours);
   let H = norm(headOf(title)).replace(/ dual (m 2|fan|fans|bios|chamber) /g,' ');
@@ -118,6 +185,10 @@ function judge(ours, title){
     if (!wifi(OB) && wifi(boardName(title).short)) return { ok:false, why:'Wi-Fi model' };
     const d = boardDiff(ours, title);
     if (d.length) return { ok:false, why:'different board ('+d.join(',')+')' };
+  }
+  else if (!isCpuName(ours)) {
+    const d = otherModel(ours, title);
+    if (d.length) return { ok:false, why:'different product ('+d.join(',')+')' };
   }
   // Memory type (D4/DDR4 vs D5/DDR5) must agree: a board name with D4 is a different board from the one without.
   const mem = s => / (d4|ddr4) /.test(s) ? 'd4' : / (d5|ddr5) /.test(s) ? 'd5' : '';
