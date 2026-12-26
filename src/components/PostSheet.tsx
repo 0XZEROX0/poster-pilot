@@ -67,22 +67,22 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
    * A new list of products for the offer. Each item gets its place again (1, 2, 3...), so the poster shows them in this
    * order, and Price before is worked out from the price list the same way the engine does (unless the person typed one).
    */
-  function setItems(items: PostItem[]) {
+  function setItems(items: PostItem[], keepPrice = false) {
     const next = items.map((it, i) => ({ ...it, slot: i + 1 }))
     const unchanged = same(next.map(({ category, name }) => [category, name]), post.items.map(({ category, name }) => [category, name]))
     const auto = unchanged ? post.priceBefore : listPriceOf(next, data.products, post.variants).priceBefore
-    setDraft((d) => ({ ...d, items: unchanged ? post.items : next, ...(ownBefore ? {} : { priceBefore: auto }) }))
+    setDraft((d) => ({ ...d, items: unchanged ? post.items : next, ...(ownBefore || keepPrice ? {} : { priceBefore: auto }) }))
     setSwapping(-1)
     setAdding(false)
   }
   // A product from the list in place of item i: its photo choices start again; a version name is kept only for the same product.
   const fresh = (p: Product, old?: PostItem): PostItem => ({ category: p.category, name: p.name, manualPhoto: '', nextPhoto: false, ...(old?.label !== undefined && old.name === p.name ? { label: old.label } : {}) })
-  // The same product under its price list name (it was renamed in the list): photo, version name and place are kept.
+  // The same product under its price list name (it was renamed in the list): photo, version name, place and a price already there are kept.
   const relink = (i: number, p: Product) => setItems(draft.items.map((it, k) => {
     if (k !== i) return it
     const { photoMissing: _gone, ...rest } = it
     return { ...rest, category: p.category, name: p.name }
-  }))
+  }), /[1-9]/.test(draft.priceBefore))
   const swapItem = (i: number, p: Product) => setItems(draft.items.map((it, k) => (k === i ? fresh(p, it) : it)))
   const removeItem = (i: number) => setItems(draft.items.filter((_, k) => k !== i))
   const addItem = (p: Product) => setItems([...draft.items, fresh(p)])
