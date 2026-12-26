@@ -31,12 +31,46 @@ function noKind(s: string): string {
   return rest.trim() ? rest : s
 }
 
+// A monitor (user, 2026-12-26): the model, and under it on the poster its specs in a fixed order: size, resolution, panel, Hz, ms.
+// The same as monSplit in n8n/poster/apply-fixed-layout.js.
+const MON_SPECS = [
+  /(?<![\d.])\d{2}(?:\.\d)?\s*-?\s*(?:″|”|"|''|′′|inch\b|in\b)/gi,
+  /\b(?:UWQHD|WQHD|QHD|2K|4K|UHD|FHD|Full\s?HD)\b/gi,
+  /\b(?:(?:SS|Fast|Rapid|Nano)[\s-]+)?(?:QD[\s-]?OLED|W-?OLED|OLED|Mini[\s-]?LED|IPS|VA|TN)\b/gi,
+  /\b\d{2,3}\s*hz\b/gi,
+  /\b\d+(?:\.\d+)?\s*ms\b/gi,
+]
+const MON_PIXELS = /\b(?:\d{3,4}\s*[x×]\s*\d{3,4}|(?:1080|1440|2160)p)\b/gi
+const MON_SAY: ((s: string) => string)[] = [
+  (s) => `${parseFloat(s)}"`,
+  (s) => (/^full/i.test(s) ? 'FHD' : s.replace(/\s/g, '').toUpperCase().replace(/[X×]/, 'x').replace(/P$/, 'p')),
+  (s) => s.toUpperCase().replace(/^(FAST|RAPID|NANO)\b/, (w) => w[0] + w.slice(1).toLowerCase()).replace(/^MINI/, 'Mini').replace(/^QD OLED/, 'QD-OLED'),
+  (s) => `${parseInt(s, 10)}Hz`,
+  (s) => `${parseFloat(s)}ms`,
+]
+export function monitorName(raw: string): { model: string; specs: string } {
+  let model = raw.replace(/\s+/g, ' ').trim()
+  const take = (re: RegExp) => { const hit = model.match(re) ?? []; model = model.replace(re, ' '); return [...hit] }
+  const found = MON_SPECS.map(take)
+  const pixels = take(MON_PIXELS)
+  if (!found[1].length) found[1] = pixels.slice(0, 1)
+  const specs = found.map((hit, i) => (i === 2 ? hit : hit.slice(0, 1)).map(MON_SAY[i]).join(' ')).filter(Boolean).join(' ')
+  model = model.replace(/[([]\s*[)\]]/g, ' ').replace(/\s+/g, ' ').replace(/(?:[\s,\-\u2013\u2014/|]+(?:up|to|with|for|and|of)?)+$/i, '').trim()
+  return { model, specs }
+}
+/** A screen itself, not an arm or a stand for one. */
+export const isMonitor = (it: Pick<PostItem, 'category' | 'name'>) => /monitor/i.test(it.category) && !/\b(?:arm|stand|mount|holder)\b/i.test(it.name)
+
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim()
 const key = (s: string) => clean(s).toLowerCase()
 
 /** The name the poster shows for item i when nobody typed one. A product alone on its poster keeps its whole name. */
 export const autoPosterName = (items: PostItem[], i: number) => {
   const full = clean(itemName(items[i]))
+  if (isMonitor(items[i])) {
+    const m = monitorName(items.length > 1 ? full : noKind(full))
+    return clean(`${items.length > 1 ? shorten(m.model) : m.model} ${m.specs}`)
+  }
   return items.length > 1 ? shorten(full) : clean(noKind(full))
 }
 

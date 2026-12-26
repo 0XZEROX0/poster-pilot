@@ -3,7 +3,7 @@
 // the price is centred in its area (scaled to fit) and, for a single monitor, the spec icons are spread along a curve inside their area (the middle one lowest,
 // the outer ones higher and tilted), to follow the curve of a round podium. 'Specs curve %' sets how far the middle icon drops (0 = straight).
 // A Specs area lower than 5.5% (a thin podium edge) gets the icon beside its text, in white, so both fit on the edge (user, 2026-12-24).
-// If the row has no Specs numbers, the icons are not shown and the name keeps its specs. Backgrounds without a row are left exactly as they are.
+// If the row has no Specs numbers, the icons are not shown (a monitor's specs are under its name anyway). Backgrounds without a row are left exactly as they are.
 const item = JSON.parse(JSON.stringify($('Place Text Smartly').first().json));
 const info = $('Merge Photo Paths').first().json;
 const rows = ($input.first().json && $input.first().json.values) || [];
@@ -15,18 +15,75 @@ const safe = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace
 const key = s => String(s === undefined || s === null ? '' : s).replace(/\s+/g, ' ').trim().toLowerCase();
 const tidy = l => l.replace(/(?:[\s,\-\u2013\u2014\/|]+(?:up|to|with|for|and|of)?)+$/i, '') || l;
 const count = Number(info.item_count) || 1;
-let typedList = [], shared = false;
+// Monitors (user, 2026-12-26): the model on top and the specs in a smaller line under it, always in the same order: screen size,
+// resolution, panel, Hz, ms ('Lenovo Legion 25-1P' / '25" FHD IPS 320Hz 0.5ms'). A typed name is split the same way, so what is typed is
+// what shows. The two functions also go into the page (window.__monLine), where 'Edit by hand' shows typed names (hand-text.js).
+// The app has the same rules in src/data/posterNames.ts (monitorName); tests/poster-names.test.ts checks they match.
+function monSplit(raw) {
+  const SPECS = [
+    /(?<![\d.])\d{2}(?:\.\d)?\s*-?\s*(?:″|”|"|''|′′|inch\b|in\b)/gi,
+    /\b(?:UWQHD|WQHD|QHD|2K|4K|UHD|FHD|Full\s?HD)\b/gi,
+    /\b(?:(?:SS|Fast|Rapid|Nano)[\s-]+)?(?:QD[\s-]?OLED|W-?OLED|OLED|Mini[\s-]?LED|IPS|VA|TN)\b/gi,
+    /\b\d{2,3}\s*hz\b/gi,
+    /\b\d+(?:\.\d+)?\s*ms\b/gi,
+  ];
+  let model = String(raw).replace(/\s+/g, ' ').trim();
+  const found = SPECS.map(re => { const hit = model.match(re) || []; model = model.replace(re, ' '); return hit; });
+  // The pixels (1080p, 1920x1080) are only shown when the name has no short word for them.
+  const px = /\b(?:\d{3,4}\s*[x×]\s*\d{3,4}|(?:1080|1440|2160)p)\b/gi;
+  const pixels = model.match(px) || [];
+  model = model.replace(px, ' ');
+  if (!found[1].length) found[1] = pixels.slice(0, 1);
+  const say = [
+    s => parseFloat(s) + '"',
+    s => (/^full/i.test(s) ? 'FHD' : s.replace(/\s/g, '').toUpperCase().replace(/[X×]/, 'x').replace(/P$/, 'p')),
+    s => s.toUpperCase().replace(/^(FAST|RAPID|NANO)\b/, w => w[0] + w.slice(1).toLowerCase()).replace(/^MINI/, 'Mini').replace(/^QD OLED/, 'QD-OLED'),
+    s => parseInt(s, 10) + 'Hz',
+    s => parseFloat(s) + 'ms',
+  ];
+  const specs = found.map((hit, i) => (i === 2 ? hit : hit.slice(0, 1)).map(say[i]).join(' ')).filter(Boolean).join(' ');
+  model = model.replace(/[(\[]\s*[)\]]/g, ' ').replace(/\s+/g, ' ').replace(/(?:[\s,\-\u2013\u2014\/|]+(?:up|to|with|for|and|of)?)+$/i, '').trim();
+  return { model, specs };
+}
+function monLine(raw) {
+  const e = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const m = monSplit(raw);
+  return m.specs ? e(m.model) + (m.model ? ' ' : '') + '<span class="mon">' + e(m.specs) + '</span>' : e(m.model);
+}
+// Names of PC builds and bundles from Prices start with 'PC build:' / 'Bundle:'; the poster starts with the items' names (user, 2026-12-07).
+const noKind = s => { const all = String(s || ''); const rest = all.replace(/^\s*(?:pc\s*builds?|bundles?|تجميعة|باندل)(?=[\s:\-\u2013\u2014|]|$)\s*[:\-\u2013\u2014|]*\s*/i, ''); return rest.trim() ? rest : all; };
+let typedList = [], shared = false, sharedTitle = '', prow = {};
 try {
-  const prow = $('Read Posts Rows').all().map(i => i.json).find(r => r.row_number === info.row_number) || {};
-  shared = !!String(prow['Title'] || '').trim();
+  prow = $('Read Posts Rows').all().map(i => i.json).find(r => r.row_number === info.row_number) || {};
+  sharedTitle = String(prow['Title'] || '').trim();
+  shared = !!sharedTitle;
   typedList = JSON.parse(String(prow['Poster names'] || '[]'));
 } catch (e) {}
-const typedFor = raw => { const hit = Array.isArray(typedList) && !shared ? typedList.find(x => x && key(x.for) === key(raw)) : null; return hit ? safe(String(hit.name || '').replace(/\s+/g, ' ').trim()) : ''; };
+const typedFor = raw => { const hit = Array.isArray(typedList) && !shared ? typedList.find(x => x && key(x.for) === key(raw)) : null; return hit ? String(hit.name || '').replace(/\s+/g, ' ').trim() : ''; };
 const typedOne = count <= 1 ? typedFor(info.item_name) : '';
-if (item.screenshot_request && item.screenshot_request.html && (typedOne || count > 1)) {
-  const prods = Array.isArray(info.products) ? info.products : [];
-  item.screenshot_request.html = item.screenshot_request.html.replace(/<div class="name">([\s\S]*?)<\/div>/, (all, t) => '<div class="name">'
-    + (typedOne || t.split('<br>').map((l, i) => (prods[i] && typedFor(prods[i].name)) || tidy(l)).join('<br>')) + '</div>');
+const isMon = raw => !/\b(?:arm|stand|mount|holder)\b/i.test(raw) && [1, 2, 3, 4].some(k => key(prow['Item ' + k]) === key(raw) && /monitor/i.test(String(prow['Category ' + k] || '')));
+// A cut name of a poster with several products: at most 7 words, like 'Multi Item Layout'.
+const first7 = raw => { const m = monSplit(raw); return (tidy(m.model.split(' ').slice(0, 7).join(' ')) + ' ' + m.specs).trim(); };
+const monLines = []; // the lines of the name block that are monitors
+if (item.screenshot_request && item.screenshot_request.html) {
+  const prods = count > 1 && Array.isArray(info.products) ? info.products : [];
+  const isBuild = String(prow['Build parts'] || '').trim().length > 2;
+  const oneMon = count <= 1 && !isBuild && isMon(info.item_name);
+  if (oneMon) monLines.push(0);
+  const lineOf = (l, i) => {
+    const p = prods[i];
+    if (!p || isBuild) return tidy(l);
+    if (shared ? i > 0 || !isMon(p.name) : !isMon(p.name)) return shared ? tidy(l) : safe(typedFor(p.name)) || tidy(l);
+    monLines.push(i);
+    if (!shared) return monLine(typedFor(p.name) || first7(p.name));
+    const at = l.indexOf('<span class="opts">');
+    return monLine(first7(sharedTitle)) + (at < 0 ? '' : l.slice(at));
+  };
+  if (typedOne || oneMon || count > 1) item.screenshot_request.html = item.screenshot_request.html.replace(/<div class="name">([\s\S]*?)<\/div>/, (all, t) => '<div class="name">'
+    + (oneMon ? monLine(typedOne || noKind(info.item_name)) : typedOne ? safe(typedOne) : t.split('<br>').map(lineOf).join('<br>')) + '</div>');
+  if (monLines.length) item.screenshot_request.html = item.screenshot_request.html.replace('</style>', () => '.name{-webkit-line-clamp:6 !important}'
+    + '.name .mon{display:block;font-size:0.68em;font-weight:700;letter-spacing:0.5px;line-height:1.25;text-transform:none}.name .mon+br{display:none}</style>'
+    + '<script>' + monSplit + monLine + 'window.__monLine=monLine;window.__monLines=' + JSON.stringify(monLines) + ';</script>');
 }
 if (!item.screenshot_request || !item.screenshot_request.html || !rows.length) return [{ json: item }];
 const norm = s => String(s || '').toLowerCase().replace(/\.(png|jpe?g|webp|gif)$/, '').replace(/\s*\[[^\]]*\]\s*/g, ' ').replace(/\s+/g, ' ').trim();
@@ -42,10 +99,8 @@ const hasSpec = [13, 14, 15, 16].every(has) && specRect.every(v => isFinite(v));
 const curve = has(17) && isFinite(num(17)) ? Math.max(0, num(17)) : 3.5;
 let h = item.screenshot_request.html;
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-// One item and no spec area: put the full name back (the monitor spec step cut the specs out of it).
-// Names of PC builds and bundles from Prices start with 'PC build:' / 'Bundle:'; the poster starts with the items' names (user, 2026-12-07).
-const noKind = s => { const all = String(s || ''); const rest = all.replace(/^\s*(?:pc\s*builds?|bundles?|تجميعة|باندل)(?=[\s:\-\u2013\u2014|]|$)\s*[:\-\u2013\u2014|]*\s*/i, ''); return rest.trim() ? rest : all; };
-if (!typedOne && !hasSpec && (Number(info.item_count) || 1) <= 1 && info.item_name) {
+// One item (not a monitor, those are written above) and no spec area: the full name.
+if (!typedOne && !monLines.length && !hasSpec && (Number(info.item_count) || 1) <= 1 && info.item_name) {
   h = h.replace(/<div class="name">[\s\S]*?<\/div>/, () => '<div class="name">' + esc(noKind(info.item_name).trim()) + '</div>');
 }
 const thinCss = '.mspecs.thin .mchip{flex-direction:row;justify-content:center;gap:8px}.mspecs.thin .mchip>*{flex:none}.mspecs.thin [class^="mi"]{width:32px;height:32px;background:#fff !important;filter:drop-shadow(0 1px 4px rgba(0,0,0,.6))}';

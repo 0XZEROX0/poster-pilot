@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { commentUndecided } from '../data/commentLink'
 import { buildCaption, cairoNow, canCancelSchedule, commentLinkOk, commentPatch, formatPrice, itemName, listPriceOf, maxItems, mayHaveButton, nextFreeSlot, isBusy, isCurrentOffer, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
-import { autoPosterName, cleanPosterNames, posterNameOf, setPosterName } from '../data/posterNames'
+import { autoPosterName, cleanPosterNames, isMonitor, posterNameOf, setPosterName } from '../data/posterNames'
 import { changesPoster, followPost, same } from '../data/postEdits'
 import { allowed, backend, isOwner, myId, myName, ownOffer } from '../data/store'
 import type { Data, ItemLayer, Post, PostBuildPart, PostItem, PostPlaces, Product } from '../data/types'
@@ -462,8 +462,8 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
                   {mayNames && posterNameOf(draft, i) !== autoPosterName(draft.items, i) && (
                     <button type="button" className="link" onClick={() => set({ posterNames: setPosterName(draft, i, null) })}><Icon name="redo" size={16} />{t('Use the automatic name')}</button>
                   )}
-                  {draft.items.length === 1 && /monitor/i.test(it.category) && posterNameOf(draft, i) === autoPosterName(draft.items, i) && (
-                    <p className="hint">{t('On some backgrounds the size, resolution and Hz show as icons and are left out of this name. A name you type is used exactly as typed.')}</p>
+                  {isMonitor(it) && (
+                    <p className="hint">{t('On the poster the model is on top and the size, resolution, panel, Hz and ms are in a line under it.')}</p>
                   )}
                 </div>
               )}

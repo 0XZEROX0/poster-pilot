@@ -275,9 +275,10 @@ const TEXT_CODE = String.raw`// The texts of a poster page in "Edit by hand" (pe
     var b = lines(), h = holder(), own = {}, any = false;
     if (!b.length) return;
     (Array.isArray(list) ? list : []).forEach(function (x) { if (x && clean(x.name)) own[clean(x['for']).toLowerCase()] = clean(x.name); });
-    var hl = !!document.querySelector('.name.bspec'), html = b.map(function (l) {
+    var hl = !!document.querySelector('.name.bspec'), mon = window.__monLines || [], html = b.map(function (l, i) {
       var t = own[l.toLowerCase()] || l;
       if (t !== l) any = true;
+      if (window.__monLine && mon.indexOf(i) >= 0) return window.__monLine(t); // a monitor: its specs under the model (Apply Fixed Layout)
       return hl ? esc(t).split(' ').map(function (w) { return /\d/.test(w) ? '<span class="hl">' + w + '</span>' : w; }).join(' ') : esc(t);
     }).join('<br>');
     if (!any && !changed) return;
