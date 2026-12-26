@@ -307,6 +307,23 @@ export function whenOf(p: Post): { date: string; time: string } | null {
 export const LOCAL_POST_MIN = 30
 export const waitsInApp = (p: Pick<Post, 'fbStatus' | 'igStatus'>) => /^waiting to post at/i.test((p.fbStatus ?? '').trim()) || /^waiting to post at/i.test((p.igStatus ?? '').trim())
 
+/** Where a post stands, as the Post state filter names it: the same words as its label (StageChip), without dates and passing steps. */
+export type PostState = 'review' | 'building' | 'fix' | 'time' | 'scheduled' | 'posted' | 'removed' | 'skipped'
+export const POST_STATES: { id: PostState; label: string }[] = [
+  { id: 'review', label: 'To review' }, { id: 'building', label: 'Being built' }, { id: 'fix', label: 'Needs fixing' },
+  { id: 'time', label: 'Needs a time' }, { id: 'scheduled', label: 'Scheduled' }, { id: 'posted', label: 'Published' },
+  { id: 'removed', label: 'Removed from FB + IG' }, { id: 'skipped', label: 'Skipped' },
+]
+/** Null for an offer nobody approved yet (or sent back): it has no post so far. */
+export function postStateOf(p: Post): PostState | null {
+  const stage = stageOf(p)
+  if (stage === 'offer') return null
+  if (stage === 'posted') return p.takeDown === 'done' ? 'removed' : 'posted'
+  // Without a time it still counts as scheduled while it is being posted now or being taken off the schedule.
+  if (stage === 'scheduled') return whenOf(p) || p.postNow === 'yes' || p.feedback === 'Cancel' || (p.kind && /^posting/i.test(p.igStatus)) ? 'scheduled' : 'time'
+  return stage
+}
+
 /** Posters and posts with one photo can have the button; text, video and several photos (also designs posted together) cannot. */
 export const mayHaveButton = (p: Pick<Post, 'kind' | 'albumOf' | 'media'>) => !p.kind || (p.kind === 'image' && !p.albumOf?.length && (p.media?.length ?? 0) <= 1)
 
