@@ -6,7 +6,7 @@ import { brandIndex, brandsOf, formatPrice, hasOffer, isBusy, isCurrentOffer, is
 import { allowed, backend, designer, isOwner, myId, myName, ownOffer, seesOffers } from '../data/store'
 import { findItem, offerCalc, offerLinesOf, offerTypeLabel, OFFER_TYPES, verdictOf } from '../data/offers'
 import { usePrices } from '../data/prices'
-import { ReviewCard, saveMode, savedMode, SkippedCard, SwipeDeck } from './Designs'
+import { ReviewCard, useCardTools, saveMode, savedMode, SkippedCard, SwipeDeck } from './Designs'
 import type { Data, MarketHit, Post, Product } from '../data/types'
 import { t, tn } from '../i18n'
 import { MissingPrices } from './PriceCheck'
@@ -93,6 +93,7 @@ function MarketBox({ post: p }: { post: Post }) {
 function BuildingCard({ post: p, onOpen }: { post: Post; onOpen: (id: string) => void }) {
   useProfiles()
   const back = useSendTo(p)
+  const tools = useCardTools(p, onOpen)
   return (
     <article className="card">
       <button className="card-poster" onClick={() => onOpen(p.id)} aria-label={t('Edit')}><Poster post={p} zoom /></button>
@@ -102,7 +103,8 @@ function BuildingCard({ post: p, onOpen }: { post: Post; onOpen: (id: string) =>
         <p className="post-state"><StageChip post={p} /></p>
         {p.createdByName && <p className="muted small">{t('Made by')} {nameOf(p.createdBy, p.createdByName)}</p>}
         <RedoNoteResult post={p} />
-        {back.form || (back.button && <div className="actions">{back.button}</div>)}
+        {back.form || tools.form || <div className="actions">{back.button}{tools.buttons}</div>}
+        {tools.hint}
       </div>
     </article>
   )
