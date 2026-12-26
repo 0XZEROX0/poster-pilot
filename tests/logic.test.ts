@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildCaption, hasOffer, marketKey, marketOf, nextFreeSlot, previewUrl, problemOf, stageOf, whenOf, duplicatesOf, matchesSearch, matchesOffer, priceQuery, choicesFor, categoryOf } from '../src/data/logic'
+import { buildCaption, canCancelSchedule, hasOffer, marketKey, marketOf, nextFreeSlot, previewUrl, problemOf, stageOf, whenOf, duplicatesOf, matchesSearch, matchesOffer, priceQuery, choicesFor, categoryOf } from '../src/data/logic'
 import type { Post } from '../src/data/types'
 
 const post = (over: Partial<Post> = {}): Post => ({
@@ -248,5 +248,20 @@ describe('categoryOf', () => {
     expect(categoryOf({ items: [item('CPUs', 'Ryzen 5'), item('Motherboards', 'B650')] })).toBe('Bundle')
     expect(categoryOf({ items: [item('Keyboards', 'PD98 Red'), item('Keyboards', 'PD98 Blue')], variants: true })).toBe('Keyboards')
     expect(categoryOf({ items: [item(' ', 'Something')] })).toBe('Other')
+  })
+})
+
+describe('canCancelSchedule', () => {
+  const held = { fbStatus: 'Scheduled', fbPostId: '1_2', postDate: '2026-12-26', postTime: '17:00' }
+  it('is possible at every stage while Facebook holds the post', () => {
+    for (const over of [{ feedback: 'Done' }, { feedback: 'Redo' }, { feedback: '' }, { feedback: 'ignore' }, { feedback: '', photoStatus: 'WORKING 12:00' }] as Partial<Post>[])
+      expect(canCancelSchedule(post({ ...held, ...over }))).toBe(true)
+  })
+  it('is not offered when there is nothing to cancel', () => {
+    expect(canCancelSchedule(post({ ...held, feedback: 'Cancel' }))).toBe(false)
+    expect(canCancelSchedule(post({ ...held, feedback: 'Done', fbStatus: 'Published' }))).toBe(false)
+    expect(canCancelSchedule(post({ feedback: '', postDate: '2026-12-26', postTime: '17:00' }))).toBe(false)
+    expect(canCancelSchedule(post({ feedback: 'Done' }))).toBe(false)
+    expect(canCancelSchedule(post({ feedback: 'Done', postDate: '2026-12-26', postTime: '17:00' }))).toBe(true)
   })
 })

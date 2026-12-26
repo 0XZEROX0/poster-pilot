@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import { commentUndecided } from '../data/commentLink'
-import { buildCaption, cairoNow, commentLinkOk, commentPatch, formatPrice, itemName, listPriceOf, maxItems, mayHaveButton, nextFreeSlot, isBusy, isCurrentOffer, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
+import { buildCaption, cairoNow, canCancelSchedule, commentLinkOk, commentPatch, formatPrice, itemName, listPriceOf, maxItems, mayHaveButton, nextFreeSlot, isBusy, isCurrentOffer, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
 import { autoPosterName, cleanPosterNames, posterNameOf, setPosterName } from '../data/posterNames'
 import { changesPoster, followPost, same } from '../data/postEdits'
 import { allowed, backend, isOwner, myId, myName, ownOffer } from '../data/store'
@@ -275,6 +275,9 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
   // Back with the approved posts after a delete, but Instagram could not remove its post.
   const stillOnIg = /still on Instagram/i.test(post.takeDownNote ?? '') && /^(published|posted)/i.test(post.igStatus.trim())
 
+  const mayCancel = mayPlan && canCancelSchedule(post)
+  const cancelButton = <button className="btn" onClick={() => save({ feedback: 'Cancel' }, 'Schedule cancelled. The post stays approved.')}>{t('Cancel schedule')}</button>
+
   const footer = redo.form ? redo.form : posted ? (
     <>
       {dirty && <button className="btn btn-primary" onClick={() => save({}, 'Saved')}>{t('Save')}</button>}
@@ -293,6 +296,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
           )}
           {sentBack && !custom && mayNote(post) && redo.button}
           {sentBack && !custom && <HandButton post={post} />}
+          {mayCancel && onFacebook && cancelButton}
         </>
       ) : stage === 'fix' || stage === 'building' ? (
         <>
@@ -300,9 +304,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
           {/* The engine clears the error when the post is approved again, and tries once more. */}
           {custom && (mayReview || mayPlan) && <button className="btn btn-primary" onClick={() => save({ feedback: 'Done' }, 'It will be tried again')}><Icon name="redo" size={18} />{t('Try again')}</button>}
           {dirty && <button className="btn" onClick={() => save({}, 'Saved')}>{t('Save')}</button>}
-          {mayPlan && post.feedback === 'Done' && (onFacebook || when) && (
-            <button className="btn" onClick={() => save({ feedback: 'Cancel' }, 'Schedule cancelled. The post stays approved.')}>{t('Cancel schedule')}</button>
-          )}
+          {mayCancel && cancelButton}
         </>
       ) : stage === 'scheduled' && confirmPost ? (
         <div className="confirm-post" role="alertdialog" aria-labelledby="confirm-post-q">
@@ -317,9 +319,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
           <button className="btn btn-primary" disabled={!dirty} onClick={() => save({}, 'Saved')}>{t('Save')}</button>
           {mayPostNow && <button className="btn" onClick={() => setConfirmPost(true)}><Icon name="send" size={18} />{t('Post now')}</button>}
           {/* The engine takes the post off Facebook, empties its date and time and leaves it approved. */}
-          {mayPlan && post.feedback !== 'Cancel' && (onFacebook || when) && (
-            <button className="btn" onClick={() => save({ feedback: 'Cancel' }, 'Schedule cancelled. The post stays approved.')}>{t('Cancel schedule')}</button>
-          )}
+          {mayCancel && cancelButton}
           {mayReview && post.feedback !== 'Cancel' && !onFacebook && (
             <button className="btn btn-ghost" onClick={() => save({ feedback: '' }, 'Saved')}>{t('Back to review')}</button>
           )}
@@ -330,6 +330,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
           {mayReview && !photosWait && <button className="btn btn-primary" onClick={() => save({ feedback: 'Done' }, draft.postDate && draft.postTime ? 'Approved' : 'Approved. Give it a time in the Planner.')}><Icon name="check" size={18} />{t('Approve')}</button>}
           {mayEdit && !custom && redo.button}
           {!custom && <HandButton post={post} />}
+          {mayCancel && cancelButton}
           {photosWait ? null : dirty ? <button className="btn btn-ghost" onClick={() => save({}, 'Saved')}>{t('Save')}</button> : mayReview && <button className="btn btn-ghost" onClick={() => save({ feedback: 'ignore' }, 'Skipped')}>{t('Skip')}</button>}
         </>
       )}
@@ -608,7 +609,7 @@ export function PostSheet({ post, data, onClose }: { post: Post; data: Data; onC
           {(allowed('delete') || mayManage) && (
             <div className="danger">
               {locked ? (
-                <span className="muted">{t('This post is already on the schedule, so it cannot be deleted here.')}{mayPlan ? ` ${t('Cancel its schedule first, then delete it.')}` : ''}</span>
+                <span className="muted">{post.feedback === 'Cancel' ? t('It is being taken off the Facebook schedule. It can be deleted in a minute or two.') : <>{t('This post is already on the schedule, so it cannot be deleted here.')}{mayPlan ? ` ${t('Cancel its schedule first, then delete it.')}` : ''}</>}</span>
               ) : confirmDelete ? (
                 <>
                   <span>{t('Delete this post?')}{posted && !removed ? ` ${t('It stays on Facebook and Instagram.')}` : ''}{isCurrentOffer(post) ? ` ${t('It also leaves the current offers on the Offers page.')}` : ''}</span>

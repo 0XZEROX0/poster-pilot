@@ -83,6 +83,15 @@ export function offerOf(p: Pick<Post, 'offer' | 'appNew'> & Partial<Pick<Post, '
 /** A post Facebook already holds cannot be deleted from the app. */
 export const onFacebook = (p: Pick<Post, 'fbStatus' | 'fbPostId'>) => /^(scheduled|published)/i.test(p.fbStatus.trim()) || p.fbPostId !== ''
 
+/**
+ * The post can be taken off the schedule. One that Facebook holds always can, at any stage: a scheduled post sent back for
+ * a new poster is still on Facebook's schedule, and until it is off, it cannot be deleted.
+ */
+export function canCancelSchedule(p: Post): boolean {
+  if (p.feedback === 'Cancel' || stageOf(p) === 'posted') return false
+  return onFacebook(p) || (p.feedback === 'Done' && whenOf(p) !== null)
+}
+
 export function stageOf(p: Post): Stage {
   if (p.kind) {
     // No offer and no poster: it is written and uploaded in the app, then reviewed and given a time.

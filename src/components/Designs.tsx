@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { titleOf } from '../data/logic'
+import { onFacebook, titleOf } from '../data/logic'
 import { allowed, backend } from '../data/store'
 import type { Post } from '../data/types'
 import { t } from '../i18n'
@@ -13,11 +13,38 @@ import { HandButton } from './HandEditor'
 /** An approved post goes out only once it has a date and a time, so say when one is still needed. */
 export const approvedText = (p: Post) => (p.postDate && p.postTime ? 'Approved' : 'Approved. Give it a time in the Planner.')
 
+/**
+ * Edit (opens the post) and Delete on a Designer card. Delete asks first, in place of the card's buttons. A post Facebook
+ * still holds shows how to free it: it can be deleted once its schedule is cancelled, from Edit.
+ */
+export function useCardTools(p: Post, onOpen: (id: string) => void) {
+  const [sure, setSure] = useState(false)
+  const mayDelete = allowed('delete') || allowed('offers.manage')
+  const held = onFacebook(p)
+  const mayEdit = allowed('offers.create') || allowed('fix') || allowed('designs.approve') || allowed('offers.manage') || (!!p.kind && allowed('schedule'))
+  const form = sure && !held && (
+    <div className="actions" role="alertdialog" aria-label={t('Delete this post?')}>
+      <span>{t('Delete this post?')}</span>
+      <button className="btn btn-danger" onClick={() => backend.removePost(p.id).then(() => showToast(t('Deleted')))}><Icon name="trash" size={18} />{t('Delete')}</button>
+      <button className="btn btn-ghost" onClick={() => setSure(false)}>{t('Cancel')}</button>
+    </div>
+  )
+  const buttons = (
+    <>
+      <button className="btn btn-ghost" onClick={() => onOpen(p.id)}><Icon name={mayEdit ? 'edit' : 'expand'} size={18} />{t(mayEdit ? 'Edit' : 'View')}</button>
+      {mayDelete && !held && <button className="btn btn-ghost link-danger" onClick={() => setSure(true)}><Icon name="trash" size={18} />{t('Delete')}</button>}
+    </>
+  )
+  const hint = mayDelete && held && <p className="hint">{t(p.feedback === 'Cancel' ? 'It is being taken off the Facebook schedule. It can be deleted in a minute or two.' : 'On the Facebook schedule: cancel its schedule first, then it can be deleted.')}</p>
+  return { form, buttons, hint }
+}
+
 /** One finished poster with its decision buttons. */
 export function ReviewCard({ post: p, onOpen }: { post: Post; onOpen: (id: string) => void }) {
   const decide = (feedback: 'Done' | 'Redo' | 'ignore', message: string) => backend.updatePost(p.id, { feedback }).then(() => showToast(t(feedback === 'Done' ? approvedText(p) : message)))
   const back = useSendTo(p)
   const redo = useRedo(p, (extra = {}) => backend.updatePost(p.id, { feedback: 'Redo', ...extra }).then(() => showToast(t(extra.redoAsk ? 'Making the design again with your note' : 'Sent for redo'))))
+  const tools = useCardTools(p, onOpen)
   return (
     <article className="card">
       <button className="card-poster" onClick={() => onOpen(p.id)} aria-label={t('Edit')}>
@@ -27,7 +54,7 @@ export function ReviewCard({ post: p, onOpen }: { post: Post; onOpen: (id: strin
         <h3 dir="auto">{titleOf(p)}</h3>
         <p className="price"><PriceText post={p} style /></p>
         <RedoNoteResult post={p} />
-        {back.form || redo.form || ((allowed('designs.approve') || back.button || allowed('designs.hand')) && (
+        {back.form || redo.form || tools.form || (
         <div className="actions">
           {allowed('designs.approve') && <>
           <button className="btn btn-primary" onClick={() => decide('Done', 'Approved')}><Icon name="check" size={18} />{t('Approve')}</button>
@@ -36,8 +63,10 @@ export function ReviewCard({ post: p, onOpen }: { post: Post; onOpen: (id: strin
           </>}
           {back.button}
           {!p.kind && <HandButton post={p} className="btn btn-ghost" />}
+          {tools.buttons}
         </div>
-        ))}
+        )}
+        {tools.hint}
       </div>
     </article>
   )
@@ -153,14 +182,17 @@ export function SwipeDeck({ posts, onOpen }: { posts: Post[]; onOpen: (id: strin
 
 /** A skipped poster, kept so it can be looked at again and put back. */
 export function SkippedCard({ post: p, onOpen }: { post: Post; onOpen: (id: string) => void }) {
+  const tools = useCardTools(p, onOpen)
   return (
     <article className="card">
       <button className="card-poster" onClick={() => onOpen(p.id)} aria-label={t('Edit')}><Poster post={p} zoom /></button>
       <div className="card-body">
         <h3 dir="auto">{titleOf(p)}</h3>
-        <div className="actions">
+        {tools.form || <div className="actions">
           <button className="btn btn-primary" onClick={() => backend.updatePost(p.id, { feedback: '' }).then(() => showToast(t('Back in Designs')))}><Icon name="review" size={18} />{t('Back to Designs')}</button>
-        </div>
+          {tools.buttons}
+        </div>}
+        {tools.hint}
       </div>
     </article>
   )
