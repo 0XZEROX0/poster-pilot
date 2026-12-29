@@ -1349,6 +1349,7 @@ main > .mt, main > .hr { padding-inline: 0; }
 .fu-quote li span { min-width: 0; overflow-wrap: anywhere; }
 .fu-quote li b, .fu-sub b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fu-sub { color: var(--good); font-size: 0.88rem; }
+.fu-vat { color: var(--text-2, inherit); }
 .fu-total { border-top: 1px solid var(--border); padding-top: 6px; font-weight: 700; }
 .fu-total b { font-size: 1.05rem; }
 .fu-why { display: grid; gap: 8px; }

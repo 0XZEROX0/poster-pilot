@@ -1923,6 +1923,40 @@ await ok('owner saves pricer again without website prices', setDoc(doc(boss, 'ro
   await no('cleaner deletes a penalty notice', deleteDoc(doc(cl, 'tasks/pen1')))
   await ok('staff still marks its own task done', updateDoc(doc(sf, 'tasks/e3'), { done: true, doneAt: serverTimestamp(), read: true, readAt: serverTimestamp() }))
 }
+// 14% VAT on a quote: 'Add VAT to quotes', or a quote that already has it
+{
+  await env.withSecurityRulesDisabled(async (c) => {
+    const f = c.firestore()
+    await setDoc(doc(f, 'roles/vatyes'), { name: 'Seller', perms: ['quotes.vat', 'followups.save'], v: 41 })
+    await setDoc(doc(f, 'roles/vatold'), { name: 'Old', perms: ['schedule'], v: 40 })
+    await setDoc(doc(f, 'roles/vatno'), { name: 'None', perms: ['schedule', 'followups.save'], v: 41 })
+    await setDoc(doc(f, 'roles/vatedit'), { name: 'Editor', perms: ['quotes.edit', 'quotes.vat'], v: 41 })
+    await setDoc(doc(f, 'roles/vateditno'), { name: 'Editor, no VAT', perms: ['quotes.edit'], v: 41 })
+    for (const [uid, role] of [['u-vy', 'vatyes'], ['u-vo', 'vatold'], ['u-vn', 'vatno'], ['u-ve', 'vatedit'], ['u-vx', 'vateditno'], ['u-vm', 'member']]) await setDoc(doc(f, `members/${uid}`), m(`${uid}@x.com`, role))
+  })
+  const yes = P('u-vy'), old = P('u-vo'), none = P('u-vn'), editor = P('u-ve'), editorNo = P('u-vx'), member = P('u-vm')
+  const VQ = (by, over = {}) => Q({ by, vat: true, total: 114, ...over })
+  const FV = (by) => ({ name: 'Karim', phone: '01001234567', sales: 'Ahmed', lines: [], extra: 0, buildDiscount: true, vat: true, total: 114, quoteId: '', date: '2026-12-05', status: 'new', reason: '', otherPrice: 0, otherShop: '', nextOn: '', notes: '', closed: false, createdAt: serverTimestamp(), createdBy: by, createdByName: 'S', updatedAt: serverTimestamp(), steps: [{ at: 1, by, byName: 'S', kind: 'saved', note: '' }] })
+  const both = (db, uid, by, vat) => { const b = writeBatch(db); b.set(doc(db, `edits/${uid}`), E({ by, ...(vat ? { vat: true } : {}) })); b.update(doc(db, `drafts/${uid}`), U({ vat: vat ? true : deleteField() })); return b.commit() }
+  await ok('VAT role saves a quote with VAT', setDoc(doc(yes, 'quotes/v1'), VQ('u-vy')))
+  await ok('takes the VAT off again', updateDoc(doc(yes, 'quotes/v1'), { vat: deleteField(), phone: deleteField(), total: 100, at: serverTimestamp() }))
+  await ok('a role saved before it adds VAT too', setDoc(doc(old, 'quotes/v2'), VQ('u-vo')))
+  await ok('built-in Member adds VAT', setDoc(doc(member, 'quotes/v3'), VQ('u-vm')))
+  await ok('VAT in the shared draft', setDoc(doc(yes, 'drafts/u-vy'), D({ vat: true })))
+  await no('VAT that is not on/off', setDoc(doc(yes, 'quotes/v4'), VQ('u-vy', { vat: 14 })))
+  await ok('VAT role saves a follow-up with VAT', setDoc(doc(yes, 'followups/V1'), FV('u-vy')))
+  await no('a new role without it saves VAT', setDoc(doc(none, 'quotes/v4'), VQ('u-vn')))
+  await no('nor in the shared draft', setDoc(doc(none, 'drafts/u-vn'), D({ vat: true })))
+  await no('nor in a follow-up', setDoc(doc(none, 'followups/V2'), FV('u-vn')))
+  await ok('it still shares a draft without VAT', setDoc(doc(none, 'drafts/u-vn'), D()))
+  await no('an editor without it adds VAT to someone\'s quote', both(editorNo, 'u-vn', 'u-vx', true))
+  await ok('an editor with it adds VAT to someone\'s quote', both(editor, 'u-vn', 'u-ve', true))
+  await ok('that person keeps sharing it with the VAT', setDoc(doc(none, 'drafts/u-vn'), D({ vat: true })))
+  await ok('and saves it with the VAT', setDoc(doc(none, 'quotes/v5'), VQ('u-vn')))
+  await ok('an editor without it edits a quote that has VAT', both(editorNo, 'u-vn', 'u-vx', true))
+  await ok('an editor takes the VAT off', both(editorNo, 'u-vn', 'u-vx', false))
+  await no('then it cannot come back without the permission', setDoc(doc(none, 'drafts/u-vn'), D({ vat: true })))
+}
 // better price requests from the Builder: 'Ask for a better price' sends, 'Get better price requests' answers once
 {
   await env.withSecurityRulesDisabled(async (c) => {
