@@ -45,6 +45,7 @@ export function AskPriceSheet({ build, given, total, onClose }: { build: Build; 
       footer={<><button className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn btn-primary" disabled={busy || wanted === undefined} onClick={send}><Icon name="bell" size={18} />{t('Send to the managers')}</button></>}>
       <div className="form">
         <p className="hint">{tn('Everyone who gets better price requests sees this quote (%n EGP) with a sound, and can give an extra discount or say there is no better price. You hear their answer.', { n: money(total) })}</p>
+        {build.vat && <p className="hint">{t('Prices here are before VAT. VAT is added again after any discount.')}</p>}
         <label><span>{t('Price the customer asks for (optional)')}</span><input inputMode="numeric" value={want} placeholder={money(total)} onChange={(e) => setWant(e.target.value)} /></label>
         {wanted === undefined && <small className="bad-text">{t('Type a number.')}</small>}
         <label><span>{t('Note (optional)')}</span><textarea rows={3} dir="auto" value={note} autoFocus onChange={(e) => setNote(e.target.value)} placeholder={t('For example: the customer found it cheaper at another shop, or will buy today if we lower it')} /></label>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { track } from '../data/activity'
-import { totals } from '../data/builder'
+import { totals, VAT_RATE } from '../data/builder'
 import {
   asksPrice, followUpDue, followups, isClosed, lostPatch, matchesFollowUp, phoneOk, priceGap, quietDays, REASON_LABEL, REASONS, reasonText, STATUS_LABEL, STATUSES, STEP_TITLE, stepBy, waNumber,
   type DetailFields, type FollowStatus, type FollowUp, type Reason, type StepKind,
@@ -168,7 +168,7 @@ function FollowDetail({ f, today, onEdit, onDeleted, onClosed }: { f: FollowUp; 
   const [why, setWhy] = useState<{ reason: Reason; otherPrice: string; otherShop: string }>({ reason: f.reason, otherPrice: f.otherPrice ? String(f.otherPrice) : '', otherShop: f.otherShop })
   const [asking, setAsking] = useState(false)
   const canFollow = mayFollow()
-  const sum = totals(f.lines, f.extra, f.buildDiscount)
+  const sum = totals(f.lines, f.extra, f.buildDiscount, f.vat)
   const whyChanged = why.reason !== f.reason || (asksPrice(why.reason) && ((parseMoney(why.otherPrice) ?? 0) !== f.otherPrice || why.otherShop.trim() !== f.otherShop))
 
   async function add() {
@@ -256,6 +256,7 @@ function FollowDetail({ f, today, onEdit, onDeleted, onClosed }: { f: FollowUp; 
           ))}
         </ul>
         {sum.discount > 0 && <div className="fu-sub"><span>{t('Discount')}</span><b>−{money(sum.discount)}</b></div>}
+        {f.vat && <div className="fu-sub fu-vat"><span>{tn('VAT (%n%)', { n: VAT_RATE })}</span><b>+{money(sum.vat)}</b></div>}
         <div className="fu-total"><span>{t('TOTAL')}</span><b>{money(f.total)} <small>EGP</small></b></div>
       </div>
 

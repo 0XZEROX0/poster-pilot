@@ -40,7 +40,7 @@ export const START_SLOTS = SLOTS.filter((s) => !['fans', 'pad', 'speaker', 'head
  */
 export type Line = { id: string; slot: string; cat?: string; pid?: string; name: string; qty: number; warranty: number | null; alone: number | null; in: number | null }
 
-export type Build = { id?: string; customer: string; /** The customer's phone number, for following up. */ phone?: string; sales: string; lines: Line[]; extra: number; buildDiscount: boolean; at?: number; byName?: string }
+export type Build = { id?: string; customer: string; /** The customer's phone number, for following up. */ phone?: string; sales: string; lines: Line[]; extra: number; buildDiscount: boolean; /** 14% VAT added on top of the price after discount. */ vat?: boolean; at?: number; byName?: string }
 
 export const lineId = () => Math.random().toString(36).slice(2, 10)
 export const emptyLine = (slot: string): Line => ({ id: lineId(), slot, name: '', qty: 1, warranty: null, alone: null, in: null })
@@ -66,8 +66,11 @@ export function fresh(cats: PriceCategory[], line: Line): Line {
 
 export const pick = (line: Line, cat: string, item: PriceItem): Line => ({ ...line, cat, pid: item.id, name: item.name, warranty: item.warranty, alone: item.alone, in: item.in })
 
-/** The sheet's sums: price is the "alone" price; the build discount is what buying it as a build saves. */
-export function totals(lines: Line[], extra: number, buildDiscount: boolean) {
+/** Egypt's VAT, in percent. */
+export const VAT_RATE = 14
+
+/** The sheet's sums: price is the "alone" price; the build discount is what buying it as a build saves. VAT, when on, is added after the discounts. */
+export function totals(lines: Line[], extra: number, buildDiscount: boolean, withVat = false) {
   let subtotal = 0
   let inBuild = 0
   for (const l of lines) {
@@ -78,7 +81,9 @@ export function totals(lines: Line[], extra: number, buildDiscount: boolean) {
   }
   const saved = buildDiscount ? Math.max(0, subtotal - inBuild) : 0
   const discount = saved + (extra || 0)
-  return { subtotal, saved, discount, total: subtotal - discount }
+  const net = subtotal - discount
+  const vat = withVat ? Math.max(0, Math.round((net * VAT_RATE) / 100)) : 0
+  return { subtotal, saved, discount, net, vat, total: net + vat }
 }
 
 /** "a 750W power supply", or "a power supply" when the wattage is unknown. */
@@ -149,6 +154,8 @@ const withPhone = (b: Build) => {
   const phone = (b.phone ?? '').trim().slice(0, 40)
   return phone ? { phone } : {}
 }
+/** VAT goes into the database only when it is on, the same way. */
+const withVat = (b: { vat?: boolean }) => (b.vat ? { vat: true } : {})
 /** The parts of a quote as the database keeps them, back into builder lines. */
 export const asLines = (v: unknown): Line[] => (Array.isArray(v) ? v : []).map((l: Record<string, unknown>) => ({ id: lineId(), slot: String(l.slot ?? 'extra'), cat: l.cat ? String(l.cat) : undefined, pid: l.pid ? String(l.pid) : undefined, name: String(l.name ?? ''), qty: Number(l.qty) || 1, warranty: typeof l.warranty === 'number' ? l.warranty : null, alone: typeof l.alone === 'number' ? l.alone : null, in: typeof l.in === 'number' ? l.in : null }))
 const asQuote = (id: string, d: Record<string, unknown>): SavedQuote => ({
@@ -159,6 +166,7 @@ const asQuote = (id: string, d: Record<string, unknown>): SavedQuote => ({
   lines: asLines(d.lines),
   extra: Number(d.extra) || 0,
   buildDiscount: d.buildDiscount !== false,
+  vat: d.vat === true,
   at: millis(d.at),
   by: String(d.by ?? ''),
   byName: String(d.byName ?? ''),
@@ -183,11 +191,11 @@ function firestoreQuotes(): QuoteBackend {
     },
     async save(b, total) {
       const me = getAuth(db.app).currentUser
-      const body = { ...clean(b), ...withPhone(b), total, at: serverTimestamp() }
+      const body = { ...clean(b), ...withPhone(b), ...withVat(b), total, at: serverTimestamp() }
       const label = quoteLabel(body.customer, total)
       if (b.id) {
-        // A phone taken off the quote is taken off the saved one too.
-        await updateDoc(doc(db, 'quotes', b.id), 'phone' in body ? body : { ...body, phone: deleteField() })
+        // A phone or VAT taken off the quote is taken off the saved one too.
+        await updateDoc(doc(db, 'quotes', b.id), { phone: deleteField(), vat: deleteField(), ...body })
         track('builder', 'quote.updated', { what: label, ref: b.id })
         return b.id
       }
@@ -225,7 +233,7 @@ function localQuotes(): QuoteBackend {
     async save(b, total) {
       const id = b.id ?? `q${Date.now()}`
       const list = load().filter((q) => q.id !== id)
-      store([{ ...asQuote(id, { ...clean(b), ...withPhone(b) }), id, at: Date.now(), by: 'demo-you', byName: 'You', total }, ...list])
+      store([{ ...asQuote(id, { ...clean(b), ...withPhone(b), ...withVat(b) }), id, at: Date.now(), by: 'demo-you', byName: 'You', total }, ...list])
       track('builder', b.id ? 'quote.updated' : 'quote.saved', { what: quoteLabel(b.customer, total), ref: id })
       return id
     },
@@ -245,16 +253,16 @@ export const quotes: QuoteBackend = firestore ? firestoreQuotes() : localQuotes(
  * someone with 'See all saved quotes' can watch it being made. One small write per pause in typing.
  */
 /** extra is the builder's own extra discount; grant is the one given from Live quotes (0 when none). */
-export type LiveBuild = { uid: string; customer: string; sales: string; byName: string; lines: Line[]; extra: number; grant: number; buildDiscount: boolean; total: number; at: number }
+export type LiveBuild = { uid: string; customer: string; sales: string; byName: string; lines: Line[]; extra: number; grant: number; buildDiscount: boolean; vat: boolean; total: number; at: number }
 
 function asLive(uid: string, d: Record<string, unknown>): LiveBuild {
   const q = asQuote(uid, d)
-  return { uid, customer: q.customer, sales: q.sales, byName: q.byName, lines: q.lines, extra: q.extra, grant: Number(d.grant) || 0, buildDiscount: q.buildDiscount, total: q.total, at: q.at || Date.now() }
+  return { uid, customer: q.customer, sales: q.sales, byName: q.byName, lines: q.lines, extra: q.extra, grant: Number(d.grant) || 0, buildDiscount: q.buildDiscount, vat: q.vat === true, total: q.total, at: q.at || Date.now() }
 }
 
 /** What a quote is made of, to tell whether two versions differ (empty rows and line ids don't count). */
-export const shape = (b: { customer: string; extra: number; buildDiscount: boolean }, lines: Line[]) =>
-  JSON.stringify([b.customer.trim(), Number(b.extra) || 0, b.buildDiscount, lines.filter((l) => l.name).map((l) => [l.slot, l.pid || l.name, l.qty])])
+export const shape = (b: { customer: string; extra: number; buildDiscount: boolean; vat?: boolean }, lines: Line[]) =>
+  JSON.stringify([b.customer.trim(), Number(b.extra) || 0, b.buildDiscount, Boolean(b.vat), lines.filter((l) => l.name).map((l) => [l.slot, l.pid || l.name, l.qty])])
 
 export const LIVE_IDLE_MS = 30 * 60_000
 
@@ -265,7 +273,7 @@ export const live = {
     const me = getAuth(firestore.app).currentUser
     if (!me) return
     const body = clean(b)
-    await setDoc(doc(firestore, 'drafts', me.uid), { customer: body.customer, sales: body.sales, lines: body.lines, extra: body.extra, grant, buildDiscount: body.buildDiscount, total, at: serverTimestamp(), byName: myNameFor(me) })
+    await setDoc(doc(firestore, 'drafts', me.uid), { customer: body.customer, sales: body.sales, lines: body.lines, extra: body.extra, grant, buildDiscount: body.buildDiscount, ...withVat(b), total, at: serverTimestamp(), byName: myNameFor(me) })
   },
   /** One person's open build, live. */
   watchOne(uid: string, onData: (b: LiveBuild | null) => void): () => void {
@@ -337,7 +345,7 @@ export const grants = {
  * The same change also goes straight into their shared quote (drafts/{uid}), so Live quotes shows it at once
  * even when their app is closed, and nothing is lost if they open the app much later.
  */
-export type QuoteEdit = { customer: string; lines: Line[]; extra: number; buildDiscount: boolean; byName: string; at: number }
+export type QuoteEdit = { customer: string; lines: Line[]; extra: number; buildDiscount: boolean; vat: boolean; byName: string; at: number }
 
 export const edits = {
   /** `whose` names the person whose quote it is, for the activity log. */
@@ -347,8 +355,8 @@ export const edits = {
     if (!me) return
     const body = clean(b)
     const batch = writeBatch(firestore)
-    batch.set(doc(firestore, 'edits', uid), { customer: body.customer, lines: body.lines, extra: body.extra, buildDiscount: body.buildDiscount, by: me.uid, byName: myNameFor(me), at: serverTimestamp() })
-    batch.update(doc(firestore, 'drafts', uid), { customer: body.customer, lines: body.lines, extra: body.extra, buildDiscount: body.buildDiscount, total, at: serverTimestamp() })
+    batch.set(doc(firestore, 'edits', uid), { customer: body.customer, lines: body.lines, extra: body.extra, buildDiscount: body.buildDiscount, ...withVat(b), by: me.uid, byName: myNameFor(me), at: serverTimestamp() })
+    batch.update(doc(firestore, 'drafts', uid), { customer: body.customer, lines: body.lines, extra: body.extra, buildDiscount: body.buildDiscount, vat: b.vat ? true : deleteField(), total, at: serverTimestamp() })
     await batch.commit()
     trackLiveEdit(uid, whose, quoteLabel(body.customer, total))
   },
@@ -362,7 +370,7 @@ export const edits = {
       (snap) => {
         if (!snap.exists() || snap.metadata.hasPendingWrites) return
         const q = asQuote(me.uid, snap.data())
-        onData({ customer: q.customer, lines: q.lines, extra: q.extra, buildDiscount: q.buildDiscount, byName: q.byName, at: q.at })
+        onData({ customer: q.customer, lines: q.lines, extra: q.extra, buildDiscount: q.buildDiscount, vat: q.vat === true, byName: q.byName, at: q.at })
       },
       () => {},
     )
@@ -388,7 +396,7 @@ export function applyEditToStored(e: QuoteEdit): boolean {
   try {
     const raw = localStorage.getItem(DRAFT_KEY)
     const b = raw ? (JSON.parse(raw) as Build) : newBuild('')
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...b, customer: e.customer, lines: complete(e.lines), extra: e.extra, buildDiscount: e.buildDiscount }))
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...b, customer: e.customer, lines: complete(e.lines), extra: e.extra, buildDiscount: e.buildDiscount, vat: e.vat }))
     return true
   } catch {
     return false

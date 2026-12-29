@@ -2,7 +2,7 @@ import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from '
 import { useKept } from '../data/kept'
 import { nameOf, useProfiles } from '../data/profiles'
 import { createPortal } from 'react-dom'
-import { builderOpen, chosen, complete, DRAFT_KEY, edits, emptyLine, fresh, grants, live, shape, type Grant, LIVE_IDLE_MS, misfit, newBuild, pick, quoteLabel, quotes, type LiveBuild, SHOP, slotOf, SLOTS, START_SLOTS, totals, type Build, type Line, type SavedQuote } from '../data/builder'
+import { builderOpen, chosen, complete, DRAFT_KEY, edits, emptyLine, fresh, grants, live, shape, type Grant, LIVE_IDLE_MS, misfit, newBuild, pick, quoteLabel, quotes, type LiveBuild, SHOP, slotOf, SLOTS, START_SLOTS, totals, VAT_RATE, type Build, type Line, type SavedQuote } from '../data/builder'
 import { casePsu, matches, photoOf, money, parseMoney, specChips, usePrices, useWebPhotos, type PriceCategory, type PriceItem } from '../data/prices'
 import { buildCost, costKey, profitOf, profitText, useCosts, useCostShown } from '../data/costs'
 import { allowed, isOwner, myId, myName } from '../data/store'
@@ -101,7 +101,7 @@ export function BuilderView() {
   }, [])
   useEffect(() => edits.watchMine((e) => {
     void edits.clearMine()
-    const apply = (b: Build): Build => ({ ...b, customer: e.customer, lines: complete(e.lines), extra: e.extra, buildDiscount: e.buildDiscount })
+    const apply = (b: Build): Build => ({ ...b, customer: e.customer, lines: complete(e.lines), extra: e.extra, buildDiscount: e.buildDiscount, vat: e.vat })
     if (editingRef.current) mine.current = mine.current && apply(mine.current)
     else setBuild(apply)
     showToast(tn('%name changed your quote', { name: e.byName || t('Someone') }))
@@ -116,7 +116,7 @@ export function BuilderView() {
       const s = shape(d, d.lines)
       if (s === seen.current || sent.current.includes(s)) return
       seen.current = s
-      setBuild((b) => ({ ...b, customer: d.customer, lines: complete(d.lines), extra: d.extra, buildDiscount: d.buildDiscount }))
+      setBuild((b) => ({ ...b, customer: d.customer, lines: complete(d.lines), extra: d.extra, buildDiscount: d.buildDiscount, vat: d.vat }))
     })
   }, [editing])
 
@@ -132,10 +132,11 @@ export function BuilderView() {
   // Lines always show today's names and prices from the price list.
   const lines = useMemo(() => build.lines.map((l) => fresh(cats, slotOf(l.slot).single && l.qty !== 1 ? { ...l, qty: 1 } : l)), [build.lines, cats])
   const parts = useMemo(() => chosen(cats, lines), [cats, lines])
-  const sum = totals(lines, build.extra + given, build.buildDiscount)
+  const sum = totals(lines, build.extra + given, build.buildDiscount, build.vat)
   // What the build costs the shop: only for roles with 'See and edit cost', and only after the eye is pressed.
   // It stays on this screen: it is never part of the shared live quote, a saved quote or the printed quotation.
   const seeCost = allowed('cost')
+  const mayVat = allowed('quotes.vat')
   // Whether the printed quotation shows each part's price. Off: only the parts, the discount and the total.
   // The full-screen look at the paper before printing, to show the customer. Nothing is saved.
   const [previewing, setPreviewing] = useState(false)
@@ -147,7 +148,7 @@ export function BuilderView() {
   const bc = buildCost(lines, costMap)
 
   // Share the build a moment after each change, so it can be watched live (one write per pause).
-  const shared = JSON.stringify([build.customer, build.sales, build.extra, given, build.buildDiscount, lines.filter((l) => l.name).map((l) => [l.slot, l.name, l.qty, l.alone, l.in, l.warranty])])
+  const shared = JSON.stringify([build.customer, build.sales, build.extra, given, build.buildDiscount, Boolean(build.vat), lines.filter((l) => l.name).map((l) => [l.slot, l.name, l.qty, l.alone, l.in, l.warranty])])
   const now = shape(build, lines)
   useEffect(() => {
     if (!loaded) return
@@ -215,10 +216,15 @@ export function BuilderView() {
       }
       showToast(t('Saved'))
     } catch (e) {
-      showToast((e as { code?: string }).code === 'permission-denied' ? t('Your role does not allow this.') : t('Could not save. Check the connection.'))
+      showToast((e as { code?: string }).code !== 'permission-denied' ? t('Could not save. Check the connection.') : build.vat ? t('Your role does not allow this. Make sure the latest rules are published in Firebase.') : t('Your role does not allow this.'))
     } finally {
       setBusy(false)
     }
+  }
+  /** A quote put in the builder keeps its VAT only for roles that may add it, and says so when it is taken off. */
+  const keepVat = (vat?: boolean) => {
+    if (vat && !mayVat) showToast(t('VAT was taken off: your role cannot add it.'))
+    return Boolean(vat) && mayVat
   }
   const print = () => {
     if (!filled.length) return showToast(t('Pick at least one product first.'))
@@ -248,7 +254,7 @@ export function BuilderView() {
     seen.current = shape(one, one.lines)
     sent.current = []
     idle.current = Date.now() - one.at > LIVE_IDLE_MS
-    setBuild({ customer: one.customer, sales: one.sales, lines: complete(one.lines), extra: one.extra, buildDiscount: one.buildDiscount })
+    setBuild({ customer: one.customer, sales: one.sales, lines: complete(one.lines), extra: one.extra, buildDiscount: one.buildDiscount, vat: one.vat })
     setTheirGrant(one.grant)
     setEditing({ uid: one.uid, name: nameOf(one.uid, one.byName) || one.sales || t('Someone') })
     setWatching(false)
@@ -349,7 +355,7 @@ export function BuilderView() {
                     <button className="btn btn-ghost" onClick={() => setSure(false)}>{t('Cancel')}</button>
                   </span>
                 ) : (
-                  <button className="chip-btn" disabled={!filled.length && !build.customer && !build.phone && !build.extra && !build.id} onClick={() => setSure(true)}><Icon name="trash" size={16} />{t('Clear')}</button>
+                  <button className="chip-btn" disabled={!filled.length && !build.customer && !build.phone && !build.extra && !build.vat && !build.id} onClick={() => setSure(true)}><Icon name="trash" size={16} />{t('Clear')}</button>
                 )}
               </div>
             )}
@@ -462,6 +468,9 @@ export function BuilderView() {
             <label className="bx-switch"><input type="checkbox" checked={build.buildDiscount} onChange={(e) => patch({ buildDiscount: e.target.checked })} /><i aria-hidden="true" /><span>{t('Build discount')}</span><b>−{money(sum.saved)}</b></label>
             <label className="bl-extra"><span>{t('Extra discount')}</span><input inputMode="numeric" value={build.extra ? String(build.extra) : ''} placeholder="0" onChange={(e) => { const v = parseMoney(e.target.value); if (v !== undefined) patch({ extra: v ?? 0 }) }} /></label>
             {given > 0 && <div className="bl-grant"><span>{!editing && grant ? tn('Extra discount from %name', { name: grant.byName || t('Someone') }) : t('Extra discount given')}</span><b>−{money(given)}</b></div>}
+            {mayVat
+              ? <label className="bx-switch"><input type="checkbox" checked={Boolean(build.vat)} onChange={(e) => patch({ vat: e.target.checked })} /><i aria-hidden="true" /><span>{tn('VAT (%n%)', { n: VAT_RATE })}</span><b>+{money(sum.vat)}</b></label>
+              : build.vat && <div><span>{tn('VAT (%n%)', { n: VAT_RATE })}</span><b>+{money(sum.vat)}</b></div>}
             <div className="bl-grand"><span>{t('TOTAL')}</span><b>{money(sum.total)} <small>EGP</small></b></div>
             {!editing && <AskWaiting />}
             {sum.discount > 0 && <p className="bx-saved">{tn('The customer saves %n', { n: money(sum.discount) })}</p>}
@@ -471,7 +480,7 @@ export function BuilderView() {
                 {costOn && (
                   <>
                     <div><span>{t('Cost')}</span><b>{money(bc.cost)}</b></div>
-                    <div><span>{t('Profit')}</span><b className={sum.total - bc.cost < 0 ? 'bad' : 'good'}>{profitText(profitOf(sum.total, bc.cost))}</b></div>
+                    <div><span>{t('Profit')}</span><b className={sum.net - bc.cost < 0 ? 'bad' : 'good'}>{profitText(profitOf(sum.net, bc.cost))}</b></div>
                     {bc.missing > 0 && <p className="hint">{tn('%n parts have no cost yet, so the profit is higher than it really is.', { n: bc.missing })}</p>}
                   </>
                 )}
@@ -491,18 +500,18 @@ export function BuilderView() {
       </div>
 
       <div className="bx-bar">
-        <span><small>{t('TOTAL')}</small><b>{money(sum.total)}</b>{costOn && filled.length > 0 && <small className="bx-bar-cost">{t('Cost')} {money(bc.cost)} · {t('Profit')} {profitText(profitOf(sum.total, bc.cost))}</small>}</span>
+        <span><small>{t('TOTAL')}</small><b>{money(sum.total)}</b>{costOn && filled.length > 0 && <small className="bx-bar-cost">{t('Cost')} {money(bc.cost)} · {t('Profit')} {profitText(profitOf(sum.net, bc.cost))}</small>}</span>
         {seeCost && <CostEye compact />}
         <button className="btn bx-bar-preview" onClick={preview} aria-label={t('Preview quotation')} title={t('Preview quotation')}><Icon name="expand" size={18} /></button>
         <button className="btn btn-primary" onClick={print}><Icon name="print" size={18} />{t('Print')}</button>
       </div>
 
       {pickingLine && <PickSheet cats={cats} line={pickingLine} others={parts.filter((p) => p.line !== pickingLine.id)} onPick={(cat, item) => { choose(pickingLine, cat, item); setPicking(null) }} onClear={() => { setLine(pickingLine.id, (l) => emptyLine(l.slot)); setPicking(null) }} onClose={() => setPicking(null)} />}
-      {watching && <LiveSheet onCopy={(b) => { setBuild({ customer: b.customer, sales: build.sales, lines: complete(b.lines), extra: b.extra + b.grant, buildDiscount: b.buildDiscount }); setWatching(false); setSure(false); void grants.clearMine() }} onEdit={startEditing} onClose={() => setWatching(false)} />}
-      {asking && <AskPriceSheet build={{ ...build, lines: filled }} given={given} total={sum.total} onClose={() => setAsking(false)} />}
+      {watching && <LiveSheet onCopy={(b) => { setBuild({ customer: b.customer, sales: build.sales, lines: complete(b.lines), extra: b.extra + b.grant, buildDiscount: b.buildDiscount, vat: keepVat(b.vat) }); setWatching(false); setSure(false); void grants.clearMine() }} onEdit={startEditing} onClose={() => setWatching(false)} />}
+      {asking && <AskPriceSheet build={{ ...build, lines: filled }} given={given} total={sum.net} onClose={() => setAsking(false)} />}
       {askList && <AskListSheet onClose={() => setAskList(false)} />}
       {following && <FollowUpSheet build={{ ...build, extra: build.extra + given, lines: filled }} total={sum.total} onDone={(who) => { patch({ customer: who.name, phone: who.phone }); setFollowing(false) }} onClose={() => setFollowing(false)} />}
-      {saved && <SavedSheet onOpen={(q) => { setBuild({ ...q, id: q.by === myId() || q.by === 'demo-you' || isOwner() ? q.id : undefined, lines: complete(q.lines) }); setSaved(false); setSure(false); void grants.clearMine() }} onClose={() => setSaved(false)} />}
+      {saved && <SavedSheet onOpen={(q) => { setBuild({ ...q, id: q.by === myId() || q.by === 'demo-you' || isOwner() ? q.id : undefined, lines: complete(q.lines), vat: keepVat(q.vat) }); setSaved(false); setSure(false); void grants.clearMine() }} onClose={() => setSaved(false)} />}
       {createPortal(<QuotePrint build={build} lines={filled} sum={sum} prices={printPrices} />, document.body)}
       {previewing && createPortal(<QuotePreview onPrint={print} onImage={shareImage} shooting={shooting} onClose={() => setPreviewing(false)}><QuotePrint build={build} lines={filled} sum={sum} prices={printPrices} narrow={phonePrint()} /></QuotePreview>, document.body)}
     </div>
@@ -746,7 +755,7 @@ function LiveSheet({ onCopy, onEdit, onClose }: { onCopy: (b: LiveBuild) => void
   }
   const one = others.find((b) => b.uid === open)
   if (one) {
-    const sum = totals(one.lines, one.extra + one.grant, one.buildDiscount)
+    const sum = totals(one.lines, one.extra + one.grant, one.buildDiscount, one.vat)
     return (
       <Sheet title={nameOf(one.uid, one.byName) || one.sales || t('Someone')} onClose={onClose} footer={<><button className="btn btn-ghost" onClick={() => setOpen('')}>{t('Back')}</button><button className="btn" onClick={() => onCopy(one)}>{t('Copy into my builder')}</button>{allowed('quotes.edit') && <button className="btn btn-primary" onClick={() => onEdit(one)}>{t('Edit this quote')}</button>}</>}>
         <p className="live-head"><span className={now - one.at < LIVE_IDLE_MS ? 'live-dot' : 'live-dot idle'} aria-hidden="true" />{t('Updated')} {ago(one.at)}{one.customer ? ` · ${one.customer}` : ''}</p>
@@ -763,6 +772,7 @@ function LiveSheet({ onCopy, onEdit, onClose }: { onCopy: (b: LiveBuild) => void
         <div className="bl-sum live-sum">
           <div><span>{t('Price')}</span><b>{money(sum.subtotal)}</b></div>
           <div><span>{t('Discount')}</span><b>{money(sum.discount)}</b></div>
+          {one.vat && <div><span>{tn('VAT (%n%)', { n: VAT_RATE })}</span><b>+{money(sum.vat)}</b></div>}
           <div className="bl-grand"><span>{t('TOTAL')}</span><b>{money(sum.total)}</b></div>
         </div>
         <GiveDiscount uid={one.uid} whose={one.byName || one.sales} />
@@ -1056,10 +1066,12 @@ function QuotePrint({ build, lines, sum, prices, narrow }: { build: Build; lines
               {prices && <td className="q-c">{money((l.alone ?? l.in ?? 0) * l.qty)}</td>}
             </tr>
           ))}
-          {/* Both layouts end with the same three rows: before discount, discount, after discount. */}
+          {/* Both layouts end with the same three rows: before discount, discount, after discount. With VAT on, two more: the VAT and the total with it. */}
           <tr className="q-sum"><th colSpan={cols - 1}>Price before discount</th><td className="q-c">{money(sum.subtotal)}</td></tr>
           <tr className="q-sum"><th colSpan={cols - 1}>Discount</th><td className="q-c">{money(sum.discount)}</td></tr>
-          <tr className="q-sum"><th colSpan={cols - 1}>Price after discount</th><td className="q-c">{money(sum.total)}</td></tr>
+          <tr className="q-sum"><th colSpan={cols - 1}>Price after discount</th><td className="q-c">{money(sum.net)}</td></tr>
+          {build.vat && <tr className="q-sum"><th colSpan={cols - 1}>VAT {VAT_RATE}%</th><td className="q-c">{money(sum.vat)}</td></tr>}
+          {build.vat && <tr className="q-sum"><th colSpan={cols - 1}>Total including VAT</th><td className="q-c">{money(sum.total)}</td></tr>}
           <tr className="q-info"><td className="q-c"><b>Location</b></td><td colSpan={cols - 1} className="q-c" dir="rtl" lang="ar"><b>{SHOP.location}</b></td></tr>
           <tr className="q-info"><td className="q-c"><b>Website</b></td><td colSpan={cols - 1} className="q-c"><b className="q-link">{SHOP.website}</b></td></tr>
           <tr className="q-info"><td className="q-c"><b>Phone</b></td><td colSpan={cols - 1} className="q-c"><b>{SHOP.phone}</b></td></tr>

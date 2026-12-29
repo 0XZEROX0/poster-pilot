@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'offers.state', 'schedule.webname', 'web.cats', 'schedule.whatsapp', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'posters.names', 'prices.history', 'designs.gift', 'designs.editor'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'offers.state', 'schedule.webname', 'web.cats', 'schedule.whatsapp', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'posters.names', 'prices.history', 'designs.gift', 'designs.editor', 'quotes.vat'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -31,7 +31,7 @@ service cloud.firestore {
       return role == 'owner' ? allPerms()
         : exists(rolePath(role)) ? get(rolePath(role)).data.perms
         : role == 'admin' ? allPerms()
-        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.comment', 'comment.templates', 'comment.photos', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'fix.items', 'followups.save', 'prices.filters', 'prices.weblink', 'prices.soon', 'offers.style', 'offers.finish', 'offers.state', 'schedule.webname', 'web.cats', 'schedule.whatsapp', 'filters.multi', 'posters.names', 'prices.history']
+        : role == 'member' ? ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'prices.edit', 'templates.edit', 'brainstorm', 'tickets', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.comment', 'comment.templates', 'comment.photos', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'fix.items', 'followups.save', 'prices.filters', 'prices.weblink', 'prices.soon', 'offers.style', 'offers.finish', 'offers.state', 'schedule.webname', 'web.cats', 'schedule.whatsapp', 'filters.multi', 'posters.names', 'prices.history', 'quotes.vat']
         : [];
     }
     // Pages a role is shown. A role only reads the posts that belong to its pages: every post carries
@@ -660,10 +660,17 @@ service cloud.firestore {
         && request.resource.data.changes is list && request.resource.data.changes.size() <= 12;
       allow update, delete: if false;
     }
+    // 14% VAT on a quote (vat: true, left out when off): 'Add VAT to quotes' (every role saved before version 41 has it).
+    // A quote that already has it, put there by someone who edited it live, stays valid for the person whose quote it is.
+    function vatOk(d, uid) {
+      return !('vat' in d) || (d.vat == true && (canNew('quotes.vat', 41, allPerms())
+        || (exists(/databases/$(database)/documents/drafts/$(uid)) && get(/databases/$(database)/documents/drafts/$(uid)).data.get('vat', false) == true)));
+    }
     // Quotations made in the builder. Whoever made one (or the owner) changes or deletes it.
     function quoteOk() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['customer', 'phone', 'sales', 'lines', 'extra', 'buildDiscount', 'total', 'at', 'by', 'byName'])
+      return d.keys().hasOnly(['customer', 'phone', 'sales', 'lines', 'extra', 'buildDiscount', 'vat', 'total', 'at', 'by', 'byName'])
+        && vatOk(d, request.auth.uid)
         && d.customer is string && d.customer.size() <= 120
         && (!('phone' in d) || (d.phone is string && d.phone.size() <= 40))
         && d.sales is string && d.sales.size() <= 120
@@ -684,7 +691,8 @@ service cloud.firestore {
     match /drafts/{uid} {
       allow read: if isMember() && (uid == request.auth.uid || can('quotes.all') || can('quotes.discount') || can('quotes.edit'));
       allow create, update: if isMember() && uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['customer', 'sales', 'lines', 'extra', 'grant', 'buildDiscount', 'total', 'at', 'byName'])
+        && request.resource.data.keys().hasOnly(['customer', 'sales', 'lines', 'extra', 'grant', 'buildDiscount', 'vat', 'total', 'at', 'byName'])
+        && vatOk(request.resource.data, uid)
         && (!('grant' in request.resource.data) || request.resource.data.grant is number)
         && request.resource.data.customer is string && request.resource.data.customer.size() <= 120
         && request.resource.data.sales is string && request.resource.data.sales.size() <= 120
@@ -695,7 +703,8 @@ service cloud.firestore {
       // Someone with 'Edit live quotes' changes the quote itself too, so the change shows at once and is kept
       // even while the person's app is closed. Who made the quote (sales, byName) and a given discount stay.
       allow update: if can('quotes.edit') && uid != request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customer', 'lines', 'extra', 'buildDiscount', 'total', 'at'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customer', 'lines', 'extra', 'buildDiscount', 'vat', 'total', 'at'])
+        && vatOk(request.resource.data, uid)
         && request.resource.data.customer is string && request.resource.data.customer.size() <= 120
         && request.resource.data.lines is list && request.resource.data.lines.size() <= 40
         && request.resource.data.extra is number && request.resource.data.total is number && request.resource.data.buildDiscount is bool
@@ -706,7 +715,8 @@ service cloud.firestore {
     match /edits/{uid} {
       allow read: if isMember() && (uid == request.auth.uid || can('quotes.edit'));
       allow create, update: if can('quotes.edit')
-        && request.resource.data.keys().hasOnly(['customer', 'lines', 'extra', 'buildDiscount', 'by', 'byName', 'at'])
+        && request.resource.data.keys().hasOnly(['customer', 'lines', 'extra', 'buildDiscount', 'vat', 'by', 'byName', 'at'])
+        && vatOk(request.resource.data, uid)
         && request.resource.data.customer is string && request.resource.data.customer.size() <= 120
         && request.resource.data.lines is list && request.resource.data.lines.size() <= 40
         && request.resource.data.extra is number && request.resource.data.buildDiscount is bool
@@ -878,7 +888,7 @@ service cloud.firestore {
     // the customer did not buy; 'Edit store follow-ups' changes the name, phone and notes; the quotation itself never
     // changes. The log can only grow. 'Delete store follow-ups' (and the owner) delete one.
     function followOk(d) {
-      return d.keys().hasOnly(['name', 'phone', 'sales', 'lines', 'extra', 'buildDiscount', 'total', 'quoteId', 'date', 'status', 'reason', 'otherPrice', 'otherShop', 'nextOn', 'notes', 'closed', 'createdAt', 'createdBy', 'createdByName', 'updatedAt', 'steps'])
+      return d.keys().hasOnly(['name', 'phone', 'sales', 'lines', 'extra', 'buildDiscount', 'vat', 'total', 'quoteId', 'date', 'status', 'reason', 'otherPrice', 'otherShop', 'nextOn', 'notes', 'closed', 'createdAt', 'createdBy', 'createdByName', 'updatedAt', 'steps'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 120
         && d.phone is string && d.phone.size() > 0 && d.phone.size() <= 40
         && d.sales is string && d.sales.size() <= 120
@@ -899,7 +909,7 @@ service cloud.firestore {
     }
     match /followups/{id} {
       allow read: if canAny(['followups', 'followups.edit', 'followups.delete']);
-      allow create: if canNew('followups.save', 19, allPerms()) && followOk(request.resource.data)
+      allow create: if canNew('followups.save', 19, allPerms()) && followOk(request.resource.data) && vatOk(request.resource.data, request.auth.uid)
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.createdAt == request.time
         && request.resource.data.status == 'new' && request.resource.data.reason == ''

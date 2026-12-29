@@ -10,7 +10,7 @@ export { quietDays, waNumber }
 // customer's name and phone, so the online team can call them later and learn why (a better price somewhere else,
 // a problem in the shop...) and how much the other price was.
 //
-//   followups/{auto id}  { name, phone, sales, lines, extra, buildDiscount, total, quoteId, date,
+//   followups/{auto id}  { name, phone, sales, lines, extra, buildDiscount, vat (only when on), total, quoteId, date,
 //                          status, reason, otherPrice, otherShop, nextOn, notes, closed,
 //                          createdAt, createdBy, createdByName, updatedAt, steps: Step[] }
 //
@@ -46,6 +46,8 @@ export type FollowUp = {
   lines: Line[]
   extra: number
   buildDiscount: boolean
+  /** 14% VAT was added; `total` has it in. */
+  vat?: boolean
   /** The quotation's total, in EGP. */
   total: number
   /** The saved quote it came from, if it was saved too. */
@@ -131,7 +133,7 @@ export function toFollowUp(id: string, d: DocumentData): FollowUp {
     : []
   const status = oneOf(STATUSES, d.status, 'new')
   return {
-    id, name: str(d.name), phone: str(d.phone), sales: str(d.sales), lines: asLines(d.lines), extra: num(d.extra), buildDiscount: d.buildDiscount !== false,
+    id, name: str(d.name), phone: str(d.phone), sales: str(d.sales), lines: asLines(d.lines), extra: num(d.extra), buildDiscount: d.buildDiscount !== false, vat: d.vat === true,
     total: num(d.total), quoteId: str(d.quoteId), date: str(d.date), status, reason: oneOf(REASONS, d.reason, ''), otherPrice: num(d.otherPrice),
     otherShop: str(d.otherShop), nextOn: str(d.nextOn), notes: str(d.notes), closed: isClosed(status), createdAt: millis(d.createdAt),
     createdBy: str(d.createdBy), createdByName: str(d.createdByName), updatedAt: millis(d.updatedAt), steps,
@@ -144,7 +146,7 @@ export function newBody(b: Build, total: number, who: { name: string; phone: str
   const note = who.note.trim().slice(0, 1000)
   const m = me()
   return {
-    name: who.name.trim().slice(0, 120), phone: who.phone.trim().slice(0, 40), sales: q.sales, lines: q.lines, extra: q.extra, buildDiscount: q.buildDiscount,
+    name: who.name.trim().slice(0, 120), phone: who.phone.trim().slice(0, 40), sales: q.sales, lines: q.lines, extra: q.extra, buildDiscount: q.buildDiscount, ...(b.vat ? { vat: true } : {}),
     total: Math.round(Number(total) || 0), quoteId: (b.id ?? '').slice(0, 60), date, status: 'new' as FollowStatus, reason: '' as Reason, otherPrice: 0, otherShop: '',
     nextOn: addDays(date, 1), notes: note, closed: false, createdBy: m.uid, createdByName: m.name,
     steps: [{ ...stepBy('saved', note), by: m.uid, byName: m.name }],

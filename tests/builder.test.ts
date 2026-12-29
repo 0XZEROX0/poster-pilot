@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { emptyLine, misfit, totals, type Line } from '../src/data/builder'
+import { asRole } from '../src/data/team'
 import { casePsu, type PriceItem } from '../src/data/prices'
 
 const P = (name: string, specs?: Record<string, string>): PriceItem => ({ id: name, name, in: null, alone: null, warranty: null, company: '', specs })
@@ -8,8 +9,18 @@ const L = (over: Partial<Line>): Line => ({ ...emptyLine('extra'), name: 'x', ..
 describe('totals', () => {
   it('works like the sheet: price is alone, the build discount is alone minus in build, plus the extra', () => {
     const lines = [L({ alone: 5700, in: 5500 }), L({ alone: 11000, in: 10500, qty: 2 }), L({ name: '', alone: 999 })]
-    expect(totals(lines, 100, true)).toEqual({ subtotal: 27700, saved: 1200, discount: 1300, total: 26400 })
-    expect(totals(lines, 0, false)).toEqual({ subtotal: 27700, saved: 0, discount: 0, total: 27700 })
+    expect(totals(lines, 100, true)).toEqual({ subtotal: 27700, saved: 1200, discount: 1300, net: 26400, vat: 0, total: 26400 })
+    expect(totals(lines, 0, false)).toEqual({ subtotal: 27700, saved: 0, discount: 0, net: 27700, vat: 0, total: 27700 })
+  })
+  it('adds 14% VAT on the price after the discounts, in whole pounds', () => {
+    const lines = [L({ alone: 5700, in: 5500 }), L({ alone: 11000, in: 10500, qty: 2 })]
+    expect(totals(lines, 100, true, true)).toEqual({ subtotal: 26700 + 1000, saved: 1200, discount: 1300, net: 26400, vat: 3696, total: 30096 })
+    expect(totals([L({ alone: 999 })], 0, false, true).vat).toBe(140)
+    expect(totals([], 50, true, true).vat).toBe(0)
+  })
+  it('gives the VAT switch to roles saved before it, not to newer ones without it', () => {
+    expect(asRole('r', { perms: ['orders'], v: 40 })!.perms).toContain('quotes.vat')
+    expect(asRole('r', { perms: ['orders'], v: 41 })!.perms).not.toContain('quotes.vat')
   })
   it('uses the other price when one is missing', () => {
     expect(totals([L({ alone: null, in: 400 }), L({ alone: 300, in: null })], 0, true).total).toBe(700)

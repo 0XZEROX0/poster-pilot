@@ -2989,4 +2989,9 @@ export const ar: Record<string, string> = {
   'Facebook did not accept the button, so this post is a normal photo post.': 'لم يقبل فيسبوك الزر، لذلك هذا البوست بوست صورة عادي.',
   'WhatsApp button on Facebook posts': 'زر واتساب على بوستات فيسبوك',
   'Tick a box on a post to put a bar with a WhatsApp button under its picture on Facebook. Needs Schedule too.': 'وضع علامة على البوست لإظهار شريط به زر واتساب تحت صورته على فيسبوك. يحتاج أيضًا إلى صلاحية الجدولة.',
+  'VAT (%n%)': 'ضريبة القيمة المضافة (%n%)',
+  'VAT was taken off: your role cannot add it.': 'تم حذف الضريبة: دورك لا يسمح بإضافتها.',
+  'Prices here are before VAT. VAT is added again after any discount.': 'الأسعار هنا قبل الضريبة. تُضاف الضريبة مرة أخرى بعد أي خصم.',
+  'Add VAT to quotes': 'إضافة الضريبة لعروض الأسعار',
+  'A VAT switch in the Builder, under the discounts: adds 14% on the price after discount, also on the printed quotation and the saved quote.': 'مفتاح للضريبة في التجميعة تحت الخصومات: يضيف 14% على السعر بعد الخصم، ويظهر أيضًا في عرض السعر المطبوع والمحفوظ.',
 }
