@@ -587,17 +587,25 @@ function bundleMain(items: Post['items']): string {
   const main = named.find((x) => x.category.trim().toLowerCase() === cat) ?? named[0]
   return main ? main.name.trim() : ''
 }
+/** The processor, motherboard and graphics card of a PC build, those it has. */
+function buildMain(p: WebNamed): string {
+  const find = (slot: string, cat: string) => p.build?.parts.find((x) => x.slot === slot && x.name.trim()) ?? p.items.find((x) => x.category.trim().toLowerCase() === cat)
+  const main = [find('cpu', 'cpu'), find('mb', 'mb'), find('gpu', 'vga')].map((x) => x?.name.trim() ?? '').filter(Boolean)
+  if (main.length) return main.join(' + ')
+  // A build from the price list without its parts: the products in its name there, "PC build: A + B".
+  return p.items.length === 1 && AUTO_SET_NAME.test(p.items[0].name.trim()) ? p.items[0].name.trim().replace(AUTO_SET_NAME, '').trim() : ''
+}
 /**
  * The website name of a PC build or bundle when nobody typed one: the name it was given in the price list, else
- * "Static PC Build", or for a bundle "Static Bundle | <its main product>" (user, 2026-12-30). Same rule as setName in
- * n8n/offerweb/build.js.
+ * "Static PC Build | <CPU> + <motherboard> + <graphics card>" or "Static Bundle | <its main product>" (user,
+ * 2026-12-30). Same rule as setName in n8n/offerweb/build.js.
  */
 export function webNameOf(p: WebNamed): string {
   const one = p.items.length === 1 ? p.items[0] : null
   const own = one?.name.trim() ?? ''
   // One item that is not one of the parts: a build or bundle from the price list, under its own name there.
   const listed = p.build ? !p.build.parts.some((x) => x.name.trim() === own) : /^(pc|pc builds?)$|bundle/i.test(one?.category.trim() ?? '')
-  return own && listed && !AUTO_SET_NAME.test(own) ? own : isWebBuild(p) ? 'Static PC Build' : ['Static Bundle', bundleMain(p.items)].filter(Boolean).join(' | ')
+  return own && listed && !AUTO_SET_NAME.test(own) ? own : (isWebBuild(p) ? ['Static PC Build', buildMain(p)] : ['Static Bundle', bundleMain(p.items)]).filter(Boolean).join(' | ')
 }
 /** What the website category is when nobody chose one, for the drop-down. Same rule as categoryOf in n8n/offerweb/build.js. */
 export const webAutoCategory = (p: WebNamed) => (!webSet(p) ? 'Automatic (its own category)' : isWebBuild(p) ? 'Automatic (Builds)' : 'Automatic (Bundles)')

@@ -67,7 +67,7 @@ for (const j of $input.all().map(i => i.json)) {
   posts.push(Object.assign({
     id, name: d.name,
     items: items.map(it => ({ name: clean(it && it.name), label: clean(it && it.label), category: clean(it && it.category) })),
-    parts: (f.build && Array.isArray(f.build.parts) ? f.build.parts : []).filter(x => x && clean(x.name)).map(x => ({ name: clean(x.name), qty: Number(x.qty) || 1 })),
+    parts: (f.build && Array.isArray(f.build.parts) ? f.build.parts : []).filter(x => x && clean(x.name)).map(x => ({ slot: clean(x.slot), name: clean(x.name), qty: Number(x.qty) || 1 })),
     webName: clean(f.webName),
     // The website categories chosen in the app (permission 'web.cats'), the main one first; none: build.js chooses.
     webCats: (Array.isArray(f.webCats) ? f.webCats : []).map(Number).filter(n => n > 0),

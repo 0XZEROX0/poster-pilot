@@ -29,8 +29,8 @@ scheduled) -> `Plan` -> `Claim posts` (webAdd working, updateTime precondition) 
 `Website call?` -> `Send to website` (POST /wc/v3/products or /products/{id}) -> `Keep answer` -> `Result` -> `Save result`.
 
 - Product: simple, name = the product (versions-of-one posts: their title; a PC build or bundle: `posts.webName`, typed in the
-  editor with permission `schedule.webname`, else its own price list name, else "Static PC Build" or, for a bundle, "Static Bundle | <main product>"
-  (laptop, else CPU, VGA, MB, monitor, else the first; 2026-12-30)), regular price = Price before,
+  editor with permission `schedule.webname`, else its own price list name, else "Static PC Build | <CPU> + <motherboard> + <graphics card>"
+  (those it has) or, for a bundle, "Static Bundle | <main product>" (laptop, else CPU, VGA, MB, monitor, else the first; 2026-12-30)), regular price = Price before,
   sale price = Price after (no sale when Price before is not higher), in stock, reviews off, the categories chosen in the app (`posts.webCats`, see ../webcats) or one of its own (below), brands from the post's companies and brand names found in the products, description = the name as a centred
   `<h4>`, and for a PC build or bundle every product under it, one per line (all of post.build.parts, "2x " in front when more than one), Rank Math focus keyword = name, primary category = the first of them, the poster as the only photo.
 - Category (2026-12-22; it was always STATIC FRIDAY 797, which was since deleted on the website): a PC build (post.build,
