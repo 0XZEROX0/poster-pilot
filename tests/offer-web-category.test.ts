@@ -63,15 +63,42 @@ describe('the website name and description of a PC build or bundle', () => {
     expect(body.description).toBe('<h4 style="text-align: center">Static Titan</h4>\n<ul>\n<li>Asus Prime A520M-K</li>\n<li>RX 7600 8GB</li>\n<li>2x Netac 8GB</li>\n<li>Hiksemi Wave 256GB</li>\n<li>Xigmatek &lt;Amun&gt; &amp; 650W</li>\n</ul>')
     expect(body.brands).toEqual([{ id: 9 }])
   })
-  it('never names it after its products', () => {
-    expect(product(three, { build: true, parts: PARTS }).body.name).toBe('Static PC Build')
-    expect(appName(three, { build: { parts: PARTS } })).toBe('Static PC Build')
-    expect(product(three).body.name).toBe('Static Bundle')
-    expect(appName(three)).toBe('Static Bundle')
+  it('names a bundle after its main product', () => {
+    const named = (items: Item[], name: string) => {
+      expect(product(items).body.name).toBe(name)
+      expect(appName(items)).toBe(name)
+    }
+    named([['MB', 'Gigabyte B860M D3HP'], ['CPU', 'Intel Core Ultra 7 265F Tray']], 'Static Bundle | Intel Core Ultra 7 265F Tray')
+    named([['PSU', 'SeaSonic CORE GX 850W'], ['VGA', 'PNY GeForce RTX 5070 Ti']], 'Static Bundle | PNY GeForce RTX 5070 Ti')
+    named([['Case', 'Antec C3 ARGB White'], ['Cooler', 'MASTERLIQUID 360L']], 'Static Bundle | Antec C3 ARGB White')
+    named([['Bundles', 'Bundle: Keyboard X + Mouse Y']], 'Static Bundle | Keyboard X')
+    named([['Bundles', 'Ramadan Desk Set']], 'Ramadan Desk Set')
+    expect(product([['CPU', 'A'], ['MB', 'B']], { webName: 'My name' }).body.name).toBe('My name')
+  })
+  it('takes the CPU, motherboard and graphics card of a PC build in that order', () => {
+    const items: Item[] = [['MB', 'B850'], ['CPU', 'Ryzen 7'], ['VGA', 'RTX 5070']]
+    const name = 'Static PC Build | Ryzen 7 + B850 + RTX 5070'
+    const parts = [...PARTS.filter((x) => x.slot === 'ram'), { slot: 'gpu', name: 'RTX 5070', qty: 1 }, { slot: 'mb', name: 'B850', qty: 1 }, { slot: 'cpu', name: 'Ryzen 7', qty: 1 }]
+    const auto: Item[] = [['PC build', 'PC build: Ryzen 7 + RTX 5070']]
+    expect(product(auto, { build: true, parts }).body.name).toBe(name)
+    expect(appName(auto, { build: { parts } })).toBe(name)
+    expect(product(items, { build: true }).body.name).toBe(name)
+    expect(appName(items, { offerType: 'build' })).toBe(name)
+    expect(product(auto).body.name).toBe('Static PC Build | Ryzen 7 + RTX 5070')
+    expect(appName(auto)).toBe('Static PC Build | Ryzen 7 + RTX 5070')
+    const ssd = [{ slot: 'ssd', name: 'Hiksemi', qty: 1 }]
+    expect(product([['SSD', 'Hiksemi']], { build: true, parts: ssd }).body.name).toBe('Static PC Build')
+    expect(appName([['SSD', 'Hiksemi']], { build: { parts: ssd } })).toBe('Static PC Build')
+  })
+  it('lists the products under it, and names a PC build after its CPU, motherboard and graphics card', () => {
+    expect(product(three, { build: true, parts: PARTS }).body.name).toBe('Static PC Build | Asus Prime A520M-K + RX 7600 8GB')
+    expect(appName(three, { build: { parts: PARTS } })).toBe('Static PC Build | Asus Prime A520M-K + RX 7600 8GB')
+    expect(product(three).body.name).toBe('Static Bundle | RX 7600 8GB')
+    expect(appName(three)).toBe('Static Bundle | RX 7600 8GB')
     expect(product(three).body.description).toContain('<li>Asus Prime A520M-K</li>\n<li>RX 7600 8GB</li>\n<li>Netac 8GB</li>')
     const auto: Item[] = [['PC build', 'PC build: Ryzen 5 + RX 7600']]
-    expect(product(auto, { build: true, parts: PARTS }).body.name).toBe('Static PC Build')
-    expect(appName(auto, { build: { parts: PARTS } })).toBe('Static PC Build')
+    expect(product(auto, { build: true, parts: PARTS }).body.name).toBe('Static PC Build | Asus Prime A520M-K + RX 7600 8GB')
+    expect(appName(auto, { build: { parts: PARTS } })).toBe('Static PC Build | Asus Prime A520M-K + RX 7600 8GB')
   })
   it('keeps the name a build has in the price list', () => {
     const own: Item[] = [['PC build', 'Static Titan']]
