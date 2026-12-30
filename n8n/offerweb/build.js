@@ -22,14 +22,25 @@ for (const r of rowsOf('Read accessory lists')) {
   }
 }
 // A PC build or bundle has the name typed in the app (post.webName), else the name it was given in the price list, else a
-// plain one: never a list of its products (2026-12-22, from the user). Same rule as webSet and webNameOf in src/data/logic.ts.
+// usual one: "Static PC Build", or for a bundle "Static Bundle | <its main product>" (2026-12-30, from the user). Same rule as
+// webSet, bundleMain and webNameOf in src/data/logic.ts.
 const AUTO_SET_NAME = /^(pc build|bundle)\s*:/i;
 const isBuild = p => p.build || (p.items.length === 1 && (/^(pc|pc builds?)$/i.test(p.items[0].category) || /^pc build\s*:/i.test(p.items[0].name)));
 const isSet = p => !p.variants && (isBuild(p) || p.items.length > 1 || (p.items.length === 1 && (/bundle/i.test(p.items[0].category) || AUTO_SET_NAME.test(p.items[0].name))));
+// The product a bundle is named after: the laptop, else the processor, graphics card, motherboard or monitor, else the first one.
+const MAIN_FIRST = ['laptop', 'cpu', 'vga', 'mb', 'monitor'];
+const bundleMain = items => {
+  // A bundle from the price list is one item, "Bundle: A + B".
+  if (items.length === 1) return items[0].name.replace(AUTO_SET_NAME, '').split(' + ')[0].trim();
+  const named = items.filter(x => x.name.trim());
+  const cat = MAIN_FIRST.find(c => named.some(x => x.category.trim().toLowerCase() === c));
+  const main = named.find(x => x.category.trim().toLowerCase() === cat) || named[0];
+  return main ? main.name.trim() : '';
+};
 const setName = p => {
   const one = p.items.length === 1 ? p.items[0] : null;
   const listed = one && (p.parts.length ? !p.parts.some(x => x.name === one.name) : /^(pc|pc builds?)$|bundle/i.test(one.category));
-  return p.webName || (listed && one.name && !AUTO_SET_NAME.test(one.name) ? one.name : isBuild(p) ? 'Static PC Build' : 'Static Bundle');
+  return p.webName || (listed && one.name && !AUTO_SET_NAME.test(one.name) ? one.name : isBuild(p) ? 'Static PC Build' : ['Static Bundle', bundleMain(p.items)].filter(Boolean).join(' | '));
 };
 // Every product of it: all the parts of a PC build (the items hold at most its first 3), else the items.
 const linesOf = p => p.parts.length > p.items.length || (p.parts.length && p.items.length === 1)

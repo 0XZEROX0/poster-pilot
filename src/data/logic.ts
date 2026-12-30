@@ -577,16 +577,27 @@ const isWebBuild = (p: WebNamed) => !!p.build || p.offerType === 'build'
 /** The offer is a PC build or a bundle, so on the website it has a name of its own, not the names of its products. */
 export const webSet = (p: WebNamed) => !p.variants
   && (isWebBuild(p) || p.items.length > 1 || (p.items.length === 1 && (/bundle/i.test(p.items[0].category) || AUTO_SET_NAME.test(p.items[0].name.trim()))))
+/** The product a bundle is named after: the laptop, else the processor, graphics card, motherboard or monitor, else the first one. */
+const MAIN_FIRST = ['laptop', 'cpu', 'vga', 'mb', 'monitor']
+function bundleMain(items: Post['items']): string {
+  // A bundle from the price list is one item, "Bundle: A + B".
+  if (items.length === 1) return items[0].name.replace(AUTO_SET_NAME, '').split(' + ')[0].trim()
+  const named = items.filter((x) => x.name.trim())
+  const cat = MAIN_FIRST.find((c) => named.some((x) => x.category.trim().toLowerCase() === c))
+  const main = named.find((x) => x.category.trim().toLowerCase() === cat) ?? named[0]
+  return main ? main.name.trim() : ''
+}
 /**
- * The website name of a PC build or bundle when nobody typed one: the name it was given in the price list, else a
- * plain one (never a list of products). Same rule as setName in n8n/offerweb/build.js.
+ * The website name of a PC build or bundle when nobody typed one: the name it was given in the price list, else
+ * "Static PC Build", or for a bundle "Static Bundle | <its main product>" (user, 2026-12-30). Same rule as setName in
+ * n8n/offerweb/build.js.
  */
 export function webNameOf(p: WebNamed): string {
   const one = p.items.length === 1 ? p.items[0] : null
   const own = one?.name.trim() ?? ''
   // One item that is not one of the parts: a build or bundle from the price list, under its own name there.
   const listed = p.build ? !p.build.parts.some((x) => x.name.trim() === own) : /^(pc|pc builds?)$|bundle/i.test(one?.category.trim() ?? '')
-  return own && listed && !AUTO_SET_NAME.test(own) ? own : isWebBuild(p) ? 'Static PC Build' : 'Static Bundle'
+  return own && listed && !AUTO_SET_NAME.test(own) ? own : isWebBuild(p) ? 'Static PC Build' : ['Static Bundle', bundleMain(p.items)].filter(Boolean).join(' | ')
 }
 /** What the website category is when nobody chose one, for the drop-down. Same rule as categoryOf in n8n/offerweb/build.js. */
 export const webAutoCategory = (p: WebNamed) => (!webSet(p) ? 'Automatic (its own category)' : isWebBuild(p) ? 'Automatic (Builds)' : 'Automatic (Bundles)')

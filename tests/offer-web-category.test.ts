@@ -63,11 +63,23 @@ describe('the website name and description of a PC build or bundle', () => {
     expect(body.description).toBe('<h4 style="text-align: center">Static Titan</h4>\n<ul>\n<li>Asus Prime A520M-K</li>\n<li>RX 7600 8GB</li>\n<li>2x Netac 8GB</li>\n<li>Hiksemi Wave 256GB</li>\n<li>Xigmatek &lt;Amun&gt; &amp; 650W</li>\n</ul>')
     expect(body.brands).toEqual([{ id: 9 }])
   })
-  it('never names it after its products', () => {
+  it('names a bundle after its main product', () => {
+    const named = (items: Item[], name: string) => {
+      expect(product(items).body.name).toBe(name)
+      expect(appName(items)).toBe(name)
+    }
+    named([['MB', 'Gigabyte B860M D3HP'], ['CPU', 'Intel Core Ultra 7 265F Tray']], 'Static Bundle | Intel Core Ultra 7 265F Tray')
+    named([['PSU', 'SeaSonic CORE GX 850W'], ['VGA', 'PNY GeForce RTX 5070 Ti']], 'Static Bundle | PNY GeForce RTX 5070 Ti')
+    named([['Case', 'Antec C3 ARGB White'], ['Cooler', 'MASTERLIQUID 360L']], 'Static Bundle | Antec C3 ARGB White')
+    named([['Bundles', 'Bundle: Keyboard X + Mouse Y']], 'Static Bundle | Keyboard X')
+    named([['Bundles', 'Ramadan Desk Set']], 'Ramadan Desk Set')
+    expect(product([['CPU', 'A'], ['MB', 'B']], { webName: 'My name' }).body.name).toBe('My name')
+  })
+  it('lists the products under it, and keeps a plain name for a PC build', () => {
     expect(product(three, { build: true, parts: PARTS }).body.name).toBe('Static PC Build')
     expect(appName(three, { build: { parts: PARTS } })).toBe('Static PC Build')
-    expect(product(three).body.name).toBe('Static Bundle')
-    expect(appName(three)).toBe('Static Bundle')
+    expect(product(three).body.name).toBe('Static Bundle | RX 7600 8GB')
+    expect(appName(three)).toBe('Static Bundle | RX 7600 8GB')
     expect(product(three).body.description).toContain('<li>Asus Prime A520M-K</li>\n<li>RX 7600 8GB</li>\n<li>Netac 8GB</li>')
     const auto: Item[] = [['PC build', 'PC build: Ryzen 5 + RX 7600']]
     expect(product(auto, { build: true, parts: PARTS }).body.name).toBe('Static PC Build')
