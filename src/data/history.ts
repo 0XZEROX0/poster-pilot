@@ -54,6 +54,7 @@ export const ACT_TEXT: Record<string, string> = {
   'website.scheduled': 'Added to the website, goes live with the post',
   'website.live': 'Live on the website',
   'website.hidden': 'Hidden on the website',
+  'website.soldout': 'Out of stock on the website',
   'website.error': 'Could not add to the website',
   'sheet.added': 'Written into the sheet',
   'poster.building': 'Poster being made',

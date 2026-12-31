@@ -137,7 +137,8 @@ export const isOffPlanner = (p: Post) => isOverUnposted(p) && !canCancelSchedule
  * What finishing an offer changes. A post that is not out yet comes off the schedule with it: one that has its time is
  * cancelled (the engine takes it off Facebook's schedule and empties its time), and one not approved yet loses the time
  * it was given, so approving it later does not post it. Its own page on static-eg.com ("Also add to the website") is
- * hidden too, out or not; `offerWeb` remembers that, so putting the offer back brings the page back.
+ * asked off (`remove`): the engine marks a page that is public out of stock, and hides one that is not public yet.
+ * `offerWeb` remembers that, so putting the offer back puts the page back on sale.
  */
 export function finishPatch(p: Post, by: string, now = Date.now()): Partial<Post> {
   const patch: Partial<Post> = { offerEnded: now, offerEndedBy: by, ...(webOn(p) ? { webAdd: 'remove' as const, offerWeb: 'yes' as const } : {}) }
@@ -147,7 +148,7 @@ export function finishPatch(p: Post, by: string, now = Date.now()): Partial<Post
   if (p.postNow) patch.postNow = ''
   return patch
 }
-/** Puts a finished offer back. Its website page comes back only when finishing the offer is what hid it. */
+/** Puts a finished offer back. Its website page goes back on sale only when finishing the offer is what took it off. */
 export const putBackPatch = (p: Pick<Post, 'offerWeb'>): Partial<Post> => ({ offerEnded: 0, offerEndedBy: '', ...(p.offerWeb === 'yes' ? { webAdd: 'asked' as const, offerWeb: '' as const } : {}) })
 /** Its poster is made and its design approved (or already posted), so the offer shows it. */
 export const offerPosterDone = (p: Post) => Boolean(p.posterUrl) && (Boolean(p.album) || ['scheduled', 'posted'].includes(stageOf(p)))
@@ -567,7 +568,7 @@ export const postsMissingPrice = (posts: Post[], products: Product[]) => posts.f
 
 // ---------- "Also add to the website" (post.webAdd) ----------
 /** The website option is on for this post (asked, being made, waiting, scheduled, live or failed). */
-export const webOn = (p: Pick<Post, 'webAdd'>) => !!p.webAdd && p.webAdd !== 'remove' && p.webAdd !== 'removed'
+export const webOn = (p: Pick<Post, 'webAdd'>) => !!p.webAdd && !['remove', 'removed', 'soldout'].includes(p.webAdd)
 /** Changes that the website product follows: its name, prices, poster (approved again after a redo) and when it goes live. */
 const WEB_FIELDS = ['postDate', 'postTime', 'postNow', 'priceBefore', 'priceAfter', 'items', 'build', 'title', 'webName', 'webCats', 'feedback'] as const
 type WebNamed = Pick<Post, 'items' | 'variants' | 'build'> & Partial<Pick<Post, 'offerType' | 'webName'>>
@@ -618,15 +619,16 @@ export function webAskFor(before: Pick<Post, 'webAdd'> & Partial<Pick<Post, 'kin
   return WEB_FIELDS.some((k) => k in patch) ? 'asked' : undefined
 }
 /** Where the website product stands, in words for the post editor. */
-export function webStateOf(p: Pick<Post, 'webAdd' | 'webAt' | 'webNote' | 'webLink'>): { tone: 'good' | 'info' | 'bad' | 'neutral'; text: string } | null {
+export function webStateOf(p: Pick<Post, 'webAdd' | 'webAt' | 'webNote' | 'webLink'> & Partial<Pick<Post, 'offerEnded'>>): { tone: 'good' | 'info' | 'bad' | 'neutral'; text: string } | null {
   switch (p.webAdd) {
-    case 'asked': case 'working': return { tone: 'info', text: 'Being added to the website' }
+    case 'asked': case 'working': return { tone: 'info', text: p.offerEnded ? 'Being updated on the website' : 'Being added to the website' }
     case 'waiting': return { tone: 'neutral', text: 'Waiting' }
     case 'scheduled': return { tone: 'info', text: 'On the website from' }
     case 'live': return { tone: 'good', text: 'On the website' }
     case 'failed': return { tone: 'bad', text: 'Not added to the website' }
-    case 'remove': return { tone: 'info', text: 'Being hidden on the website' }
+    case 'remove': return { tone: 'info', text: p.offerEnded ? 'Being updated on the website' : 'Being hidden on the website' }
     case 'removed': return { tone: 'neutral', text: 'Hidden on the website' }
+    case 'soldout': return { tone: 'neutral', text: 'Out of stock on the website' }
     default: return null
   }
 }

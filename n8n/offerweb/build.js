@@ -97,6 +97,8 @@ plan.posts.forEach((p, i) => {
   job.title = name;
   if (p.kind === 'clear') return out.push({ json: Object.assign(job, { call: false }) });
   if (p.kind === 'hide') return out.push({ json: Object.assign(job, { call: true, url: API + '/' + p.productId, body: { status: 'draft' } }) });
+  // A finished offer: its page stays public, and nobody can buy it any more. The status is left as it is.
+  if (p.kind === 'soldout') return out.push({ json: Object.assign(job, { call: true, url: API + '/' + p.productId, body: { manage_stock: false, stock_status: 'outofstock' } }) });
   if (p.kind === 'publish') return out.push({ json: Object.assign(job, { call: true, url: API + '/' + p.productId, body: { status: 'publish' } }) });
   // upsert
   const before = num(p.priceBefore), after = num(p.priceAfter);
@@ -114,7 +116,7 @@ plan.posts.forEach((p, i) => {
     description: '<h4 style="text-align: center">' + esc(name) + '</h4>'
       + (set ? '\n<ul>\n' + linesOf(p).map(l => '<li>' + esc(l) + '</li>').join('\n') + '\n</ul>' : ''), short_description: '',
     brands: picked.map(b => ({ id: b.id })),
-    stock_status: 'instock', manage_stock: false, reviews_allowed: false,
+    stock_status: p.ended ? 'outofstock' : 'instock', manage_stock: false, reviews_allowed: false,
     meta_data: [{ key: 'rank_math_focus_keyword', value: name }, { key: 'rank_math_primary_product_cat', value: categories.length ? String(categories[0].id) : '' }],
   };
   // Not known: the website puts a new product in its Uncategorized, and an old one stays where it is.

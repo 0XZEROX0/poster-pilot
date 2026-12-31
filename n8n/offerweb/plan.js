@@ -1,7 +1,8 @@
 // "Plan" Code node of "Static OS - Offer to website".
 // Posts with "Also add to the website" that need work:
 // - webAdd 'asked': make or update the website product (or wait: no approved poster, no date and time yet)
-// - webAdd 'remove': hide the website product again (draft)
+// - webAdd 'remove': hide the website product again (draft). When the offer was finished (offerEnded) and its page is public,
+//   the page stays and is marked out of stock instead (2026-12-31, from the user); a page not public yet is still hidden
 // - webAdd 'scheduled' whose time passed (1 min grace): make sure the product is published (WordPress publishes a
 //   scheduled product by itself at its time; this is the safety net if its timer was late)
 // - webAdd 'working' left by a run that stopped (over 30 minutes): tried again
@@ -38,18 +39,21 @@ for (const j of $input.all().map(i => i.json)) {
   const state = clean(f.webAdd);
   const productId = Number(f.webProductId || 0) || 0;
   const live = f.webLive === true;
+  const ended = Number(f.offerEnded || 0) > 0;
+  const posted = /^published/i.test(clean(f.fbStatus)) || /^(posted|published)/i.test(clean(f.igStatus));
+  // WordPress publishes a scheduled page by itself; `webLive` learns it up to an hour later. The post went out and the page's time passed: it is public.
+  const webAt = f.webAt ? DateTime.fromFormat(clean(f.webAt), 'yyyy-MM-dd HH:mm', { zone: ZONE }) : null;
+  const isPublic = live || (posted && !!webAt && webAt.isValid && webAt.toMillis() <= now);
   let job = null;
   if (state === 'working' && now - Number(f.webTry || 0) < 30 * 60 * 1000) continue;
   if (state === 'scheduled') {
-    const at = f.webAt ? DateTime.fromFormat(clean(f.webAt), 'yyyy-MM-dd HH:mm', { zone: ZONE }) : null;
-    if (!productId || !at || !at.isValid || at.toMillis() > now - 60 * 1000) continue;
+    if (!productId || !webAt || !webAt.isValid || webAt.toMillis() > now - 60 * 1000) continue;
     job = { kind: 'publish' };
-  } else if (state === 'remove' || (state === 'working' && clean(f.webJob) === 'hide')) {
-    job = productId ? { kind: 'hide' } : { kind: 'clear', state: 'removed', note: 'Off.' };
+  } else if (state === 'remove' || (state === 'working' && ['hide', 'soldout'].includes(clean(f.webJob)))) {
+    job = productId ? { kind: ended && isPublic ? 'soldout' : 'hide' } : { kind: 'clear', state: 'removed', note: 'Off.' };
   } else if (state === 'asked' || state === 'working') {
     const posterUrl = clean(f.posterUrl);
     const driveId = (posterUrl.match(/\/d\/([\w-]{20,})/) || posterUrl.match(/[?&]id=([\w-]{20,})/) || [])[1] || '';
-    const posted = /^published/i.test(clean(f.fbStatus)) || /^(posted|published)/i.test(clean(f.igStatus));
     const approved = clean(f.feedback) === 'Done';
     const wait = note => (productId && !live) ? { kind: 'hide', state: 'waiting', note } : { kind: 'clear', state: 'waiting', note };
     if (clean(f.kind)) job = { kind: 'clear', state: 'failed', note: 'Only offers with a poster go on the website.' };
@@ -76,7 +80,7 @@ for (const j of $input.all().map(i => i.json)) {
     build: !!f.build || clean(f.offerType) === 'build',
     variants: f.variants === true, title: clean(f.title), company: clean(f.company),
     priceBefore: clean(f.priceBefore), priceAfter: clean(f.priceAfter),
-    posterUrl: clean(f.posterUrl), webPoster: clean(f.webPoster), productId, live,
+    posterUrl: clean(f.posterUrl), webPoster: clean(f.webPoster), productId, live, ended,
   }, job));
   writes.push({
     update: { name: d.name, fields: { webAdd: { stringValue: 'working' }, webTry: { integerValue: String(now) }, webJob: { stringValue: job.kind } } },

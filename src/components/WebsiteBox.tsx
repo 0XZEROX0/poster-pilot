@@ -49,7 +49,7 @@ export function WebsiteBox({ post, draft, canEdit, canName, canCats, onChange, o
             {post.webAdd === 'scheduled' && at ? ` ${dayLabel(at[0])} · ${timeLabel(at[1] ?? '')}` : ''}
           </Chip>
           {/* A scheduled product has no public page until it goes live. */}
-          {post.webLink && post.webAdd === 'live' && (
+          {post.webLink && (post.webAdd === 'live' || post.webAdd === 'soldout') && (
             <a className="link" href={post.webLink} target="_blank" rel="noreferrer"><Icon name="globe" size={16} />{t('Open on the website')}</a>
           )}
         </p>

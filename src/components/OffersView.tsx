@@ -39,7 +39,7 @@ function approveOffer(p: Post) {
   return backend.updatePost(p.id, { offer: 'Approved', offerBy: myName(), offerNote: '' })
     .then(() => showToast(approvedToast(p)))
 }
-/** Takes an accepted offer off the current ones, with its post off the schedule when it is not out yet and its website page hidden (see finishPatch), or puts it back. A post put back waits in the Planner for a new time. */
+/** Takes an accepted offer off the current ones, with its post off the schedule when it is not out yet and its website page out of stock (see finishPatch), or puts it back. A post put back waits in the Planner for a new time. */
 const finishOffer = (p: Post) => backend.updatePost(p.id, finishPatch(p, myName()))
 const runOffer = (p: Post) => backend.updatePost(p.id, putBackPatch(p))
 const ago = (ms: number) => new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
@@ -164,12 +164,12 @@ function CurrentOfferCard({ post: p, album, onOpen, products }: { post: Post; al
         <p className="post-state"><span className="muted small">{t('Poster')}</span> <StageChip post={album ?? p} offers /></p>
         <p className="muted small">{p.createdByName && `${t('Made by')} ${nameOf(p.createdBy, p.createdByName)}`}{p.offerBy && ` · ${t('Approved by')} ${p.offerBy}`}</p>
         {ended && <p className="muted small">{t('Finished')} {ago(p.offerEnded!)}{p.offerEndedBy && ` · ${p.offerEndedBy}`}</p>}
-        {ended && p.offerWeb === 'yes' && <p className="muted small">{t(p.webAdd === 'failed' ? 'Not hidden on the website' : p.webAdd === 'removed' ? 'Hidden on the website' : 'Being hidden on the website')}{p.webAdd === 'failed' && p.webNote ? ` · ${p.webNote}` : ''}</p>}
+        {ended && p.offerWeb === 'yes' && <p className="muted small">{t(p.webAdd === 'failed' ? 'Not changed on the website' : p.webAdd === 'removed' ? 'Hidden on the website' : p.webAdd === 'soldout' ? 'Out of stock on the website' : 'Being updated on the website')}{p.webAdd === 'failed' && p.webNote ? ` · ${p.webNote}` : ''}</p>}
         {ended && album && stageOf(album) !== 'posted' && <p className="hint">{t('Its design is also in a post together with other designs, and that post still goes out. Cancel that one in the Planner if it should not.')}</p>}
         <div className="actions">
           {allowed('offers.finish') && (ended
             ? <button className="btn" onClick={() => runOffer(p).then(() => showToast(t('Back with the current offers')))}><Icon name="redo" size={18} />{t('Put back')}</button>
-            : <button className="btn" onClick={() => finishOffer(p).then(() => showToast(t(isOverUnposted({ ...p, offerEnded: 1 }) && !album && stageOf(p) === 'scheduled' ? 'Offer finished. Its post was not published, so it is off the schedule and out of the Planner.' : 'Offer finished. Find it under Show, Finished.') + (webOn(p) ? ` ${t('It is being hidden on the website too.')}` : '')))}><Icon name="check" size={18} />{t('Finish offer')}</button>)}
+            : <button className="btn" onClick={() => finishOffer(p).then(() => showToast(t(isOverUnposted({ ...p, offerEnded: 1 }) && !album && stageOf(p) === 'scheduled' ? 'Offer finished. Its post was not published, so it is off the schedule and out of the Planner.' : 'Offer finished. Find it under Show, Finished.') + (webOn(p) ? ` ${t(p.webAdd === 'live' ? 'It is being marked out of stock on the website.' : 'It is being taken off the website too.')}` : '')))}><Icon name="check" size={18} />{t('Finish offer')}</button>)}
           <button className="btn btn-ghost" onClick={() => onOpen(p.id)}><Icon name={mayEditOffer() ? 'edit' : 'expand'} size={18} />{t(mayEditOffer() ? 'Edit' : 'View')}</button>
         </div>
       </div>
