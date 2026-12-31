@@ -39,7 +39,7 @@ if (j.call) {
       note = state === 'waiting' ? j.note + ' Hidden on the website until then.' : 'Hidden on the website (kept as a draft there).';
       set('webLive', { booleanValue: false });
       log = ['website.hidden', state === 'waiting' ? j.note : ''];
-    } else if (a.stock_status === 'outofstock' && a.status === 'publish') {
+    } else if (j.body && j.body.stock_status === 'outofstock' && a.stock_status === 'outofstock' && a.status === 'publish') {
       state = 'soldout';
       note = 'Out of stock on the website (the offer is finished).';
       set('webLive', { booleanValue: true });
