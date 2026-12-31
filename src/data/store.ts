@@ -44,7 +44,7 @@ export let backend: Backend
 function guarded(b: Backend): Backend {
   const tell = <A extends unknown[], R>(work: (...args: A) => Promise<R>) => (...args: A) =>
     work(...args).catch((e: { code?: string }) => {
-      if (e.code === 'permission-denied') showToast(t('Your role does not allow this.'))
+      if (e.code === 'permission-denied') showToast(t('Your role does not allow this. Make sure the latest rules are published in Firebase.'))
       else reportAppError('Save', e)
       throw e
     })
