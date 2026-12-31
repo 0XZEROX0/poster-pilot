@@ -10,15 +10,17 @@ the Static Friday bundle offers were added by hand (product 13040, Ultra 5 225F 
   Approve. Off again = the website product is set back to draft (hidden), never deleted.
 - `posts.webAdd`: the app writes `asked` (on, try again, or a change the product follows) or `remove` / `''` (off).
   The engine writes `working`, `waiting` (no approved poster or no date and time yet), `scheduled`, `live`, `failed`,
-  `removed`, plus `webNote` (what happened, Cairo time), `webProductId`, `webLink`, `webAt` (Cairo go-live time) and
+  `removed`, `soldout`, plus `webNote` (what happened, Cairo time), `webProductId`, `webLink`, `webAt` (Cairo go-live time) and
   its own `webLive`, `webPoster`, `webTry`, `webJob`.
 - With it on, a change to Post date/time, Post now, prices, products, name or Feedback asks again (`webAskFor` in
   logic.ts, used by both backends), so the website product follows the post. This ask is allowed to anyone who may
   make that change (rules), the on/off switch only with `schedule`.
 - Finishing an offer on the Offers page (2026-12-26) writes `remove` too, with `offerWeb: 'yes'`; Put back writes `asked` again only
-  then. Only the offer's own page is hidden: this workflow never touches the shop's normal product pages.
+  then. Since 2026-12-31
+  a page that is public is not hidden: it stays and gets `stock_status: outofstock` (`soldout`); only a page that never went
+  live is hidden. Put back sends the product again, in stock. Only the offer's own page changes: this workflow never touches the shop's normal product pages.
 - The app knocks with `run=offerweb`. History lines: `website.add`, `website.remove` (app), `website.scheduled`,
-  `website.live`, `website.hidden`, `website.error` (engine).
+  `website.live`, `website.hidden`, `website.soldout`, `website.error` (engine).
 - RULES CHANGE: `webAdd` (publish firestore.rules).
 
 ## n8n: "Static OS - Offer to website" `VxHTLa1Rv6xqbgH8` (folder Posters & Facebook)

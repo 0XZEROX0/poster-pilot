@@ -362,7 +362,7 @@ const SECTIONS: Partial<Record<Place, [string, string[]][]>> = {
     ['Roles', ['role.*']],
   ],
   website: [
-    ['Offers on the website', ['website.add', 'website.remove', 'website.scheduled', 'website.live', 'website.hidden']],
+    ['Offers on the website', ['website.add', 'website.remove', 'website.scheduled', 'website.live', 'website.hidden', 'website.soldout']],
     ['Price list sync', ['website.sent', 'website.error']],
   ],
 }

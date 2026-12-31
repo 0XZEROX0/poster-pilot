@@ -79,7 +79,8 @@ export function createLocalBackend(): Backend {
         const now = cairoNow()
         const stamp = `${now.date} ${now.time}`
         const posted = p.fbStatus === 'Published'
-        if (p.webAdd === 'remove') patchPost(id, { webAdd: 'removed', webNote: `Hidden on the website. ${stamp}` })
+        if (p.webAdd === 'remove' && p.offerEnded && posted) patchPost(id, { webAdd: 'soldout', webNote: `Out of stock on the website (the offer is finished). ${stamp}` })
+        else if (p.webAdd === 'remove') patchPost(id, { webAdd: 'removed', webNote: `Hidden on the website. ${stamp}` })
         else if (!p.posterUrl || (p.feedback !== 'Done' && !posted)) patchPost(id, { webAdd: 'waiting', webNote: 'Waits for the poster to be approved.' })
         else if (!posted && !(p.postDate && p.postTime)) patchPost(id, { webAdd: 'waiting', webNote: 'Waits for a date and time.' })
         else patchPost(id, { webAdd: posted ? 'live' : 'scheduled', webProductId: 1, webLink: 'https://static-eg.com/product-category/pcs/bundles/', webAt: posted ? stamp : `${p.postDate} ${p.postTime}`, webNote: stamp })

@@ -1,6 +1,7 @@
 // "Result" Code node (runs once for each post) of "Static OS - Offer to website": where the website product stands,
 // saved on the post, plus a history line.
-// webAdd: 'scheduled' (made, goes live at webAt), 'live', 'waiting' (with why), 'removed' (hidden), 'failed' (webNote).
+// webAdd: 'scheduled' (made, goes live at webAt), 'live', 'waiting' (with why), 'removed' (hidden), 'soldout' (a finished
+// offer: public, out of stock), 'failed' (webNote).
 // webProductId / webLink / webPoster (the poster the product shows) / webLive are kept for the next change.
 const PROJECT = 'poster-pilot-8d35e';
 const j = $json;
@@ -38,6 +39,11 @@ if (j.call) {
       note = state === 'waiting' ? j.note + ' Hidden on the website until then.' : 'Hidden on the website (kept as a draft there).';
       set('webLive', { booleanValue: false });
       log = ['website.hidden', state === 'waiting' ? j.note : ''];
+    } else if (j.body && j.body.stock_status === 'outofstock' && a.stock_status === 'outofstock' && a.status === 'publish') {
+      state = 'soldout';
+      note = 'Out of stock on the website (the offer is finished).';
+      set('webLive', { booleanValue: true });
+      log = ['website.soldout', ''];
     } else if (a.status === 'future' || (a.status === 'publish' && j.at)) {
       // Sent with the post's future time: WordPress holds it as scheduled (its answer may still say "publish").
       state = 'scheduled';

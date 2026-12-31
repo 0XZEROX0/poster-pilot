@@ -190,7 +190,7 @@ export type Post = {
    * photo, Price before crossed out and Price after as the price. It goes live when the post goes out.
    * The app writes 'asked' (on, or something changed) or 'remove' (off); the engine then writes where it stands:
    * 'working', 'waiting' (no approved poster or no date and time yet), 'scheduled' (made, goes live at webAt),
-   * 'live', 'failed' (see webNote), 'removed' (hidden on the website again). '' or missing: off.
+   * 'live', 'failed' (see webNote), 'removed' (hidden on the website again), 'soldout' (a finished offer: still public, out of stock). '' or missing: off.
    */
   webAdd?: WebAdd
   /** The name a person gave a PC build or bundle for the website (permission 'schedule.webname'). '' or missing: the usual name (webNameOf). App only. */
@@ -258,7 +258,7 @@ export type Post = {
 export type CommentState = '' | 'asked' | 'waiting' | 'done' | 'failed' | 'remove'
 /** The first comment on one photo of an album: the photo (its Drive id), the link and the text before and after it. */
 export type PhotoComment = { media: string; link: string; before: string; after: string }
-export type WebAdd = '' | 'asked' | 'working' | 'waiting' | 'scheduled' | 'live' | 'failed' | 'remove' | 'removed'
+export type WebAdd = '' | 'asked' | 'working' | 'waiting' | 'scheduled' | 'live' | 'failed' | 'remove' | 'removed' | 'soldout'
 
 /** One photo of a product on the website: the full photo and a small one for the picker. */
 export type WebPhoto = { src: string; thumb: string; /** The website option this photo belongs to ("Jungle Panda"), when it is an option's own photo. */ label?: string }
