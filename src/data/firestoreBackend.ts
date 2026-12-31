@@ -178,7 +178,16 @@ export function createFirestoreBackend(db: Firestore, zones: () => string[] | nu
       }
       if (typeof patch.feedback === 'string' && /^redo/i.test(patch.feedback)) edits.retriedAt = Date.now()
       if (Object.keys(edits).some((k) => k.startsWith('appEdits.'))) Object.assign(edits, { appDirty: true, appEditedAt: serverTimestamp() })
-      await commit((b) => b.update(doc(db, 'posts', id), edits), id, describe(known.get(id), patch))
+      const save = (changes: Record<string, unknown>) => commit((b) => b.update(doc(db, 'posts', id), changes), id, describe(known.get(id), patch))
+      try {
+        await save(edits)
+      } catch (e) {
+        // Database rules from before `offerWeb` refuse the whole change, so a finished offer with a website page jumped back
+        // to the current ones. Finish it and hide its page without that note (the page then stays hidden if it is put back).
+        if ((e as { code?: string }).code !== 'permission-denied' || !patch.offerEnded || edits.offerWeb === undefined) throw e
+        const { offerWeb: _, ...rest } = edits
+        await save(rest)
+      }
       // Start what this change needs at once: the engine for post changes, the competitor price check for
       // "Check prices again", the website photo reader for the photo picker.
       const jobs: EngineJob[] = []
