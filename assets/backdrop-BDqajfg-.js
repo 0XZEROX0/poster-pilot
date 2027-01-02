@@ -1,0 +1,1 @@
+function e(e){return{onPointerDown:e=>{e.currentTarget.dataset.down=e.target===e.currentTarget?`1`:``},onClick:t=>{let n=t.currentTarget.dataset.down===`1`;t.currentTarget.dataset.down=``,n&&t.target===t.currentTarget&&e()}}}export{e as t};
