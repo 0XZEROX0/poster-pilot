@@ -38,7 +38,9 @@ export function PhotoPicker({ post, index, current, chosen, onPick }: { post: Po
   function toggle() {
     const next = !open
     setOpen(next)
-    if (next && !found && !waiting) void ask()
+    // The editor may have asked already, when it opened.
+    const asked = !!post.photoAsk && Date.now() - post.photoAsk < PATIENCE
+    if (next && !found && !waiting && !asked) void ask()
   }
 
   const grid = (photos: WebPhoto[]) => (

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as KEvent, type PointerEvent as PEvent } from 'react'
-import { HAND_LIMITS, cleanGifts, cleanLines, cleanOrder, cleanPart, cleanParts, cleanTexts, handCss, handEditing, handFields, loadPage, restack, withFrameScript, type HandBox, type HandMore } from '../data/hand'
+import { HAND_LIMITS, cleanGifts, cleanLines, cleanOrder, cleanPart, cleanParts, cleanTexts, cutOf, cutPhoto, handCss, handEditing, handFields, loadPage, photoFields, posterProducts, restack, withFrameScript, type HandBox, type HandMore } from '../data/hand'
 import { autoPosterName, cleanPosterNames, setPosterName } from '../data/posterNames'
-import { itemName } from '../data/logic'
+import { choicesFor, itemName, photoInUse, photoLine } from '../data/logic'
 import { allowed, backend, myId, myName } from '../data/store'
 import type { HandGift, HandPart, HandText, Post } from '../data/types'
 import { t } from '../i18n'
 import { Sheet } from './Sheet'
+import { NamePhotoPicker, PhotoPicker } from './PhotoPicker'
 import { onFacebook } from './SendTo'
 import { Icon, showToast } from './ui'
 
@@ -63,12 +64,12 @@ export function HandButton({ post, className = 'btn' }: { post: Post; className?
 
 /** Names for the product picker: the items of the post when they match the poster, otherwise numbers. */
 function namesOf(p: Post, n: number): string[] {
-  const names = p.build ? [] : p.items.map((it) => it.name).filter(Boolean)
+  const names = posterProducts(p).map((x) => x.name).filter(Boolean)
   return Array.from({ length: n }, (_, i) => `${i + 1}. ${names.length === n ? names[i] : `${t(p.build ? 'Part' : 'Product')} ${i + 1}`}`)
 }
 
-/** `load` gets the saved poster page (the engine's webhook; tests give their own). */
-export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onClose: () => void; load?: (id: string) => Promise<string> }) {
+/** `load` gets the saved poster page and `cut` a photo without its background (the engine's webhooks; tests give their own). */
+export function HandEditor({ post, onClose, load = loadPage, cut = cutPhoto }: { post: Post; onClose: () => void; load?: (id: string) => Promise<string>; cut?: typeof cutPhoto }) {
   const [html, setHtml] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [boxes, setBoxes] = useState<HandBox[] | null>(null)
@@ -80,6 +81,11 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
   const [lines, setLines] = useState<string[]>([])
   // Names typed here, by their line on the poster. '' = back to the automatic name.
   const [typed, setTyped] = useState<Record<number, string>>({})
+  // Other photos chosen here, by the product's place, and the ones still being cut out.
+  const [photos, setPhotos] = useState<Record<string, string>>({})
+  const [cutting, setCutting] = useState<Record<string, string>>({})
+  const turn = useRef<Record<string, number>>({})
+  const asks = useRef(0)
   const [sel, setSel] = useState<Pick>(0)
   const [busy, setBusy] = useState(false)
   const [width, setWidth] = useState(560)
@@ -112,10 +118,10 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
 
   const send = useCallback((msg: object) => frame.current?.contentWindow?.postMessage(msg, '*'), [])
 
-  // The page lays its products out for a few seconds after it opens; their boxes are asked for until then.
+  // The page lays its products out for a few seconds after it opens (and after a new photo); their boxes are asked for until then.
   useEffect(() => {
     if (!html) return
-    let asks = 0
+    asks.current = 0
     const onMsg = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow) return
       const d = (e.data || {}) as { type?: string; boxes?: HandBox[]; fix?: string; n?: number; texts?: Partial<Record<HandText, HandBox | null>>; lines?: string[] }
@@ -138,7 +144,7 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
       }
     }
     window.addEventListener('message', onMsg)
-    const tick = setInterval(() => { if (++asks > 20) clearInterval(tick); else send({ type: 'boxes' }) }, 400)
+    const tick = setInterval(() => { if (++asks.current <= 20) send({ type: 'boxes' }) }, 400)
     return () => { window.removeEventListener('message', onMsg); clearInterval(tick) }
   }, [html, send, post.hand])
 
@@ -172,6 +178,36 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
       return next
     })
   }
+  // Another photo of a product: cut out by the engine as for the poster, then put in the page at once.
+  const products = posterProducts(post)
+  const mayPhoto = allowed('designs.photos') && products.length === n
+  const ownPhoto = (i: number) => { const slot = products[i]?.slot; return slot ? post.partPhotos?.[slot] || photoLine(post, i) : photoInUse(post, i) }
+  const showPhoto = (i: number, src: string) => { send({ type: 'photo', i, src }); asks.current = 0 }
+  const without = (was: Record<string, string>, k: string) => { const next = { ...was }; delete next[k]; return next }
+  const choosePhoto = (i: number, url: string) => {
+    const k = keyOf(i), mine = (turn.current[k] = (turn.current[k] ?? 0) + 1)
+    if (!url || url === ownPhoto(i)) {
+      setCutting((was) => without(was, k))
+      if (photos[k]) { setPhotos((was) => without(was, k)); showPhoto(i, '') }
+      return
+    }
+    setCutting((was) => ({ ...was, [k]: url }))
+    cut(url, products[i].name, cutOf(post, i)).then((src) => {
+      if (turn.current[k] !== mine) return
+      setPhotos((was) => ({ ...was, [k]: url }))
+      showPhoto(i, src)
+    }, () => { if (turn.current[k] === mine) showToast(t('Could not cut out this photo. Try again or choose another one.')) })
+      .finally(() => { if (turn.current[k] === mine) setCutting((was) => without(was, k)) })
+  }
+  // The website's photos are looked up while the person is still looking at the poster, so the list is there when it is opened.
+  const lookedUp = useRef(false)
+  useEffect(() => {
+    if (!mayPhoto || post.build || lookedUp.current) return
+    lookedUp.current = true
+    if (post.items.every((_, i) => choicesFor(post, i)) || (post.photoAsk && Date.now() - post.photoAsk < 120000)) return
+    backend.updatePost(post.id, { photoAsk: Date.now() }).catch(() => { /* the list asks again when it is opened */ })
+  }, [mayPhoto, post])
+
   const setGift = (i: number, g: string) => setGifts((was) => cleanGifts({ ...was, [String(i + 1)]: g }))
   /** The new size of something that was q: a product grows as the page does it, a text around its own middle. */
   const sized = (i: Pick, q: HandPart, s: number): HandPart => {
@@ -250,12 +286,12 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
   })
   const namesNew = perItem && JSON.stringify(posterNames) !== JSON.stringify(cleanPosterNames(post))
   const state = (p: Record<string, HandPart>, m: HandMore) => JSON.stringify([cleanParts(p), cleanGifts(m.gifts), cleanOrder(m.order, n), cleanTexts(m.texts), cleanLines(m.lines)])
-  const dirty = !!boxes && (namesNew || state(parts, more) !== state(old?.parts ?? {}, old ?? {}))
+  const dirty = !!boxes && (namesNew || Object.keys(photos).length > 0 || state(parts, more) !== state(old?.parts ?? {}, old ?? {}))
   const save = () => {
     if (!boxes) return
     setBusy(true)
     const hand = handFields(parts, n, fix, myId(), myName(), more)
-    backend.updatePost(post.id, { hand, ...(namesNew ? { posterNames: posterNames } : {}), feedback: 'Redo', ...(post.offer === 'Rejected' ? { offer: '' as const } : {}) })
+    backend.updatePost(post.id, { hand, ...(namesNew ? { posterNames: posterNames } : {}), ...photoFields(post, photos), feedback: 'Redo', ...(post.offer === 'Rejected' ? { offer: '' as const } : {}) })
       .then(() => { showToast(t('Making the design again with your changes')); onClose() }, (e: { code?: string }) => showToast(e?.code === 'permission-denied'
         ? t('The database refused this save. The newest rules file may not be published in Firebase yet.')
         : t('Could not save. Try again.')))
@@ -266,17 +302,18 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
   const q = partOf(sel)
   const product = typeof sel === 'number'
   const picks: Pick[] = [...(boxes ?? []).map((_, i) => i), ...(mayArrange ? (['name', 'price'] as const).filter((k) => texts[k]) : [])]
-  const touched = (i: Pick) => !!parts[keyOf(i)] || (mayGift && !!gifts[keyOf(i)])
+  const touched = (i: Pick) => !!parts[keyOf(i)] || !!photos[keyOf(i)] || (mayGift && !!gifts[keyOf(i)])
   // Without a permission its part stays as it was saved.
   const putAllBack = () => {
     setParts((was) => (mayArrange ? {} : { ...cleanTexts(was) }))
     if (mayArrange) setOrder([])
     if (mayGift) setGifts({})
+    products.forEach((_, i) => choosePhoto(i, ''))
     if (mayNames) setTyped(Object.fromEntries(lines.map((_, i) => [i, ''])))
   }
   const footer = (
     <>
-      <button className="btn btn-primary" disabled={!dirty || busy} onClick={save}><Icon name="check" size={18} />{t('Save and make the design')}</button>
+      <button className="btn btn-primary" disabled={!dirty || busy || Object.keys(cutting).length > 0} onClick={save}><Icon name="check" size={18} />{t('Save and make the design')}</button>
       <button className="btn btn-ghost" onClick={onClose}>{t('Cancel')}</button>
     </>
   )
@@ -307,8 +344,9 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
                 const on = i === sel
                 const text = typeof i !== 'number'
                 return (
-                  <div key={i} className={`hand-box${on ? ' on' : ''}${text ? ' text' : ''}`} onPointerDown={down('move', i)}
+                  <div key={i} className={`hand-box${on ? ' on' : ''}${text ? ' text' : ''}${cutting[keyOf(i)] ? ' cutting' : ''}`} onPointerDown={down('move', i)}
                     style={{ left: (s.cx - s.w / 2) * scale, top: (s.cy - s.h / 2) * scale, width: s.w * scale, height: s.h * scale, transform: `rotate(${s.r}deg)`, zIndex: on ? 20 : text ? 19 : 1 + depth.indexOf(i + 1) }}>
+                    {cutting[keyOf(i)] && <b>{t('Cutting out the photo…')}</b>}
                     {on && <>
                       <span className="hand-size" onPointerDown={down('size', i)} aria-label={t('Bigger or smaller')} />
                       {!text && <span className="hand-turn" onPointerDown={down('turn', i)} aria-label={t('Turn')} />}
@@ -330,6 +368,9 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
               </select>
             </label>
           )}
+          {mayPhoto && product && (products[sel].slot
+            ? <NamePhotoPicker key={sel} name={products[sel].name} current={ownPhoto(sel)} chosen={cutting[keyOf(sel)] ?? photos[keyOf(sel)] ?? ''} onPick={(src) => choosePhoto(sel, src)} />
+            : <PhotoPicker key={sel} post={post} index={sel} current={ownPhoto(sel)} chosen={cutting[keyOf(sel)] ?? photos[keyOf(sel)] ?? ''} onPick={(src) => choosePhoto(sel, src)} />)}
           {mayArrange && n > 1 && product && (
             <div className="actions">
               <button className="btn" disabled={!ahead} onClick={() => ahead && setOrder(ahead)}><Icon name="up" size={18} />{t('Bring forward')}</button>
@@ -375,7 +416,7 @@ export function HandEditor({ post, onClose, load = loadPage }: { post: Post; onC
             </div>
           )}
           <div className="actions">
-            <button className="btn btn-ghost" disabled={!boxes || !touched(sel)} onClick={() => { setPart(sel, ZERO); if (mayGift && typeof sel === 'number') setGift(sel, '') }}>{t('Put this one back')}</button>
+            <button className="btn btn-ghost" disabled={!boxes || !touched(sel)} onClick={() => { setPart(sel, ZERO); if (product) choosePhoto(sel, ''); if (mayGift && typeof sel === 'number') setGift(sel, '') }}>{t('Put this one back')}</button>
             <button className="btn btn-ghost" disabled={!boxes} onClick={putAllBack}>{t('Put all back')}</button>
           </div>
           <p className="hint">{t('Make all your changes first, then save once: the poster is made again with all of them. They stay for later redos too.')}</p>

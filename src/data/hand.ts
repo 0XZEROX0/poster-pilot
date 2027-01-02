@@ -1,5 +1,6 @@
 import { auth } from './firebase'
-import type { HandEdit, HandGift, HandPart, HandText, PosterName } from './types'
+import { posterParts } from './bundles'
+import type { HandEdit, HandGift, HandPart, HandText, Post, PosterName } from './types'
 import GIFT_CODE from '../../n8n/poster/gift-draw.js?raw'
 import TEXT_CODE from '../../n8n/poster/hand-text.js?raw'
 
@@ -137,6 +138,8 @@ export interface HandBox { left: number; top: number; width: number; height: num
  * hand CSS taken off, after the layout settled) and the AI check's fixes of a PC build, and takes 'css' to show
  * the person's changes at once, 'gifts' to draw ribbons and boxes (n8n/poster/gift-draw.js, the same code as the workflow's)
  * and 'lines' to show typed names (n8n/poster/hand-text.js). 'boxes' also has the name's and the price's box and the name's own lines.
+ * 'photo' puts another photo (a data link, '' = the poster's own) in product i: the page's own cut-out and layout scripts are then
+ * run again, with the other products left out of the cut, so it is cut, lit, sized and placed as the workflow will do it.
  */
 export const FRAME_SCRIPT = `<script>(function(){
 var st=document.getElementById('hand-edit');if(!st){st=document.createElement('style');st.id='hand-edit';document.head.appendChild(st);}
@@ -149,7 +152,15 @@ function textBox(sel){var el=document.querySelector(sel);if(!el||!el.offsetWidth
 var g=document.createRange();g.selectNodeContents(el.querySelector('.blines')||el);var r=sel==='.name'?g.getBoundingClientRect():el.getBoundingClientRect();
 el.style.setProperty('transform','none','important');var o=el.getBoundingClientRect();el.style.cssText=was;st.textContent=keep;
 return r.width?{left:r.left,top:r.top,width:r.width,height:r.height,ox:o.left+o.width/2,oy:o.top+o.height/2,z:0}:null;}
+function swap(i,src){var el=targets()[i],im=el&&el.querySelector('img.product');if(!im)return;
+if(!im.__own)im.__own={src:im.getAttribute('src'),data:im.getAttribute('data-src')};
+im.setAttribute('src',src||im.__own.src);if(!src&&im.__own.data)im.setAttribute('data-src',im.__own.data);else im.removeAttribute('data-src');
+var rest=Array.prototype.slice.call(document.querySelectorAll('img.mp')).filter(function(m){return m!==im;}),mark='function sync'+'()';
+rest.forEach(function(m){m.classList.remove('mp');});
+Array.prototype.slice.call(document.scripts).forEach(function(s){if(s.textContent.indexOf(mark)<0)return;var n=document.createElement('script');n.textContent=s.textContent;document.body.appendChild(n);n.remove();});
+rest.forEach(function(m){m.classList.add('mp');});}
 window.addEventListener('message',function(e){var d=e.data||{};
+if(d.type==='photo'){swap(Number(d.i),String(d.src||''));}
 if(d.type==='css'){st.textContent=String(d.css||'');}
 if(d.type==='gifts'&&window.__gift){window.__gift(d.gifts||{});}
 if(d.type==='lines'&&window.__handText){window.__handText(d.lines||[]);}
@@ -193,6 +204,55 @@ export async function loadPage(postId: string): Promise<string> {
     throw new Error(error || `engine ${res.status}`)
   }
   return text
+}
+
+// ---------- another photo of a product (perm designs.photos) ----------
+const CUT_URL = NUDGE?.replace(/static-os-nudge$/, 'static-os-cut-photo')
+const cuts = new Map<string, Promise<string>>()
+
+/**
+ * A photo of static-eg.com without its background, as a data link (n8n "Static OS - Cut photo": the same steps as the poster
+ * workflow, a few seconds). `cut` is the photo cut a redo note set for the product. A photo is cut once while the app is open.
+ */
+export function cutPhoto(url: string, name: string, cut = ''): Promise<string> {
+  const key = [url, name, cut].join('\n')
+  const had = cuts.get(key)
+  if (had) return had
+  const work = (async () => {
+    const user = auth?.currentUser
+    if (!CUT_URL || !user) throw new Error('no-engine')
+    const res = await fetch(CUT_URL, { method: 'POST', body: new URLSearchParams({ token: await user.getIdToken(), url, name, cut }), signal: AbortSignal.timeout(90000) })
+    const photo = await res.blob()
+    if (!res.ok || !/^image\//.test(photo.type) || photo.size < 1000) throw new Error(`engine ${res.status}`)
+    return new Promise<string>((done, fail) => {
+      const r = new FileReader()
+      r.onload = () => done(String(r.result))
+      r.onerror = () => fail(new Error('read'))
+      r.readAsDataURL(photo)
+    })
+  })()
+  cuts.set(key, work)
+  work.catch(() => cuts.delete(key))
+  return work
+}
+
+/** The products of the poster with a photo of their own, in its order: the parts of a PC build (with their kind), else the items. */
+export const posterProducts = (post: Pick<Post, 'build' | 'items'>): { name: string; slot?: string }[] =>
+  post.build ? posterParts(post.build).map((p) => ({ name: p.name, slot: p.slot })) : post.items.map((it) => ({ name: it.name }))
+
+/** The photo cut a redo note set for product `i` ('whole', 'main' or ''), so the editor's cut-out is the workflow's. */
+export function cutOf(post: Post, i: number): string {
+  const part = post.tweaks?.parts?.[posterProducts(post)[i]?.slot ?? `item${i + 1}`] as { cut?: unknown } | undefined
+  return typeof part?.cut === 'string' ? part.cut : ''
+}
+
+/** The post's fields with the photos chosen in the editor ('1'..'8' -> link), kept where the post editor keeps them. */
+export function photoFields(post: Post, photos: Record<string, string>): Partial<Post> {
+  const of = (i: number) => photos[String(i + 1)]
+  const products = posterProducts(post)
+  if (!products.some((_, i) => of(i))) return {}
+  if (post.build) return { partPhotos: { ...post.partPhotos, ...Object.fromEntries(products.flatMap((p, i) => (of(i) ? [[p.slot, of(i)]] : []))) } }
+  return { items: post.items.map((it, i) => (of(i) ? { ...it, manualPhoto: of(i), nextPhoto: false } : it)) }
 }
 
 /** What the person set besides the places of the products. */

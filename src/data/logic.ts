@@ -758,3 +758,15 @@ export const fraction = (n: number) => {
   const f = part === 0.25 ? '¼' : part === 0.5 ? '½' : part === 0.75 ? '¾' : ''
   return f ? `${whole || ''}${f}` : String(n)
 }
+
+/** Line `i` of the photo links the poster builder wrote (one per photo on the poster). */
+export function photoLine(post: Post, i: number) {
+  return (String((post as Post & { ex?: { productImage?: string } }).ex?.productImage ?? '').split('\n')[i] ?? '').trim()
+}
+
+/** The photo link the poster used for item `i`: the person's own link, else the one the engine wrote (one line per item). */
+export function photoInUse(post: Post, i: number) {
+  const own = post.items[i]?.manualPhoto
+  if (own) return own
+  return photoLine(post, i)
+}

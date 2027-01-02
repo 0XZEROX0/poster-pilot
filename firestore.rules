@@ -21,7 +21,7 @@ service cloud.firestore {
       return isMember() && myRole() == 'owner';
     }
     function allPerms() {
-      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'offers.state', 'schedule.webname', 'web.cats', 'schedule.whatsapp', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'posters.names', 'prices.history', 'designs.gift', 'designs.editor', 'quotes.vat'];
+      return ['offers.view', 'offers.create', 'offers.approve', 'designs.approve', 'fix', 'schedule', 'delete', 'people', 'prices.edit', 'cost', 'quotes.all', 'quotes.discount', 'quotes.edit', 'templates.edit', 'activity.view', 'brainstorm', 'prices.web', 'tickets', 'tickets.edit', 'social.delete', 'orders', 'orders.edit', 'orders.change', 'orders.delete', 'hr.clock', 'hr.fix', 'hr', 'health.view', 'offers.manage', 'prices.categories', 'prices.builds', 'prices.bulk', 'prices.designer', 'prices.bundles.send', 'prices.builds.send', 'builds.photos', 'designs.building', 'prices.quick', 'schedule.together', 'schedule.comment', 'comment.templates', 'comment.photos', 'hr.device', 'hr.staff', 'hr.leave', 'hr.rules', 'hr.auto', 'hr.report', 'hr.kpis', 'hr.mykpi', 'hr.bonus', 'hr.pen', 'leads', 'leads.edit', 'leads.delete', 'leads.checkout', 'designs.sendto', 'notify', 'hub', 'hub.task', 'hub.chat', 'prices.sendto', 'prices.tags', 'hub.admin', 'hub.all', 'hub.edit', 'hub.progress', 'hub.delete', 'hr.mypen', 'designs.redonote', 'fix.items', 'followups.save', 'followups', 'followups.edit', 'followups.delete', 'prices.filters', 'activity.where', 'prices.weblink', 'prices.order', 'prices.soon', 'prices.webpage', 'prices.webpage.link', 'prices.onlybuild', 'prices.webpage.publish', 'offers.page', 'offers.cost', 'offers.style', 'offers.finish', 'offers.state', 'schedule.webname', 'web.cats', 'schedule.whatsapp', 'quotes.ask', 'quotes.asks', 'orders.product', 'sales.product', 'filters.multi', 'designs.hand', 'prices.webpage.photos', 'prices.webpage.seo', 'prices.webpage.text', 'posters.names', 'prices.history', 'designs.gift', 'designs.editor', 'quotes.vat', 'designs.photos'];
     }
     function rolePath(role) {
       return /databases/$(database)/documents/roles/$(role);
@@ -187,6 +187,20 @@ service cloud.firestore {
             && (!d.keys().hasAny(['photoComments']) || ('comment.photos' in p && d.get('photoComments', []) is list && d.get('photoComments', []).size() <= 10))))
         && d.get('commentDue', 0) == 0;
     }
+    // Other photos for the products in Edit by hand (its own permission; roles saved before it that edit by hand have it): the
+    // photo links of the same items, or of a PC build's parts. Without it the items and the part photos stay as they were.
+    function handPhotosOk(now, was, edits, p) {
+      return (now.get('items', []) == was.get('items', []) && now.get('partPhotos', {}) == was.get('partPhotos', {}) && edits.get('items', []) == was.get('appEdits', {}).get('items', []))
+        || (newIn('designs.photos', 42, ['designs.hand'], p)
+          && (now.get('items', []) == was.get('items', []) || photosOnly(now.items, was.items, now.items.size())) && edits.get('items', now.get('items', [])) == now.get('items', [])
+          && (now.get('partPhotos', {}) == was.get('partPhotos', {}) || ('build' in was && partPhotosOk(now.partPhotos))));
+    }
+    function photosOnly(now, was, n) {
+      return n == was.size() && n <= 4 && photoOnly(now[0], was[0]) && (n < 2 || photoOnly(now[1], was[1])) && (n < 3 || photoOnly(now[2], was[2])) && (n < 4 || photoOnly(now[3], was[3]));
+    }
+    function photoOnly(now, was) {
+      return now == was || (now.diff(was).affectedKeys().hasOnly(['manualPhoto', 'nextPhoto']) && now.manualPhoto is string && now.manualPhoto.size() <= 1500);
+    }
     // "Edit designs by hand" (its own permission): new product places on a design (not a text, photo or video post) that is
     // not on Facebook yet, asking for a new poster (Redo). A sent-back one goes back to waiting. Nothing else changes with it.
     function handChangeOk() {
@@ -197,10 +211,11 @@ service cloud.firestore {
       let p = permsOf(myRole());
       return isMember() && ('designs.hand' in p) && was.get('kind', '') == '' && was.get('fbPostId', '') == '' && handOk(now.get('hand', null))
         && now.get('feedback', '') == 'Redo' && edits.get('feedback', 'Redo') == 'Redo'
-        && now.diff(was).affectedKeys().hasOnly(['hand', 'posterNames', 'feedback', 'offer', 'retriedAt', 'appEdits', 'appDirty', 'appEditedAt'])
-        && sent.addedKeys().union(sent.changedKeys()).hasOnly(['feedback', 'offer'])
+        && now.diff(was).affectedKeys().hasOnly(['hand', 'posterNames', 'items', 'partPhotos', 'feedback', 'offer', 'retriedAt', 'appEdits', 'appDirty', 'appEditedAt'])
+        && sent.addedKeys().union(sent.changedKeys()).hasOnly(['feedback', 'offer', 'items'])
         && ((now.get('offer', '') == was.get('offer', '') && !sent.addedKeys().union(sent.changedKeys()).hasAny(['offer']))
           || (was.get('offer', '') == 'Rejected' && now.get('offer', '') == '' && edits.get('offer', '') == ''))
+        && handPhotosOk(now, was, edits, p)
         && giftsOk(now.hand.get('gifts', {}), was, p)
         && handMoreOk(now.hand, was.get('hand', null) is map ? was.hand : {}, now, was, p);
     }
@@ -291,7 +306,7 @@ service cloud.firestore {
         // "Ignore" on a missing Price before: the products it was ignored for (a change of products shows it again).
         && (!keys.hasAny(['priceIgnored']) || (p.hasAny(['offers.approve', 'designs.approve', 'fix', 'offers.manage']) && now.get('priceIgnored', '') is string && now.get('priceIgnored', '').size() <= 2000))
         // Asking for the website photos of the items, for the photo picker.
-        && (!keys.hasAny(['photoAsk']) || p.hasAny(['offers.create', 'fix', 'designs.approve', 'offers.manage']))
+        && (!keys.hasAny(['photoAsk']) || p.hasAny(['offers.create', 'fix', 'designs.approve', 'offers.manage']) || newIn('designs.photos', 42, ['designs.hand'], p))
         && (!keys.hasAny(['items', 'variants', 'title', 'company', 'priceBefore', 'priceAfter', 'style', 'details', 'caption', 'captionStyle', 'media', 'places']) || p.hasAny(['offers.create', 'fix', 'fix.items', 'designs.approve', 'offers.manage']) || (was.get('kind', '') != '' && ('schedule' in p)) || styled)
         // The parts of a PC build poster (changed in Fix, or by someone who approves): only on a PC build, still a build.
         && (!keys.hasAny(['build']) || (p.hasAny(['fix.items', 'offers.approve', 'designs.approve', 'offers.manage']) && 'build' in was && buildOk(now.get('build', null)) && buildOk(edits.get('build', now.get('build', null)))))
@@ -627,7 +642,7 @@ service cloud.firestore {
     // overwritten by the next). The engine answers in the same document with its service account.
     match /photoAsks/{uid} {
       allow read: if signedIn() && request.auth.uid == uid && isMember();
-      allow create, update: if signedIn() && request.auth.uid == uid && canAny(['offers.create', 'builds.photos'])
+      allow create, update: if signedIn() && request.auth.uid == uid && (canAny(['offers.create', 'builds.photos']) || canNew('designs.photos', 42, ['designs.hand']))
         && request.resource.data.keys().hasOnly(['name', 'ask', 'by'])
         && request.resource.data.name is string && request.resource.data.name.size() <= 300
         && request.resource.data.ask is int && request.resource.data.by == uid;
