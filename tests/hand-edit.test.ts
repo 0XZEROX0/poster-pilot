@@ -1,7 +1,8 @@
 import fs from 'fs'
 import { describe, expect, it } from 'vitest'
 import { asRole, BUILT_IN } from '../src/data/team'
-import { cleanGifts, cleanLines, cleanOrder, cleanPart, cleanParts, cleanTexts, handCss, handFields, restack, withFrameScript } from '../src/data/hand'
+import type { Post } from '../src/data/types'
+import { cleanGifts, cleanLines, cleanOrder, cleanPart, cleanParts, cleanTexts, cutOf, handCss, handFields, photoFields, posterProducts, restack, withFrameScript } from '../src/data/hand'
 
 // The workflow's Code nodes, run here the way n8n runs them.
 const dir = new URL('../n8n/poster/', import.meta.url).pathname
@@ -148,6 +149,32 @@ describe('Edit designs by hand', () => {
     expect(asRole('r', { perms: ['designs.hand'], v: 37 })!.perms).toContain('designs.editor')
     expect(asRole('r', { perms: ['designs.hand'], v: 38 })!.perms).not.toContain('designs.editor')
     expect(BUILT_IN.find((r) => r.id === 'member')?.perms).not.toContain('designs.editor')
+  })
+
+  it('a chosen photo is saved where the post editor keeps it: on the item, or by the kind of a PC build part', () => {
+    const items = [{ category: 'Acc', name: 'A', manualPhoto: '', nextPhoto: true, layer: 'back' }, { category: 'Acc', name: 'B', manualPhoto: 'old', nextPhoto: false }]
+    const post = { items, tweaks: { parts: { item2: { cut: 'main' } } } } as unknown as Post
+    expect(photoFields(post, {})).toEqual({})
+    expect(photoFields(post, { 1: 'new' })).toEqual({ items: [{ ...items[0], manualPhoto: 'new', nextPhoto: false }, items[1]] })
+    expect([cutOf(post, 0), cutOf(post, 1)]).toEqual(['', 'main'])
+    const parts = [{ slot: 'cpu', name: 'C', qty: 1 }, { slot: 'monitor', name: 'M', qty: 1 }, { slot: 'case', name: 'K', qty: 1 }]
+    const build = { items: [items[0]], build: { parts, hero: '' }, partPhotos: { cpu: 'x', case: 'y' } } as unknown as Post
+    expect(posterProducts(build).map((x) => x.slot)).toEqual(['case', 'cpu'])
+    expect(photoFields(build, { 2: 'new' })).toEqual({ partPhotos: { cpu: 'new', case: 'y' } })
+  })
+
+  it('another photo has its own permission, which older roles that edit by hand have', () => {
+    expect(asRole('r', { perms: ['designs.hand'], v: 41 })!.perms).toContain('designs.photos')
+    expect(asRole('r', { perms: ['designs.hand'], v: 42 })!.perms).not.toContain('designs.photos')
+    expect(BUILT_IN.find((r) => r.id === 'member')?.perms).not.toContain('designs.photos')
+  })
+
+  it('the cut-out webhook takes only a member asking for a photo of the website', async () => {
+    const ask = (url: string, member: object = { name: 'm' }) => runNode('cut-photo-check.js', {}, { Member: member, 'Photo from the app': { body: { url, name: 'A', cut: 'x' } } })
+    const good = 'https://static-eg.com/wp-content/uploads/2026/11/Jedel-KL69.png'
+    expect(await ask(good)).toMatchObject({ ok: true, item_name: 'A', product_image_url: good, cut_mode: '' })
+    expect((await ask(good, {})).error).toBe('Not a member')
+    for (const bad of ['', 'http://static-eg.com/wp-content/a.png', 'https://static-eg.com.evil.com/wp-content/a.png', 'https://evil.com/?https://static-eg.com/wp-content/a.png', 'https://static-eg.com@evil.com/wp-content/a.png', 'https://static-eg.com/wp-admin/']) expect((await ask(bad)).ok).toBe(false)
   })
 
   it('saves who made it and keeps it small', () => {

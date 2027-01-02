@@ -130,6 +130,8 @@ export function nudgeEngine(auth: Auth | null | undefined, jobs: EngineJob[] = [
   if (!URL || !auth) return
   for (const j of jobs) waiting.add(j)
   if (tries > 0) return // a retry is already planned; the new jobs go with it
+  // Someone is looking at an open photo picker: nothing else to wait for.
+  if (waiting.size === 1 && waiting.has('photos')) return schedule(auth, 0)
   const now = Date.now()
   if (!firstAt) firstAt = now
   schedule(auth, Math.max(0, Math.min(SETTLE_MS, firstAt + MAX_WAIT_MS - now)))

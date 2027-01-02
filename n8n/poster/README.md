@@ -114,3 +114,11 @@ gives it as the read-only column `Hand edit` (`n8n/direct/store-out.js`).
    `Hand edit: Update page` / `New page` wait up to 5 min and try 3 times (2026-12-21: a PC build page timed out at 90 s
    and the editor showed the design from before the Redo). If the update still fails, `Hand edit: Drop old page` puts the
    old page in the bin, so the editor asks for a Redo instead of showing an old design.
+3. Another photo of a product (2027-01-02, perm `designs.photos`): the editor lists the product's website photos and shows the
+   chosen one cut out on the poster at once. The cut-out comes from the webhook `static-os-cut-photo` (workflow "Static OS - Cut
+   photo", `d2lVene3eZ6rsxqA`, code `cut-photo-hook.cjs`), for members and photos of static-eg.com only, in 0.5 to 4 seconds. Its
+   nodes `Check Transparency`, `Clean Cut Out` and `RAM: Keep Whole Photo` are word for word copies of this workflow's
+   (`check-transparency.js`, `clean-cut-out.js`, `ram-keep-whole-photo.js`): change them in both, or the editor shows another
+   cut-out than the poster gets. In the page the editor only changes the photo and runs the page's own cut and layout scripts
+   again (the ones with `function sync()`). Save keeps the link where the post editor does (`items[i].manualPhoto`, or
+   `partPhotos[slot]` of a PC build), so the poster workflow needed no change.

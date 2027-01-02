@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import { commentUndecided } from '../data/commentLink'
-import { buildCaption, cairoNow, canCancelSchedule, commentLinkOk, commentPatch, formatPrice, itemName, listPriceOf, maxItems, mayHaveButton, nextFreeSlot, isBusy, isCurrentOffer, isFinishedOffer, isOverUnposted, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
+import { buildCaption, cairoNow, canCancelSchedule, commentLinkOk, commentPatch, formatPrice, itemName, listPriceOf, maxItems, mayHaveButton, nextFreeSlot, isBusy, isCurrentOffer, isFinishedOffer, isOverUnposted, photoInUse, photoLine, placesOf, postsFromApp, priceIssues, stageOf, titleOf, waitsInApp, webOn, whenOf } from '../data/logic'
 import { autoPosterName, cleanPosterNames, isMonitor, posterNameOf, setPosterName } from '../data/posterNames'
 import { changesPoster, followPost, same } from '../data/postEdits'
 import { allowed, backend, isOwner, myId, myName, ownOffer } from '../data/store'
@@ -634,19 +634,6 @@ function cleanPartPhotos(v: Post['partPhotos']): Record<string, string> {
   const out: Record<string, string> = {}
   for (const k of Object.keys(v ?? {}).sort()) { const link = String(v?.[k] ?? '').trim(); if (link) out[k] = link.slice(0, 1500) }
   return out
-}
-
-/** Line `i` of the photo links the poster builder wrote (one per photo on the poster). */
-function photoLine(post: Post, i: number) {
-  return (String((post as Post & { ex?: { productImage?: string } }).ex?.productImage ?? '').split('\n')[i] ?? '').trim()
-}
-
-/** The photo link the poster used for item `i`: the person's own link, else the one the engine wrote (one line per item). */
-function photoInUse(post: Post, i: number) {
-  const own = post.items[i]?.manualPhoto
-  if (own) return own
-  const lines = String((post as Post & { ex?: { productImage?: string } }).ex?.productImage ?? '').split('\n')
-  return (lines[i] ?? '').trim()
 }
 
 const LAYERS: { value: ItemLayer; label: string }[] = [

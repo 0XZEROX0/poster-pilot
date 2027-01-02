@@ -359,6 +359,35 @@ await ok('arranger changes the depth and moves the name', updateDoc(doc(arr, 'po
 await ok('a hand editor without arranging moves a product and keeps the depth', updateDoc(doc(h38, 'posts/ar1'), AR('u-hnd38', { ...DEPTH, parts: { 1: { x: 3, y: 0, s: 1, r: 0 } } })))
 await ok('text namer types a line and a product name and keeps the depth', updateDoc(doc(tnm, 'posts/ar1'), AR('u-tnamer', { ...DEPTH, lines: [{ for: 'a', name: 'b' }] }, { posterNames: [{ for: 'a', name: 'b' }] })))
 await ok('an older role that edits by hand changes the depth', updateDoc(doc(hnd, 'posts/ar1'), AR('u-hand', { order: [1, 2], lines: [{ for: 'a', name: 'b' }] })))
+// Another photo of a product in Edit by hand: only the photo link of the same items, or of a PC build's parts.
+await env.withSecurityRulesDisabled(async (c) => {
+  const db = c.firestore()
+  for (const [id, perms] of [['photog', ['offers.view', 'designs.hand', 'designs.photos']], ['hnd42', ['offers.view', 'designs.hand']]]) {
+    await setDoc(doc(db, 'roles', id), { name: id, perms, pages: ['offers', 'review'], v: 42 })
+    await setDoc(doc(db, 'members', `u-${id}`), m(`u-${id}@x.com`, id))
+  }
+  const base = { feedback: '', offer: 'Approved', createdBy: 'u-maker', items: [{ name: 'A', category: 'Acc', manualPhoto: '', nextPhoto: false }, { name: 'B', category: 'Acc', manualPhoto: '', nextPhoto: true }] }
+  await setDoc(doc(db, 'posts/ph1'), base)
+  await setDoc(doc(db, 'posts/ph2'), { ...base, build: { parts: [{ slot: 'case', name: 'K', qty: 1 }], hero: '' } })
+})
+const pht = P('u-photog'), h42 = P('u-hnd42')
+const IT = (a = {}, b = {}) => [{ name: 'A', category: 'Acc', manualPhoto: '', nextPhoto: false, ...a }, { name: 'B', category: 'Acc', manualPhoto: '', nextPhoto: true, ...b }]
+const PH = (by, items, sent = items, more = {}) => HD(by, { ...(items ? { items } : {}), ...(sent ? { 'appEdits.items': sent } : {}), ...more })
+const NEW = IT({}, { manualPhoto: 'https://x/b.png', nextPhoto: false })
+await no('a hand editor without photos changes a photo', updateDoc(doc(h42, 'posts/ph1'), PH('u-hnd42', NEW)))
+await no('a hand editor without photos sends a photo to the engine only', updateDoc(doc(h42, 'posts/ph1'), PH('u-hnd42', null, NEW)))
+await no('a hand editor without photos changes a part photo', updateDoc(doc(h42, 'posts/ph2'), PH('u-hnd42', null, null, { partPhotos: { case: 'https://x' } })))
+await no('a hand editor without photos asks for the website photos', updateDoc(doc(h42, 'posts/ph1'), { photoAsk: 5 }))
+await no('photo chooser changes a product', updateDoc(doc(pht, 'posts/ph1'), PH('u-photog', IT({ name: 'Z' }))))
+await no('photo chooser removes a product', updateDoc(doc(pht, 'posts/ph1'), PH('u-photog', IT().slice(0, 1))))
+await no('photo chooser sends the engine other items', updateDoc(doc(pht, 'posts/ph1'), PH('u-photog', NEW, IT({ name: 'Z' }))))
+await no('photo chooser sets part photos on a post that is no build', updateDoc(doc(pht, 'posts/ph1'), PH('u-photog', null, null, { partPhotos: { case: 'https://x' } })))
+await ok('photo chooser asks for the website photos', updateDoc(doc(pht, 'posts/ph1'), { photoAsk: 5 }))
+await ok('photo chooser looks a part up on the website', setDoc(doc(pht, 'photoAsks/u-photog'), { name: 'A', ask: 5, by: 'u-photog' }))
+await ok('photo chooser changes a photo', updateDoc(doc(pht, 'posts/ph1'), PH('u-photog', NEW)))
+await ok('photo chooser changes a part photo of a build', updateDoc(doc(pht, 'posts/ph2'), PH('u-photog', null, null, { partPhotos: { case: 'https://x' } })))
+await ok('a hand editor without photos still moves that product', updateDoc(doc(h42, 'posts/ph1'), HD('u-hnd42')))
+await ok('an older role that edits by hand changes a photo', updateDoc(doc(hnd, 'posts/ph1'), PH('u-hand', IT({ manualPhoto: 'https://x/a.png' }, { manualPhoto: 'https://x/b.png', nextPhoto: false }))))
 // The owner's own saves, on a post with all its fields and with the history line, as the app sends them: the owner has every
 // permission, so these take the most of the 1000 steps rules may use (2026-12-25: every gift the owner saved was refused).
 {
@@ -366,11 +395,13 @@ await ok('an older role that edits by hand changes the depth', updateDoc(doc(hnd
   const edits = (f, app = {}) => ({ ...Object.fromEntries(Object.entries(f).flatMap(([k, v]) => [[k, v], ['appEdits.' + k, v]])), ...app, appDirty: true, appEditedAt: serverTimestamp() })
   const hand = (gifts) => ({ parts: { 1: { x: -81.6, y: 0, s: 1, r: 0 }, 2: { x: 69.4, y: -3.5, s: 1, r: 0 } }, gifts, n: 2, fix: '', at: 9, by: 'u-boss', byName: 'O' })
   const waiting = { offer: '', zone: 'offer', appEdits: {} }
+  const FOUR = (manualPhoto) => ['A', 'B', 'C', 'D'].map((name) => ({ name, category: 'Acc', label: name, layer: 'back', manualPhoto, nextPhoto: false }))
   const cases = [
     ['puts a ribbon and a box on', {}, edits({ feedback: 'Redo' }, { hand: hand({ 1: 'ribbon', 2: 'box' }), retriedAt: 2 }), 'design.hand'],
     ['changes a gift on a sent-back design', { offer: 'Rejected', offerNote: 'x', hand: hand({ 1: 'box' }) }, edits({ feedback: 'Redo', offer: '' }, { hand: hand({ 1: 'ribbon' }), retriedAt: 2 }), 'design.hand'],
     ['puts a gift on after an emptied hand edit', { hand: null }, edits({ feedback: 'Redo' }, { hand: hand({ 1: 'ribbon' }), retriedAt: 2 }), 'design.hand'],
     ['makes every kind of hand edit at once on a sent-back design', { offer: 'Rejected', offerNote: 'x', hand: hand({ 1: 'box' }), posterNames: [{ for: 'A', name: 'x' }] }, edits({ feedback: 'Redo', offer: '' }, { hand: { ...hand({ 1: 'ribbon' }), order: [2, 1], texts: { name: { x: 1, y: 2, s: 1, r: 0 }, price: { x: 1, y: 2, s: 1, r: 0 } }, lines: [{ for: 'c', name: 'd' }] }, posterNames: [{ for: 'A', name: 'b' }], retriedAt: 2 }), 'design.hand'],
+    ['makes every kind of hand edit and new photos at once', { offer: 'Rejected', offerNote: 'x', hand: hand({ 1: 'box' }), posterNames: [{ for: 'A', name: 'x' }], items: FOUR(''), build: { parts: [], hero: '' }, partPhotos: { case: 'a' } }, edits({ feedback: 'Redo', offer: '', items: FOUR('https://x/p.png') }, { partPhotos: { case: 'b', cpu: 'c' }, hand: { ...hand({ 1: 'ribbon' }), order: [2, 1], texts: { name: { x: 1, y: 2, s: 1, r: 0 }, price: { x: 1, y: 2, s: 1, r: 0 } }, lines: [{ for: 'c', name: 'd' }] }, posterNames: [{ for: 'A', name: 'b' }], retriedAt: 2 }), 'design.hand'],
     ['approves an offer with a new style', waiting, edits({ offer: 'Approved', style: 'Blue', feedback: 'Redo' }, { offerBy: 'O', offerNote: '', retriedAt: 2 }), 'offer.approved'],
     ['adds a product to the website with a name and categories', { feedback: 'Done', zone: 'approved' }, { webAdd: 'asked', webName: 'x', webCats: [1] }, 'edited'],
     ['changes names and products at once', {}, edits({ feedback: 'Redo', items: [{ name: 'Z' }], style: 'Blue' }, { posterNames: [{ for: 'A', name: 'b' }], retriedAt: 2 }), 'edited'],
